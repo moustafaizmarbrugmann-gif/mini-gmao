@@ -1,7 +1,7 @@
 /* Mini GMAO – plans de travail (gammes) : éditeur, application aux interventions, fiche papier PDF */
 window.PLN = (() => {
   let C, $, esc, DL = null;
-  const PL = []; let seq = 0; const nid = () => 'PL' + (++seq);
+  const PL = []; let seq = 0; const nid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
   const st = { sel: null, cat: '' };
   const TYPES = { CR: 'C / R (contrôlé / réparé-remplacé)', OKNOK: 'OK / NOK / S.O.', mesure: 'Mesure (valeur + unité)', choix: 'Choix (options séparées par /)', texte: 'Texte libre' };
   const KINDS = ['Grand entretien', 'Petit entretien', 'Contrôle réglementaire', 'Autre'];

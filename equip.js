@@ -8,7 +8,7 @@ window.EQV = (() => {
   const PRIO = ['Urgente', 'Haute', 'Normale', 'Basse'];
   const STATUTS = ['Actif', 'À l\'arrêt', 'Démonté'];
   const TECH0 = { 'HVAC': ['CTA', 'VC', 'PLEN', 'Désh'], 'Sanitaire et eau': ['Cuve', 'Adoucisseur'], 'Électricité': ['Tableau électrique', 'Éclairage de secours'], 'Plomberie': ['Pompe', 'Production ECS'] };
-  const id = () => 'n' + (nid++);
+  const id = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
   const kids = (T, pid) => T.filter(n => n.parent === pid);
   const node = (T, i) => T.find(n => n.id === i);
   const path = (T, i) => { const p = []; let n = node(T, i); while (n) { p.unshift(n.nom); n = node(T, n.parent); } return p.join(' › '); };

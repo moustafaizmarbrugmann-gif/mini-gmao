@@ -1,7 +1,7 @@
 /* Mini GMAO – table unique des personnes (une fiche par personne pour tous les modules) */
 window.PERS = (() => {
   let C, $, esc;
-  const P = []; let seq = 0; const nid = () => 'P' + String(++seq).padStart(3, '0');
+  const P = []; let seq = 0; const nid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
   const st = { q: '', s: '' };
   const STATUTS = ['Technicien', 'Étudiant', 'Intérimaire', "Chef d'équipe", 'Responsable', 'Sous-traitant', 'Autre'];
   const PAL = ['#b4cdf8', '#fafbc3', '#E9FFD5', '#e0e0fb', '#d8f9fe', '#f4c7ce', '#cdffcb', '#ffe0b2', '#e1bee7', '#c8e6c9', '#ffccbc', '#b2ebf2'];
@@ -71,7 +71,8 @@ window.PERS = (() => {
       ${f('statut', 'Statut', `<select id="pf_statut">${STATUTS.map(s => `<option ${s === v.statut ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>`)}${f('langue', 'Langue', `<select id="pf_langue">${['FR', 'NL'].map(s => `<option ${s === v.langue ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
       ${f('metier', 'Métier', inp('metier'))}${f('equipe', 'Équipe', inp('equipe'))}${f('col', 'Couleur du planning', `<input id="pf_col" type="color" value="${esc(v.col)}" style="min-height:44px;width:100%">`)}${f('fin', 'Fin de contrat / de stage', inp('fin', 'date'))}
       ${f('alias', 'Alias (noms dans les anciens fichiers, séparés par des virgules)', `<input id="pf_alias" value="${esc(v.alias.join(', '))}">`, true)}
-      ${f('user', 'Compte utilisateur lié', `<select id="pf_user"><option value="">—</option>${C.USERS().map(u => `<option value="${u.id}" ${u.id === v.user ? 'selected' : ''}>${esc(u.nom)}</option>`).join('')}</select>`)}
+      ${f('email', 'Adresse e-mail (donne l\'accès à la GMAO)', `<input id="pf_email" type="email" value="${esc(v.email || '')}" placeholder="prenom.nom@…">`)}
+      ${f('profil', 'Profil d\'accès', `<select id="pf_profil">${Object.entries(C.PROF ? C.PROF() : {}).map(([k2, x]) => `<option value="${k2}" ${k2 === (v.profil || 'tech') ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select>`)}
       <div><label class="row" style="min-height:44px"><input type="checkbox" id="pf_plan" ${v.plan ? 'checked' : ''} style="width:20px;height:20px"> Planifiable</label><label class="row" style="min-height:44px"><input type="checkbox" id="pf_actif" ${v.actif ? 'checked' : ''} style="width:20px;height:20px"> Active</label></div></div>
       ${!isNew ? `<p class="mut">${nInt(p.aff)} intervention(s) · ${nOut(p)} outil(s) affecté(s). Changer le nom affiché met à jour toutes ses interventions.</p>` : ''}<div id="pfw"></div>
       <div class="row" style="margin-top:14px"><button class="btn sec" data-x>Annuler</button>${!isNew && C.lvl('param') >= 3 && !nInt(p.aff) && !nOut(p) ? '<button class="btn sec" data-del style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" data-y>Enregistrer</button></div></div></div>`;
@@ -81,10 +82,12 @@ window.PERS = (() => {
       if ('y' in b.dataset) { const g = k => $('#pf_' + k).value.trim(); const aff = g('aff');
         if (!aff) { $('#pfw').innerHTML = '<div class="alert bad">Le nom affiché est obligatoire.</div>'; return; }
         if (P.some(x => x !== p && x.aff === aff)) { $('#pfw').innerHTML = '<div class="alert bad">Ce nom affiché existe déjà : utilisez « Fusionner » si c\'est la même personne.</div>'; return; }
-        const o = { prenom: g('prenom'), nom: g('nom'), statut: g('statut'), langue: g('langue'), metier: g('metier'), equipe: g('equipe'), col: g('col'), fin: g('fin') || null, alias: g('alias').split(',').map(s => s.trim()).filter(Boolean), user: g('user') || null, plan: $('#pf_plan').checked, actif: $('#pf_actif').checked };
+        const em = g('email').toLowerCase(); if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { $('#pfw').innerHTML = '<div class="alert bad">Adresse e-mail invalide.</div>'; return; } if (em && P.some(x => x !== p && (x.email || '').toLowerCase() === em)) { $('#pfw').innerHTML = '<div class="alert bad">Cette adresse est déjà utilisée par une autre fiche.</div>'; return; }
+        const o = { email: em || null, profil: g('profil') || 'tech', prenom: g('prenom'), nom: g('nom'), statut: g('statut'), langue: g('langue'), metier: g('metier'), equipe: g('equipe'), col: g('col'), fin: g('fin') || null, alias: g('alias').split(',').map(s => s.trim()).filter(Boolean), plan: $('#pf_plan').checked, actif: $('#pf_actif').checked };
         if (isNew) { const x = { id: nid(), aff, src: 'Saisie', ...o }; if (!x.alias.includes(aff)) x.alias.push(aff); P.push(x); C.log('Personne créée', aff); }
         else { Object.assign(p, o); rename(p, aff); if (!p.alias.includes(p.aff)) p.alias.push(p.aff); C.log('Personne modifiée', p.aff); }
-        sync(); $('#modal').innerHTML = ''; C.toast('Enregistré'); rerender(); }
+        const tgt = isNew ? P[P.length - 1] : p; const U = C.USERS(); let u = U.find(x => x.id === tgt.id); if (u) { u.role = tgt.profil; u.nom = tgt.aff; u.email = tgt.email; } else if (tgt.email) U.push({ id: tgt.id, nom: tgt.aff, role: tgt.profil, equipe: tgt.equipe || '', metier: tgt.metier || '', actif: tgt.actif, fin: tgt.fin, email: tgt.email, lie: false, over: {} });
+        sync(); $('#modal').innerHTML = ''; C.toast(tgt.email ? `Enregistré. Pour l'accès : Supabase › Authentication › Add user avec ${tgt.email}` : 'Enregistré'); rerender(); }
     };
   }
   function mergeForm(a, b, rerender) {

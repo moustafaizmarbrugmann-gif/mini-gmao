@@ -433,7 +433,7 @@ window.OUT = (() => {
 
   /* ---------- API pour les interventions ---------- */
   return {
-    _dump: () => ({ CAT, AFF, EMP, EPID, EPC, CONS, L }),
+    _dump: () => ({ CAT, AFF, EMP, EPID, EPC, CONS, L, MVT, FICHES }),
     init, render, _build: f => buildPdf(f), _fiches: () => FICHES,
     availableCommun: () => communs().filter(c => !openLoan(c.ref) && !KO.includes(c.etat)).map(c => ({ ref: c.ref, nom: c.fr })),
     consList: () => CONS.map(x => ({ ref: x.ref, nom: x.nom, qte: x.qte, u: x.u, min: x.min })),

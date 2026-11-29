@@ -110,7 +110,7 @@ window.OTM = (() => {
       if (b.dataset.wa === 'eq') { st.cnt = split(N, st.techs); return draw(); }
       if ('wy' in b.dataset) {
         let o = st.addTo;
-        if (!o) { seq++; o = { id: 'OT' + seq, ref: `OT-${C.TODAY.getFullYear()}-${String(seq).padStart(5, '0')}`, titre: st.titre.trim() || 'Ordre de travail', date: st.date || null, cren: st.cren, cree: C.iso(C.TODAY), par: C.me() }; OTS.push(o); }
+        if (!o) { seq++; o = { id: (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); })), _new: true, ref: `OT-${C.TODAY.getFullYear()}-${String(seq).padStart(5, '0')}`, titre: st.titre.trim() || 'Ordre de travail', date: st.date || null, cren: st.cren, cree: C.iso(C.TODAY), par: C.me() }; OTS.push(o); }
         S.forEach(i => { i.ot = o.id; if (o.date && !i.real) { i.plan = o.date; i.cren = o.cren; } });
         st.techs.forEach(t => share[t].forEach(i => { i.t1 = t; }));
         C.log(st.addTo ? 'Tâches ajoutées à l\'ordre' : 'Ordre de travail créé', `${o.ref} · ${N} tâches${k ? ' · ' + st.techs.map(t => t + ' ' + share[t].length).join(', ') : ''}`);
@@ -122,5 +122,5 @@ window.OTM = (() => {
     const o = OTS.find(x => x.id === i.ot); if (!o) return '';
     const L = kids(o); return `<div class="alert" style="margin-top:10px">Tâche de l'ordre de travail <button class="lnk" data-otopen="${o.id}"><b>${esc(o.ref)}</b> · ${esc(o.titre)}</button> · ${L.filter(done).length} / ${L.length} réalisées</div>`;
   }
-  return { init, renderList, renderOne, banner, refOf: i => OTS.find(x => x.id === i.ot)?.ref || '' };
+  return { _dump: () => OTS, init, renderList, renderOne, banner, refOf: i => OTS.find(x => x.id === i.ot)?.ref || '' };
 })();

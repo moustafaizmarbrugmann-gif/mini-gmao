@@ -187,7 +187,7 @@ window.RND = (() => {
     const f = F(k), d = D(k), s0 = snap(k, {});
     if (!s0.nf && !Object.values(d.appels).flat().some(a => a.probleme_solution)) return C.toast('Ronde vide : renseignez au moins une valeur');
     let h = d.edit && HIST.find(x => x.id === d.edit);
-    if (!h) { seq++; h = { id: 'RD' + seq, ref: `RD-${C.TODAY.getFullYear()}-${String(seq).padStart(5, '0')}`, ...s0 }; HIST.push(h); }
+    if (!h) { seq++; h = { id: (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); })), _new: true, ref: `RD-${C.TODAY.getFullYear()}-${String(seq).padStart(5, '0')}`, ...s0 }; HIST.push(h); }
     else { const al0 = h.alerts, sel0 = h.sel; Object.assign(h, s0, { alerts: al0, sel: sel0, modif: { par: C.me(), at: now() } }); }
     const al = f.layout === 'table' ? check(f, { __rows: d.rows }) : check(f, d.vals);
     al.forEach(a => { if (h.alerts.some(x => x.key === a.key)) return; const eid = a.sec ? (d.eq[a.sec.id] ?? a.sec.eq) : null; const e = C.EQ().find(x => x.id == eid) || null; const an = C.addAnom({ eq: e, txt: `Ronde ${f.nom} : ${a.txt}`, src: h.ref }); h.alerts.push({ key: a.key, txt: a.txt, an: an.id }); });
@@ -323,5 +323,5 @@ window.RND = (() => {
   }
 
   const render = p => !p ? renderList() : F(p) ? renderForm(p) : renderOne(p);
-  return { _dump: () => CFG, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => Object.values(h.eq || {}).some(x => x == e.id)) };
+  return { _dump: () => CFG, _hist: () => HIST, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => Object.values(h.eq || {}).some(x => x == e.id)) };
 })();

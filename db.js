@@ -129,11 +129,20 @@ window.DB = (() => {
     return { me, USERS, PROF, SET: par('general') || {}, LMRA: par('lmra') || [], EQ, INT, ANOM, PERS, GEO, PL, RCFG, HIST, OTS, OUT,
       offline, savedAt, counts: { equipements: EQ.length, interventions: INT.length, anomalies: ANOM.length, rondes: HIST.length, outils: OUT.CAT.length } };
   }
+  /* comptes de connexion (fonction « comptes » chez Supabase, réservée aux administrateurs) */
+  async function compte(action, personne_id) {
+    const { data, error } = await sb.functions.invoke('comptes', { body: { action, personne_id } });
+    if (error) { let m = error.message; try { const b = await error.context.json(); if (b && b.error) m = b.error; } catch (e) { }
+      if (/Failed to send|fetch/i.test(m)) m = 'Fonction « comptes » injoignable (pas de réseau, ou pas encore installée dans Supabase).'; throw new Error(m); }
+    return data;
+  }
+  async function mustChange() { try { const { data } = await sb.auth.getUser(); return !!data?.user?.user_metadata?.must_change; } catch (e) { return false; } }
+  async function changePassword(pw) { const { error } = await sb.auth.updateUser({ password: pw, data: { must_change: false } }); if (error) throw new Error(/different|same/i.test(error.message) ? 'Le nouveau mot de passe doit être différent de l\'ancien.' : /weak|short|least/i.test(error.message) ? 'Mot de passe trop faible.' : error.message); }
   async function exportAll() {
     const raw = await fetchRaw(() => { }); const meta = { app: 'Mini GMAO', version: cfg.version, exporte_le: new Date().toISOString(), tables: Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v.length])) };
     const blob = new Blob([JSON.stringify({ meta, ...raw })], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `mini-gmao-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
     return meta;
   }
-  return { kv, isNet, applyOp, queueUpload, pumpUploads, fileUrl, hydrate, pendingUploads, exportAll, uid: () => UID, sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
+  return { compte, mustChange, changePassword, kv, isNet, applyOp, queueUpload, pumpUploads, fileUrl, hydrate, pendingUploads, exportAll, uid: () => UID, sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
 })();

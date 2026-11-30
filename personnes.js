@@ -62,6 +62,23 @@ window.PERS = (() => {
         return false; }
     };
   }
+  const dt = x => x ? new Date(x).toLocaleString('fr-BE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'jamais';
+  async function acc(p, action) {
+    const box = $('#pfaccs'); if (!box) return;
+    box.innerHTML = action === 'etat' ? 'Lecture de l\'état du compte…' : 'Opération en cours…';
+    try {
+      if (action !== 'etat' && window.SYNC) await SYNC.flush();
+      const r = await DB.compte(action, p.id); if (!$('#pfaccs')) return;
+      const btn = (a, t, st) => `<button class="btn sec s" data-acc="${a}" ${st ? `style="${st}"` : ''}>${t}</button>`;
+      let h = !r.existe
+        ? `<div>Pas encore de compte. Un compte sera créé pour <b>${esc(p.email)}</b> avec un mot de passe provisoire.</div><div class="row" style="margin-top:8px">${btn('creer', 'Créer le compte')}</div>`
+        : `<div>${r.desactive ? '<span class="tag s-retard">Désactivé</span>' : '<span class="tag s-real">Actif</span>'} ${esc(r.email)} · créé le ${dt(r.cree)} · dernière connexion : ${dt(r.derniere_connexion)}${r.a_changer && !r.desactive ? ' · <i>mot de passe provisoire pas encore changé</i>' : ''}</div>
+           <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">${r.desactive ? btn('reactiver', 'Réactiver') : btn('mdp', 'Nouveau mot de passe') + btn('desactiver', 'Désactiver', 'color:var(--bad)')}</div>`;
+      if (r.mdp) { h = `<div class="alert" style="margin:6px 0;border:2px solid var(--pri)">Mot de passe provisoire : <b style="font-size:18px;letter-spacing:.5px;user-select:all">${esc(r.mdp)}</b><br><span class="mut">Notez-le et transmettez-le de vive voix : il ne sera plus affiché. ${esc(p.aff)} devra le changer à sa première connexion.</span></div>` + h; C.log('Compte ' + (action === 'creer' ? 'créé' : 'mot de passe réinitialisé'), p.aff); }
+      else if (action !== 'etat') { C.log('Compte ' + (action === 'desactiver' ? 'désactivé' : 'réactivé'), p.aff); C.toast(action === 'desactiver' ? 'Compte désactivé' : 'Compte réactivé'); }
+      $('#pfaccs').innerHTML = h;
+    } catch (e) { if ($('#pfaccs')) $('#pfaccs').innerHTML = `<div class="alert bad">${esc(e.message || e)}</div>${action === 'etat' ? '' : '<button class="btn sec s" data-acc="etat">Réessayer</button>'}`; }
+  }
   function form(p, rerender) {
     const isNew = !p, v = p || { aff: '', prenom: '', nom: '', statut: 'Technicien', metier: 'HVAC', equipe: 'Régie HVAC', langue: 'FR', col: PAL[P.length % PAL.length], plan: true, actif: true, fin: null, alias: [], user: null };
     const f = (k, l, inp, full) => `<div class="field" ${full ? 'style="grid-column:1/-1"' : ''}><label for="pf_${k}">${l}</label>${inp}</div>`;
@@ -72,12 +89,18 @@ window.PERS = (() => {
       ${f('metier', 'Métier', inp('metier'))}${f('equipe', 'Équipe', inp('equipe'))}${f('col', 'Couleur du planning', `<input id="pf_col" type="color" value="${esc(v.col)}" style="min-height:44px;width:100%">`)}${f('fin', 'Fin de contrat / de stage', inp('fin', 'date'))}
       ${f('alias', 'Alias (noms dans les anciens fichiers, séparés par des virgules)', `<input id="pf_alias" value="${esc(v.alias.join(', '))}">`, true)}
       ${f('email', 'Adresse e-mail (donne l\'accès à la GMAO)', `<input id="pf_email" type="email" value="${esc(v.email || '')}" placeholder="prenom.nom@…">`)}
+      ${!isNew && v.email && C.isAdmin && C.isAdmin() && window.DB?.compte ? `<div id="pfacc" style="grid-column:1/-1;border:1px solid var(--line);border-radius:10px;padding:10px 12px"><b>Compte de connexion</b><div id="pfaccs" class="mut" style="margin-top:4px">Lecture de l'état du compte…</div></div>` : ''}
       ${f('profil', 'Profil d\'accès', `<select id="pf_profil">${Object.entries(C.PROF ? C.PROF() : {}).map(([k2, x]) => `<option value="${k2}" ${k2 === (v.profil || 'tech') ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select>`)}
       <div><label class="row" style="min-height:44px"><input type="checkbox" id="pf_plan" ${v.plan ? 'checked' : ''} style="width:20px;height:20px"> Planifiable</label><label class="row" style="min-height:44px"><input type="checkbox" id="pf_actif" ${v.actif ? 'checked' : ''} style="width:20px;height:20px"> Active</label></div></div>
       ${!isNew ? `<p class="mut">${nInt(p.aff)} intervention(s) · ${nOut(p)} outil(s) affecté(s). Changer le nom affiché met à jour toutes ses interventions.</p>` : ''}<div id="pfw"></div>
       <div class="row" style="margin-top:14px"><button class="btn sec" data-x>Annuler</button>${!isNew && C.lvl('param') >= 3 && !nInt(p.aff) && !nOut(p) ? '<button class="btn sec" data-del style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" data-y>Enregistrer</button></div></div></div>`;
+    if ($('#pfaccs')) acc(p, 'etat');
     $('#modal').onclick = ev => { const b = ev.target.closest('button'); if (!b) return;
       if ('x' in b.dataset) { $('#modal').innerHTML = ''; return; }
+      if ('acc' in b.dataset) { const a = b.dataset.acc;
+        if (a === 'desactiver' && !confirm(`Désactiver le compte de ${p.aff} ? Il ne pourra plus se connecter (son historique est conservé).`)) return;
+        if (a === 'mdp' && !confirm(`Générer un nouveau mot de passe provisoire pour ${p.aff} ? L'ancien ne fonctionnera plus.`)) return;
+        acc(p, a); return; }
       if ('del' in b.dataset) { P.splice(P.indexOf(p), 1); C.log('Personne supprimée', p.aff); sync(); $('#modal').innerHTML = ''; rerender(); return; }
       if ('y' in b.dataset) { const g = k => $('#pf_' + k).value.trim(); const aff = g('aff');
         if (!aff) { $('#pfw').innerHTML = '<div class="alert bad">Le nom affiché est obligatoire.</div>'; return; }
@@ -87,7 +110,7 @@ window.PERS = (() => {
         if (isNew) { const x = { id: nid(), aff, src: 'Saisie', ...o }; if (!x.alias.includes(aff)) x.alias.push(aff); P.push(x); C.log('Personne créée', aff); }
         else { Object.assign(p, o); rename(p, aff); if (!p.alias.includes(p.aff)) p.alias.push(p.aff); C.log('Personne modifiée', p.aff); }
         const tgt = isNew ? P[P.length - 1] : p; const U = C.USERS(); let u = U.find(x => x.id === tgt.id); if (u) { u.role = tgt.profil; u.nom = tgt.aff; u.email = tgt.email; } else if (tgt.email) U.push({ id: tgt.id, nom: tgt.aff, role: tgt.profil, equipe: tgt.equipe || '', metier: tgt.metier || '', actif: tgt.actif, fin: tgt.fin, email: tgt.email, lie: false, over: {} });
-        sync(); $('#modal').innerHTML = ''; C.toast(tgt.email ? `Enregistré. Pour l'accès : Supabase › Authentication › Add user avec ${tgt.email}` : 'Enregistré'); rerender(); }
+        sync(); $('#modal').innerHTML = ''; C.toast(tgt.email && C.isAdmin && C.isAdmin() ? 'Enregistré. Rouvrez la fiche pour créer ou gérer son compte de connexion.' : 'Enregistré'); rerender(); }
     };
   }
   function mergeForm(a, b, rerender) {

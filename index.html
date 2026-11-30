@@ -180,19 +180,19 @@ nav.nav button.subn{min-height:36px;font-size:14px;padding:6px 14px 6px 48px;col
   <main id="main"><p class="mut">Chargement des données…</p></main>
 </div>
 <div id="modal"></div>
-<script src="jspdf.umd.min.js?v=b24"></script>
-<script src="supabase.js?v=b24"></script>
-<script src="config.js?v=b24"></script>
-<script src="db.js?v=b24"></script>
-<script src="sync.js?v=b24"></script>
-<script src="outillage.js?v=b24"></script>
-<script src="planning.js?v=b24"></script>
-<script src="equip.js?v=b24"></script>
-<script src="plans.js?v=b24"></script>
-<script src="personnes.js?v=b24"></script>
-<script src="ot.js?v=b24"></script>
-<script src="rondes.js?v=b24"></script>
-<script src="rapport.js?v=b24"></script>
+<script src="jspdf.umd.min.js?v=b25"></script>
+<script src="supabase.js?v=b25"></script>
+<script src="config.js?v=b25"></script>
+<script src="db.js?v=b25"></script>
+<script src="sync.js?v=b25"></script>
+<script src="outillage.js?v=b25"></script>
+<script src="planning.js?v=b25"></script>
+<script src="equip.js?v=b25"></script>
+<script src="plans.js?v=b25"></script>
+<script src="personnes.js?v=b25"></script>
+<script src="ot.js?v=b25"></script>
+<script src="rondes.js?v=b25"></script>
+<script src="rapport.js?v=b25"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -292,7 +292,7 @@ const SHORT={eq:'Équip.',ints:'Interv.',param:'Réglages',stock:'Outils'};
 const SUB={eq:[['lieu','Par lieu'],['tech','Par technique']],ints:[['Préventif','Préventif'],['Correctif','Correctif'],['ot','Ordres de travail'],['plans','Plans de travail']]};
 const ICON={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',eq:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/>',plan:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',ronde:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',stock:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',ints:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',param:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'};
 function nav(){const it=[['home','Accueil'],['eq','Équipements'],['ints','Interventions'],['plan','Planning'],['ronde','Rondes'],['stock','Outillage'],['param','Paramètres']].filter(([k])=>k==='stock'?MODS.some(m=>m[0].startsWith('o_')&&lvl(m[0])>=1):lvl(k)>=1);$('#nav').style.setProperty('--n',it.length);$('#nav').innerHTML=it.map(([k,l])=>`<button data-nav="${k}" class="${(view===k||(view==='fiche'&&k==='eq')||(view==='int'&&k==='ints')||(view==='plans'&&k==='ints')||(view==='ot'&&k==='ints'))?'on':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">${ICON[k]}</svg><span class="nl">${l}</span><span class="ns">${SHORT[k]||l}</span></button>`+(innerWidth>=900&&SUB[k]&&(view===k||(k==='eq'&&view==='fiche')||(k==='ints'&&['int','plans','ot'].includes(view)))?SUB[k].map(([v,lab])=>`<button class="subn" data-navsub="${k}|${v}">${lab}</button>`).join(''):'')).join('')}
-function whoSel(){$('#who').innerHTML=me?`<span id="sync" class="sync ok">✓ À jour</span><button class="btn sec s" id="reload" title="Recharger les données des autres utilisateurs">↻</button><span class="mut" style="white-space:nowrap"><b style="color:var(--ink)">${esc(me.nom)}</b> · ${esc(PROF[me.role]?.n||me.role)}</span><button class="btn sec s" id="logout">Déconnexion</button>`:''}
+function whoSel(){$('#who').innerHTML=me?`<span id="sync" class="sync ok">✓ À jour</span><button class="btn sec s" id="reload" title="Recharger les données des autres utilisateurs">↻</button><span class="mut" style="white-space:nowrap"><b style="color:var(--ink)">${esc(me.nom)}</b> · ${esc(PROF[me.role]?.n||me.role)}</span><button class="btn sec s" id="pwd" title="Changer mon mot de passe">🔑</button><button class="btn sec s" id="logout">Déconnexion</button>`:''}
 function go(v,p,push=true){if(push)stack.push([view,cur]);view=v;cur=p;clearInterval(tick);nav();const m=VIEWMOD[v];if(m&&lvl(m)<1){$('#main').innerHTML=`<h1>Accès refusé</h1><div class="alert w">Votre profil (${esc(PROF[me.role].n)}) n'a pas accès à ce module. Un administrateur peut vous l'ouvrir dans Paramètres.</div>`;return}R[v](p);window.scrollTo(0,0)}
 let cur=null;
 function back(){const s=stack.pop();if(s)go(s[0],s[1],false);else go('home',null,false)}
@@ -565,10 +565,24 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('[data-otopen],
   else if('export' in t.dataset){t.disabled=true;t.textContent='Export en cours…';DB.exportAll().then(m=>toast('Sauvegarde téléchargée : '+Object.values(m.tables).reduce((a,b)=>a+b,0)+' lignes')).catch(e=>toast(DB.isNet(e)?'Export impossible hors réseau':'Export impossible : '+e.message)).finally(()=>{t.disabled=false;t.textContent='⬇ Exporter toute la base'})}
   else if('corfrom' in t.dataset){const a=ANOM.find(x=>x.id===t.dataset.corfrom);if(lvl('int')<2)return toast('Accès en lecture seule');newCor(a?.eq?.id,a?a.txt:'Correctif depuis remarque',a?.id)}
 });
-$('#who').onclick=async ev=>{if(ev.target.id==='logout'){await SYNC.flush();await DB.logout();location.reload()}if(ev.target.id==='reload'){await SYNC.flush();location.reload()}if(ev.target.id==='sync'&&SYNC.state().err.length){alert('Modifications refusées :\n\n'+SYNC.state().err.map(x=>x.at+' · '+x.t+' : '+x.msg).join('\n'));SYNC.clearErr()}};
-function start(X){D={rem:[]};EQ=X.EQ;INT=X.INT;ANOM=X.ANOM;USERS=X.USERS;for(const k in PROF)delete PROF[k];Object.assign(PROF,X.PROF);Object.assign(SET,X.SET);if(X.LMRA.length)LMRA=X.LMRA;me=X.me;const o=X.OUT;OUT.init({$,esc,fr,iso,TODAY,toast,getMe:()=>({name:me.nom,role:me.role}),lvl,log,openInts:()=>INT.filter(i=>!i.hist&&!i.real).slice(0,60).map(titleOf),isOutView:()=>view==='stock',refresh:()=>go(view,cur,false)},o);PLAN.init({techs:()=>PERS.techs(),$,esc,iso,TODAY,toast,lvl,log,INT:()=>INT,titleOf,COL,isoWeek,go,annual:()=>R.planA(annCur)});PERS.init({pers:X.PERS,PROF:()=>PROF,$,esc,COL,USERS:()=>USERS,INT:()=>INT,OUT,iso,fr,TODAY,lvl,log,toast});EQV.init({geo:X.GEO,PEOPLE:()=>PERS.techs(),$,esc,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,okOf,eqSt,stOf,titleOf,intRow,isClosed,lvl,go,toast,log,iso,TODAY,me:()=>me.nom,addEq,removeEq,addInt});RAP.init({$,esc,fr,iso,TODAY,me:()=>me.nom,intCode,eqCode,titleOf,stOf,lieuPath:e=>EQV.lieuPath(e),LMRA:()=>LMRA,PLN,toast,log});RND.init({rcfg:X.RCFG,hist:X.HIST,people:()=>PERS.all().filter(p=>p.actif).map(p=>p.aff),ensureLoc:EQV.ensureLoc,locs:EQV.locs,locCode:EQV.locCode,locBat:EQV.locBat,locPath:EQV.locPath,bats:EQV.bats,$,esc,D:()=>D,EQ:()=>EQ,eqCode,intCode,fr,iso,TODAY,lvl,go,toast,log,addInt,addAnom,OUT,me:()=>me.nom});OTM.init({ots:X.OTS,$,esc,INT:()=>INT,EQ:()=>EQ,intCode,titleOf,stOf,isClosed,lvl,go,toast,log,iso,fr,TODAY,isoWeek,COL,CREN,PLN,TECHS:()=>PERS.techs(),me:()=>me.nom,lieuPath:e=>EQV.lieuPath(e)});PLN.init({plans:X.PL,$,esc,D:()=>D,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,isClosed,lvl,go,toast,log,iso,fr,TODAY,addInt,scanName,LMRA:()=>LMRA,cats:()=>EQV.cats(),lieuPath:EQV.lieuPath,techPath:EQV.techPath});for(const i of INT){const m=/^INT-(\d{4})-(\d+)$/.exec(i.ref||'');if(m)SEQ[m[1]]=Math.max(SEQ[m[1]]||0,+m[2])}
+$('#who').onclick=async ev=>{if(ev.target.id==='pwd'){pwdForm(false);return}if(ev.target.id==='logout'){await SYNC.flush();await DB.logout();location.reload()}if(ev.target.id==='reload'){await SYNC.flush();location.reload()}if(ev.target.id==='sync'&&SYNC.state().err.length){alert('Modifications refusées :\n\n'+SYNC.state().err.map(x=>x.at+' · '+x.t+' : '+x.msg).join('\n'));SYNC.clearErr()}};
+function start(X){D={rem:[]};EQ=X.EQ;INT=X.INT;ANOM=X.ANOM;USERS=X.USERS;for(const k in PROF)delete PROF[k];Object.assign(PROF,X.PROF);Object.assign(SET,X.SET);if(X.LMRA.length)LMRA=X.LMRA;me=X.me;const o=X.OUT;OUT.init({$,esc,fr,iso,TODAY,toast,getMe:()=>({name:me.nom,role:me.role}),lvl,log,openInts:()=>INT.filter(i=>!i.hist&&!i.real).slice(0,60).map(titleOf),isOutView:()=>view==='stock',refresh:()=>go(view,cur,false)},o);PLAN.init({techs:()=>PERS.techs(),$,esc,iso,TODAY,toast,lvl,log,INT:()=>INT,titleOf,COL,isoWeek,go,annual:()=>R.planA(annCur)});PERS.init({isAdmin:()=>me&&me.role==='admin',pers:X.PERS,PROF:()=>PROF,$,esc,COL,USERS:()=>USERS,INT:()=>INT,OUT,iso,fr,TODAY,lvl,log,toast});EQV.init({geo:X.GEO,PEOPLE:()=>PERS.techs(),$,esc,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,okOf,eqSt,stOf,titleOf,intRow,isClosed,lvl,go,toast,log,iso,TODAY,me:()=>me.nom,addEq,removeEq,addInt});RAP.init({$,esc,fr,iso,TODAY,me:()=>me.nom,intCode,eqCode,titleOf,stOf,lieuPath:e=>EQV.lieuPath(e),LMRA:()=>LMRA,PLN,toast,log});RND.init({rcfg:X.RCFG,hist:X.HIST,people:()=>PERS.all().filter(p=>p.actif).map(p=>p.aff),ensureLoc:EQV.ensureLoc,locs:EQV.locs,locCode:EQV.locCode,locBat:EQV.locBat,locPath:EQV.locPath,bats:EQV.bats,$,esc,D:()=>D,EQ:()=>EQ,eqCode,intCode,fr,iso,TODAY,lvl,go,toast,log,addInt,addAnom,OUT,me:()=>me.nom});OTM.init({ots:X.OTS,$,esc,INT:()=>INT,EQ:()=>EQ,intCode,titleOf,stOf,isClosed,lvl,go,toast,log,iso,fr,TODAY,isoWeek,COL,CREN,PLN,TECHS:()=>PERS.techs(),me:()=>me.nom,lieuPath:e=>EQV.lieuPath(e)});PLN.init({plans:X.PL,$,esc,D:()=>D,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,isClosed,lvl,go,toast,log,iso,fr,TODAY,addInt,scanName,LMRA:()=>LMRA,cats:()=>EQV.cats(),lieuPath:EQV.lieuPath,techPath:EQV.techPath});for(const i of INT){const m=/^INT-(\d{4})-(\d+)$/.exec(i.ref||'');if(m)SEQ[m[1]]=Math.max(SEQ[m[1]]||0,+m[2])}
   SYNC.attach({EQ:()=>EQ,INT:()=>INT,ANOM:()=>ANOM,PERS:()=>PERS._dump(),USERS:()=>USERS,GEO:()=>EQV._dump(),PL:()=>PLN._dump(),OTS:()=>OTM._dump(),RCFG:()=>RND._dump(),HIST:()=>RND._hist(),OUT:()=>OUT._dump(),SET:()=>SET,LMRA:()=>LMRA,PROF:()=>PROF,LOG:()=>LOG,me:()=>me,toast,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}});
   whoSel();go('home',null,false);if(X.offline)toast('Hors réseau : données enregistrées sur cet appareil le '+new Date(X.savedAt).toLocaleString('fr-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'. Vos saisies seront envoyées au retour du réseau.')}
+function pwdForm(forced,done){
+  const html=`<h1 style="font-size:22px;margin:6px 0 10px">${forced?'Choisissez votre mot de passe':'Changer mon mot de passe'}</h1>${forced?'<p class="mut">Vous vous connectez avec un mot de passe provisoire. Choisissez-en un personnel pour continuer.</p>':''}<form id="pwf"><div class="field"><label for="pw1">Nouveau mot de passe (10 caractères minimum)</label><input id="pw1" type="password" autocomplete="new-password" required minlength="10"></div><div class="field" style="margin-top:10px"><label for="pw2">Répéter le mot de passe</label><input id="pw2" type="password" autocomplete="new-password" required></div><div id="pww"></div><div class="row" style="margin-top:14px">${forced?'':'<button type="button" class="btn sec" id="pwx">Annuler</button>'}<span class="sp"></span><button class="btn" id="pwb">Enregistrer</button></div></form>`;
+  if(forced){const A=$('#auth');A.hidden=false;A.innerHTML=`<div class="authbox"><div class="row" style="gap:10px;margin-bottom:8px"><span class="logo">G</span><b style="font-size:20px">Mini GMAO</b></div>${html}</div>`}
+  else $('#modal').innerHTML=`<div class="modal"><div class="sheet" role="dialog" aria-modal="true" style="max-width:460px">${html}</div></div>`;
+  if($('#pwx'))$('#pwx').onclick=()=>$('#modal').innerHTML='';
+  setTimeout(()=>$('#pw1')?.focus(),50);
+  $('#pwf').onsubmit=async ev=>{ev.preventDefault();const a=$('#pw1').value,b=$('#pw2').value,w=$('#pww');
+    if(a.length<10)return w.innerHTML='<div class="alert bad">10 caractères minimum.</div>';
+    if(a!==b)return w.innerHTML='<div class="alert bad">Les deux mots de passe sont différents.</div>';
+    if(!navigator.onLine)return w.innerHTML='<div class="alert bad">Impossible sans réseau.</div>';
+    $('#pwb').disabled=true;$('#pwb').textContent='Enregistrement…';
+    try{await DB.changePassword(a);if(forced){$('#auth').hidden=true;$('#auth').innerHTML='';done&&done()}else{$('#modal').innerHTML='';toast('Mot de passe changé')}}
+    catch(e){w.innerHTML=`<div class="alert bad">${esc(e.message)}</div>`;$('#pwb').disabled=false;$('#pwb').textContent='Enregistrer'}};
+}
 async function boot(){
   const A=$('#auth');const show=html=>{A.hidden=false;A.innerHTML=`<div class="authbox"><div class="row" style="gap:10px;margin-bottom:8px"><span class="logo">G</span><b style="font-size:20px">Mini GMAO</b></div>${html}<p class="mut" style="margin-top:18px;font-size:12.5px">${esc(GMAO_CONFIG.version)} · données hébergées dans l'UE (Supabase, Francfort)</p></div>`};
   const loginForm=msg=>{show(`<h1 style="font-size:22px;margin:6px 0 14px">Connexion</h1>${msg?`<div class="alert bad">${esc(msg)}</div>`:''}<form id="lf"><div class="field"><label for="le">Adresse e-mail</label><input id="le" type="email" autocomplete="username" required></div><div class="field" style="margin-top:10px"><label for="lp">Mot de passe</label><input id="lp" type="password" autocomplete="current-password" required></div><button class="btn big" style="width:100%;margin-top:16px" id="lb">Se connecter</button></form><p class="mut" style="font-size:13px">Pas de compte ou mot de passe oublié ? Demandez à l'administrateur.</p>`);
@@ -576,6 +590,7 @@ async function boot(){
   const loadAll=async()=>{show(`<h1 style="font-size:22px;margin:6px 0 14px">Chargement…</h1><p id="lstep" class="mut">Connexion à la base</p><div class="lbar"><div></div></div>`);
     try{const X=await DB.load(t=>{const e=$('#lstep');if(e)e.textContent=t+'…'});
       if(X.orphan){show(`<h1 style="font-size:22px">Compte non relié</h1><p>Le compte <b>${esc(X.email)}</b> est connecté, mais aucune fiche personne ne porte cette adresse. Demandez à l'administrateur d'indiquer cette adresse sur votre fiche (Paramètres › Personnes).</p><button class="btn sec" id="lo2">Se déconnecter</button>`);$('#lo2').onclick=async()=>{await DB.logout();location.reload()};return}
+      if(!X.offline&&await DB.mustChange()){pwdForm(true,()=>start(X));return}
       A.hidden=true;A.innerHTML='';start(X)}
     catch(e){show(`<h1 style="font-size:22px">Chargement impossible</h1><div class="alert bad">${esc(e.message||e)}</div><p class="mut">Vérifiez la connexion internet. Si le message parle d'une table inconnue, les scripts SQL de l'étape B1 n'ont pas tous été exécutés.</p><button class="btn" id="lr">Réessayer</button> <button class="btn sec" id="lo3">Se déconnecter</button>`);$('#lr').onclick=loadAll;$('#lo3').onclick=async()=>{await DB.logout();location.reload()}}};
   try{(await DB.session())?loadAll():loginForm()}catch(e){loginForm('Service injoignable : '+e.message)}

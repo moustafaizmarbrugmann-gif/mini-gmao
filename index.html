@@ -181,19 +181,19 @@ nav.nav button.subn{min-height:36px;font-size:14px;padding:6px 14px 6px 48px;col
   <main id="main"><p class="mut">Chargement des données…</p></main>
 </div>
 <div id="modal"></div>
-<script src="jspdf.umd.min.js?v=b26-2"></script>
-<script src="supabase.js?v=b26-2"></script>
-<script src="config.js?v=b26-2"></script>
-<script src="db.js?v=b26-2"></script>
-<script src="sync.js?v=b26-2"></script>
-<script src="outillage.js?v=b26-2"></script>
-<script src="planning.js?v=b26-2"></script>
-<script src="equip.js?v=b26-2"></script>
-<script src="plans.js?v=b26-2"></script>
-<script src="personnes.js?v=b26-2"></script>
-<script src="ot.js?v=b26-2"></script>
-<script src="rondes.js?v=b26-2"></script>
-<script src="rapport.js?v=b26-2"></script>
+<script src="jspdf.umd.min.js?v=b26-3"></script>
+<script src="supabase.js?v=b26-3"></script>
+<script src="config.js?v=b26-3"></script>
+<script src="db.js?v=b26-3"></script>
+<script src="sync.js?v=b26-3"></script>
+<script src="outillage.js?v=b26-3"></script>
+<script src="planning.js?v=b26-3"></script>
+<script src="equip.js?v=b26-3"></script>
+<script src="plans.js?v=b26-3"></script>
+<script src="personnes.js?v=b26-3"></script>
+<script src="ot.js?v=b26-3"></script>
+<script src="rondes.js?v=b26-3"></script>
+<script src="rapport.js?v=b26-3"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -586,9 +586,14 @@ function pwdForm(forced,done){
     catch(e){w.innerHTML=`<div class="alert bad">${esc(e.message)}</div>`;$('#pwb').disabled=false;$('#pwb').textContent='Enregistrer'}};
 }
 /* ---------- mise à jour en direct ---------- */
-let LIVE=false,LIVEST='',CONFLIT=null,LIVEMSG=[],pdown=false;
-document.addEventListener('pointerdown',()=>pdown=true,true);document.addEventListener('pointerup',()=>{pdown=false;setTimeout(tryLive,300)},true);
-const typing=()=>{const a=document.activeElement;return!!document.querySelector('#modal .modal')||pdown||!!(a&&a.matches&&a.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]),textarea,select,[contenteditable=true]'))};
+let LIVE=false,LIVEST='',CONFLIT=null,LIVEMSG=[],pdown=false,lastAct=0;
+/* « en train de saisir » = formulaire ouvert, doigt posé (glisser du planning), ou champ de texte actif utilisé depuis moins de 10 s */
+const act=()=>lastAct=Date.now();
+document.addEventListener('pointerdown',()=>{pdown=true;act()},true);
+['pointerup','pointercancel'].forEach(e=>document.addEventListener(e,()=>{pdown=false;act();setTimeout(tryLive,300)},true));
+['keydown','input'].forEach(e=>document.addEventListener(e,act,true));
+const textField=a=>!!(a&&a.matches&&a.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=color]):not([type=file]),textarea,[contenteditable=true]'));
+const typing=()=>{const idle=Date.now()-lastAct;if(document.querySelector('#modal .modal'))return true;if(pdown&&idle<5000)return true;return textField(document.activeElement)&&idle<10000};
 function liveEvt(e){
   const r=e.row,p=e.prev,nm=id=>DB.rawRow('personnes','id',id)?.aff||'';
   if(e.t==='interventions'&&e.type==='UPDATE'&&r.etat!==p?.etat&&(r.etat==='Réalisée'||r.etat==='Clôturée'))LIVEMSG.push(`${r.ref} ${r.etat==='Réalisée'?'réalisée':'clôturée'}${r.etat==='Réalisée'&&r.t1?' par '+nm(r.t1):r.cloture?.par?' par '+r.cloture.par:''}`);
@@ -604,7 +609,7 @@ function liveBar(){let b=$('#live');if(!b){b=document.createElement('div');b.id=
 function tryLive(){if(!LIVE)return;if(typing())return liveBar();doLive()}
 let living=false;
 async function doLive(){if(living)return;living=true;try{
-  LIVE=false;const b=$('#live');if(b)b.hidden=true;
+  LIVE=false;const b=$('#live');if(b)b.hidden=true;if(textField(document.activeElement)){document.activeElement.blur();await new Promise(r=>setTimeout(r,50))}
   await SYNC.idle();await SYNC.run();await SYNC.idle();
   const X=DB.rebuild();if(!X)return;const y=scrollY,v=view,c=cur;
   start(X,true);try{go(v,c,false)}catch(e){console.warn(e);go('home',null,false)}scrollTo(0,y);

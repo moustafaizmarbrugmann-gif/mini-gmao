@@ -147,8 +147,9 @@ window.DB = (() => {
   /* ---------- mise à jour en direct (Supabase Realtime) ---------- */
   const PK = { profils: 'code', parametres: 'cle', outils: 'ref', rondes_config: 'id' }, CHILD = { sessions: 1, materiel_intervention: 1 };
   let liveCh = null;
-  function live(o) {
+  async function live(o) {
     if (liveCh) return;
+    try { const { data } = await sb.auth.getSession(); if (data.session) await sb.realtime.setAuth(data.session.access_token); } catch (e) { }
     liveCh = sb.channel('gmao-direct').on('postgres_changes', { event: '*', schema: 'public' }, async p => {
       try {
         const t = p.table; if (!RAW || !(t in RAW)) return;
@@ -165,7 +166,7 @@ window.DB = (() => {
         if (p.eventType === 'DELETE') { if (j >= 0) L.splice(j, 1); } else if (j >= 0) L[j] = p.new; else L.push(p.new);
         saveRaw(); o.onChange({ t, type: p.eventType, row, prev });
       } catch (e) { console.warn('direct', e); }
-    }).subscribe(st => o.onStatus && o.onStatus(st));
+    }).subscribe((st, err) => o.onStatus && o.onStatus(st, err));
   }
   const rebuild = () => RAW && UID ? build(RAW, UID) : null;
   const rawRow = (t, k, v) => (RAW?.[t] || []).find(r => String(r[k]) === String(v)) || null;

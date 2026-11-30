@@ -8,7 +8,7 @@ window.RND = (() => {
   const TYPES = { text: 'Texte', number: 'Nombre', select: 'Liste', combo: 'Liste + saisie libre', checkbox: 'Case à cocher', textarea: 'Texte long', time: 'Heure', date: 'Date' };
   const EDIT = { none: 'Non (responsable uniquement)', day: 'Le jour même', friday: "Jusqu'au vendredi suivant", days: 'Pendant N jours' };
   const CALLC = [['heure', 'Heure', 'time'], ['bon', 'n° de bon', 'text'], ['tel', 'n° de tél.', 'text'], ['batiment', 'Bâtiment', 'bat'], ['probleme_solution', 'Problème et solution', 'textarea']];
-  const init = ctx => { C = ctx; ({ $, esc } = ctx); if (ctx.rcfg) { CFG = ctx.rcfg; ORIG = null; HIST.push(...(ctx.hist || [])); seq = HIST.length; return; } ORIG = JSON.parse(JSON.stringify(C.D().rondes)); CFG = convert(ORIG); };
+  const init = ctx => { C = ctx; ({ $, esc } = ctx); if (ctx.rcfg) { CFG = ctx.rcfg; ORIG = null; HIST.length = 0; HIST.push(...(ctx.hist || [])); seq = HIST.length; return; } ORIG = JSON.parse(JSON.stringify(C.D().rondes)); CFG = convert(ORIG); };
   const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? null : n; };
   const fmt = n => String(Math.round(n * 100) / 100).replace('.', ',');
   const now = () => new Date().toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' });

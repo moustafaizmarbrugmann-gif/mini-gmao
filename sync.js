@@ -123,7 +123,24 @@ window.SYNC = (() => {
     }
     if (snap.equipements?.has(String(tmp))) { const v = snap.equipements.get(String(tmp)); snap.equipements.delete(String(tmp)); snap.equipements.set(String(id), v.replace(/^\{"id":-?\d+/, '{"id":' + id)); }
   }
+  /* ce que cet appareil vient d'envoyer : pour ne pas traiter son propre écho en direct comme une modification d'un collègue */
+  const RECENT = new Map(); const mark = k => RECENT.set(k, Date.now());
+  const PKT = { profils: 'code', parametres: 'cle', outils: 'ref', rondes_config: 'id' };
+  function isMine(t, row) {
+    const now = Date.now(), hit = k => { const v = RECENT.get(k); return v && now - v < 15000; };
+    if (t === 'mouvements_stock') return hit(`${t}:m:${row.ref}|${Number(row.quantite)}`);
+    if (t === 'sessions' || t === 'materiel_intervention') return hit(`${t}:i:${row.intervention_id}`);
+    if (hit(`${t}:${row[PKT[t] || 'id']}`)) return true;
+    return t === 'equipements' && hit(`equipements:n:${row.nom}`);
+  }
+  function markOp(op) {
+    if (op.kind === 'append') op.rows.forEach(r => mark(`${op.t}:m:${r.ref}|${Number(r.quantite)}`));
+    else if (op.kind === 'replace') mark(`${op.t}:i:${op.val}`);
+    else if (op.kind === 'insert') { mark(`${op.t}:${op.row[op.key]}`); if (op.t === 'equipements') mark(`equipements:n:${op.row.nom}`); }
+    else mark(`${op.t}:${op.val}`);
+  }
   async function send(op) {
+    markOp(op);
     try {
       const d = D_(op.t), q = () => sb().from(op.t);
       if (op.kind === 'append') { const { error } = await q().insert(op.rows); if (NET(error)) return 'net'; if (error && !op.quiet) handle(error, op.t); return 'ok'; }
@@ -152,7 +169,7 @@ window.SYNC = (() => {
       if (!d || !d.adopt || !data) return 'ok';
       const oldKey = String(op.row[op.key]);
       if (op.t === 'equipements' && String(data.id) !== oldKey) { remapEq(oldKey, data.id); DB.applyOp({ t: op.t, kind: 'delete', key: 'id', val: oldKey }); }
-      DB.applyOp({ t: op.t, kind: 'upsert', key: op.key === 'id' ? 'id' : op.key, row: data });
+      mark(`${op.t}:${data[op.key]}`); DB.applyOp({ t: op.t, kind: 'upsert', key: op.key === 'id' ? 'id' : op.key, row: data });
       const o = G && (d.list() || []).find(x => { const rr = d.row(x); return String(rr[d.key]) === oldKey; });
       if (o) { d.adopt(o, data); const rr = d.row(o); snap[d.t].delete(oldKey); snap[d.t].set(String(rr[d.key]), JSON.stringify(rr)); }
       return 'adopt';
@@ -177,5 +194,7 @@ window.SYNC = (() => {
     el.textContent = st.offline ? `Hors réseau · ${OB.length} en attente` : busy ? 'Enregistrement…' : st.err.length ? `⚠ ${st.err.length} refus` : st.last ? '✓ Enregistré ' + st.last.toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }) : '✓ À jour';
     el.title = st.err.map(x => `${x.at} · ${x.t} : ${x.msg}`).join('\n');
   }
-  return { attach, run, flush: run, replayStored, pending: () => OB.length, state: () => st, clearErr: () => { st.err = []; paint(); } };
+  async function idle() { for (let n = 0; n < 300 && (busy || flushing); n++) await new Promise(r => setTimeout(r, 100)); }
+  function resnap() { for (const d of T) { const m = current(d); snap[d.t] = new Map([...m].map(([kk, v]) => [kk, JSON.stringify(v.r)])); } MV = (G.OUT().MVT || []).length; }
+  return { isMine, idle, resnap, attach, run, flush: run, replayStored, pending: () => OB.length, state: () => st, clearErr: () => { st.err = []; paint(); } };
 })();

@@ -24,7 +24,7 @@ window.PLAN = (() => {
     .sort((a, b) => (a.plan || '9') < (b.plan || '9') ? -1 : 1);
   const load = (tech, d) => on(tech, d).reduce((s, i) => s + dur(i), 0);
 
-  function init(ctx) { C = ctx; ({ $, esc, iso, TODAY, toast } = ctx); st.day = iso(TODAY); st.mode = innerWidth < 700 ? 'jour' : 'semaine'; }
+  function init(ctx) { C = ctx; ({ $, esc, iso, TODAY, toast } = ctx); if (!st.day) { st.day = iso(TODAY); st.mode = innerWidth < 700 ? 'jour' : 'semaine'; } }
 
   /* ---------- rendu ---------- */
   function card(i) {

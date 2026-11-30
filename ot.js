@@ -3,7 +3,7 @@ window.OTM = (() => {
   let C, $, esc;
   const OTS = []; let seq = 0;
   const st = { type: 'Préventif', cat: '', bat: '', techs: [], cnt: {}, sel: null, titre: '', date: '', cren: 'P0', addTo: null };
-  const init = ctx => { C = ctx; ({ $, esc } = ctx); if (ctx.ots) { OTS.push(...ctx.ots); seq = OTS.length; } };
+  const init = ctx => { C = ctx; ({ $, esc } = ctx); if (ctx.ots) { OTS.length = 0; OTS.push(...ctx.ots); seq = OTS.length; } };
   const kids = o => C.INT().filter(i => i.ot === o.id);
   const hOf = i => +(String(i.h || C.PLN.planOf(i)?.duree || 0).replace(',', '.')) || 0;
   const fh = n => (Math.round(n * 100) / 100).toLocaleString('fr-BE') + ' h';

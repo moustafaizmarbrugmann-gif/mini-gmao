@@ -88,9 +88,15 @@ window.DB = (() => {
       raw = c.raw; offline = true; savedAt = c.at;
     }
     RAW = raw; pumpUploads();
+    const X = build(raw, uid); if (!X) return { orphan: true, email: s.user.email };
+    X.offline = offline; X.savedAt = savedAt; return X;
+  }
+  /* transforme les tables brutes en structures des écrans (aussi utilisé pour la mise à jour en direct) */
+  function build(raw, uid) {
+    const step = () => { };
     const { profils, personnes, parametres, lieux, techniques, plans, rondes_config: rcfg, equipements, interventions, sessions, materiel_intervention: materiel, anomalies, ordres_travail: ots, rondes, fichiers = [], outils, outils_affectations: affect, emprunts, epi_dotations: epi, epc, consommables: cons, mouvements_stock: mvt, fiches_outillage: fiches } = raw;
     const moiRow = personnes.find(p => p.user_id === uid);
-    if (!moiRow) return { orphan: true, email: s.user.email };
+    if (!moiRow) return null;
     step('Mise en forme');
 
     const P = Object.fromEntries(personnes.map(p => [p.id, p]));
@@ -127,7 +133,7 @@ window.DB = (() => {
       MVT: mvt.slice().reverse().map(m => ({ at: (m.at || '').slice(0, 16).replace('T', ' '), ref: m.ref, nom: cons.find(c => c.ref === m.ref)?.nom || m.ref, q: +m.quantite, u: cons.find(c => c.ref === m.ref)?.unite || '', qui: aff(m.par) || '', src: m.origine || '', intId: m.intervention_id, reste: m.reste })),
       FICHES: fiches.map(f => ({ id: f.id, tech: f.personne, date: f.date_fiche, lang: f.langue, ...(f.contenu || {}) })) };
     return { me, USERS, PROF, SET: par('general') || {}, LMRA: par('lmra') || [], EQ, INT, ANOM, PERS, GEO, PL, RCFG, HIST, OTS, OUT,
-      offline, savedAt, counts: { equipements: EQ.length, interventions: INT.length, anomalies: ANOM.length, rondes: HIST.length, outils: OUT.CAT.length } };
+      counts: { equipements: EQ.length, interventions: INT.length, anomalies: ANOM.length, rondes: HIST.length, outils: OUT.CAT.length } };
   }
   /* comptes de connexion (fonction « comptes » chez Supabase, réservée aux administrateurs) */
   async function compte(action, personne_id) {
@@ -138,11 +144,36 @@ window.DB = (() => {
   }
   async function mustChange() { try { const { data } = await sb.auth.getUser(); return !!data?.user?.user_metadata?.must_change; } catch (e) { return false; } }
   async function changePassword(pw) { const { error } = await sb.auth.updateUser({ password: pw, data: { must_change: false } }); if (error) throw new Error(/different|same/i.test(error.message) ? 'Le nouveau mot de passe doit être différent de l\'ancien.' : /weak|short|least/i.test(error.message) ? 'Mot de passe trop faible.' : error.message); }
+  /* ---------- mise à jour en direct (Supabase Realtime) ---------- */
+  const PK = { profils: 'code', parametres: 'cle', outils: 'ref', rondes_config: 'id' }, CHILD = { sessions: 1, materiel_intervention: 1 };
+  let liveCh = null;
+  function live(o) {
+    if (liveCh) return;
+    liveCh = sb.channel('gmao-direct').on('postgres_changes', { event: '*', schema: 'public' }, async p => {
+      try {
+        const t = p.table; if (!RAW || !(t in RAW)) return;
+        const row = p.eventType === 'DELETE' ? p.old : p.new; if (!row) return;
+        if (o.isMine(t, row)) return;
+        const L = RAW[t], k = PK[t] || 'id';
+        if (CHILD[t]) {
+          const iid = row.intervention_id;
+          if (!iid) { const j = L.findIndex(r => r.id === row.id); if (j >= 0) L.splice(j, 1); }
+          else { const { data, error } = await sb.from(t).select('*').eq('intervention_id', iid); if (error) return; for (let j = L.length - 1; j >= 0; j--) if (String(L[j].intervention_id) === String(iid)) L.splice(j, 1); L.push(...data); }
+          saveRaw(); o.onChange({ t, type: p.eventType, row, prev: null }); return;
+        }
+        const j = L.findIndex(r => String(r[k]) === String(row[k])); const prev = j >= 0 ? { ...L[j] } : null;
+        if (p.eventType === 'DELETE') { if (j >= 0) L.splice(j, 1); } else if (j >= 0) L[j] = p.new; else L.push(p.new);
+        saveRaw(); o.onChange({ t, type: p.eventType, row, prev });
+      } catch (e) { console.warn('direct', e); }
+    }).subscribe(st => o.onStatus && o.onStatus(st));
+  }
+  const rebuild = () => RAW && UID ? build(RAW, UID) : null;
+  const rawRow = (t, k, v) => (RAW?.[t] || []).find(r => String(r[k]) === String(v)) || null;
   async function exportAll() {
     const raw = await fetchRaw(() => { }); const meta = { app: 'Mini GMAO', version: cfg.version, exporte_le: new Date().toISOString(), tables: Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v.length])) };
     const blob = new Blob([JSON.stringify({ meta, ...raw })], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `mini-gmao-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
     return meta;
   }
-  return { compte, mustChange, changePassword, kv, isNet, applyOp, queueUpload, pumpUploads, fileUrl, hydrate, pendingUploads, exportAll, uid: () => UID, sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
+  return { live, rebuild, rawRow, compte, mustChange, changePassword, kv, isNet, applyOp, queueUpload, pumpUploads, fileUrl, hydrate, pendingUploads, exportAll, uid: () => UID, sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
 })();

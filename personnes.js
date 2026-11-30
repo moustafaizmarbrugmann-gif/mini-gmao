@@ -10,7 +10,7 @@ window.PERS = (() => {
 
   function init(ctx) {
     C = ctx; ({ $, esc } = ctx);
-    if (ctx.pers) { P.push(...ctx.pers); seq = P.length; sync(); return; }
+    if (ctx.pers) { P.length = 0; P.push(...ctx.pers); seq = P.length; sync(); return; }
     const COL = C.COL;
     // 1. personnes de la GMAO (prénoms du suivi d'entretien, avec couleur du planning)
     Object.keys(COL).forEach(n => { const etu = /tudiant/i.test(n); P.push({ id: nid(), aff: n, prenom: etu ? n.replace(/\s*[ée]tudiant/i, '') .trim() : n, nom: '', statut: etu ? 'Étudiant' : 'Technicien', metier: 'HVAC', equipe: 'Régie HVAC', langue: 'FR', col: COL[n], plan: true, actif: true, fin: null, alias: [n], user: C.USERS().find(u => u.nom === n)?.id || null, src: 'Suivi d\'entretien' }); });

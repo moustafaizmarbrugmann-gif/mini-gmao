@@ -164,6 +164,7 @@ nav.nav button.subn{min-height:36px;font-size:14px;padding:6px 14px 6px 48px;col
 .toast{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);bottom:80px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:30;font-size:15px;max-width:90vw}
 @media(prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(20px);opacity:0}}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}h1{font-size:26px}}
+.livebar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:60;background:var(--card);border:2px solid var(--pri);border-radius:12px;padding:8px 12px;box-shadow:0 6px 24px #0003;max-width:min(94vw,640px);display:flex;gap:8px;align-items:center;flex-wrap:wrap}.livebar.bad{border-color:var(--bad)}.livebar[hidden]{display:none}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -180,19 +181,19 @@ nav.nav button.subn{min-height:36px;font-size:14px;padding:6px 14px 6px 48px;col
   <main id="main"><p class="mut">Chargement des données…</p></main>
 </div>
 <div id="modal"></div>
-<script src="jspdf.umd.min.js?v=b25"></script>
-<script src="supabase.js?v=b25"></script>
-<script src="config.js?v=b25"></script>
-<script src="db.js?v=b25"></script>
-<script src="sync.js?v=b25"></script>
-<script src="outillage.js?v=b25"></script>
-<script src="planning.js?v=b25"></script>
-<script src="equip.js?v=b25"></script>
-<script src="plans.js?v=b25"></script>
-<script src="personnes.js?v=b25"></script>
-<script src="ot.js?v=b25"></script>
-<script src="rondes.js?v=b25"></script>
-<script src="rapport.js?v=b25"></script>
+<script src="jspdf.umd.min.js?v=b26"></script>
+<script src="supabase.js?v=b26"></script>
+<script src="config.js?v=b26"></script>
+<script src="db.js?v=b26"></script>
+<script src="sync.js?v=b26"></script>
+<script src="outillage.js?v=b26"></script>
+<script src="planning.js?v=b26"></script>
+<script src="equip.js?v=b26"></script>
+<script src="plans.js?v=b26"></script>
+<script src="personnes.js?v=b26"></script>
+<script src="ot.js?v=b26"></script>
+<script src="rondes.js?v=b26"></script>
+<script src="rapport.js?v=b26"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -566,9 +567,10 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('[data-otopen],
   else if('corfrom' in t.dataset){const a=ANOM.find(x=>x.id===t.dataset.corfrom);if(lvl('int')<2)return toast('Accès en lecture seule');newCor(a?.eq?.id,a?a.txt:'Correctif depuis remarque',a?.id)}
 });
 $('#who').onclick=async ev=>{if(ev.target.id==='pwd'){pwdForm(false);return}if(ev.target.id==='logout'){await SYNC.flush();await DB.logout();location.reload()}if(ev.target.id==='reload'){await SYNC.flush();location.reload()}if(ev.target.id==='sync'&&SYNC.state().err.length){alert('Modifications refusées :\n\n'+SYNC.state().err.map(x=>x.at+' · '+x.t+' : '+x.msg).join('\n'));SYNC.clearErr()}};
-function start(X){D={rem:[]};EQ=X.EQ;INT=X.INT;ANOM=X.ANOM;USERS=X.USERS;for(const k in PROF)delete PROF[k];Object.assign(PROF,X.PROF);Object.assign(SET,X.SET);if(X.LMRA.length)LMRA=X.LMRA;me=X.me;const o=X.OUT;OUT.init({$,esc,fr,iso,TODAY,toast,getMe:()=>({name:me.nom,role:me.role}),lvl,log,openInts:()=>INT.filter(i=>!i.hist&&!i.real).slice(0,60).map(titleOf),isOutView:()=>view==='stock',refresh:()=>go(view,cur,false)},o);PLAN.init({techs:()=>PERS.techs(),$,esc,iso,TODAY,toast,lvl,log,INT:()=>INT,titleOf,COL,isoWeek,go,annual:()=>R.planA(annCur)});PERS.init({isAdmin:()=>me&&me.role==='admin',pers:X.PERS,PROF:()=>PROF,$,esc,COL,USERS:()=>USERS,INT:()=>INT,OUT,iso,fr,TODAY,lvl,log,toast});EQV.init({geo:X.GEO,PEOPLE:()=>PERS.techs(),$,esc,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,okOf,eqSt,stOf,titleOf,intRow,isClosed,lvl,go,toast,log,iso,TODAY,me:()=>me.nom,addEq,removeEq,addInt});RAP.init({$,esc,fr,iso,TODAY,me:()=>me.nom,intCode,eqCode,titleOf,stOf,lieuPath:e=>EQV.lieuPath(e),LMRA:()=>LMRA,PLN,toast,log});RND.init({rcfg:X.RCFG,hist:X.HIST,people:()=>PERS.all().filter(p=>p.actif).map(p=>p.aff),ensureLoc:EQV.ensureLoc,locs:EQV.locs,locCode:EQV.locCode,locBat:EQV.locBat,locPath:EQV.locPath,bats:EQV.bats,$,esc,D:()=>D,EQ:()=>EQ,eqCode,intCode,fr,iso,TODAY,lvl,go,toast,log,addInt,addAnom,OUT,me:()=>me.nom});OTM.init({ots:X.OTS,$,esc,INT:()=>INT,EQ:()=>EQ,intCode,titleOf,stOf,isClosed,lvl,go,toast,log,iso,fr,TODAY,isoWeek,COL,CREN,PLN,TECHS:()=>PERS.techs(),me:()=>me.nom,lieuPath:e=>EQV.lieuPath(e)});PLN.init({plans:X.PL,$,esc,D:()=>D,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,isClosed,lvl,go,toast,log,iso,fr,TODAY,addInt,scanName,LMRA:()=>LMRA,cats:()=>EQV.cats(),lieuPath:EQV.lieuPath,techPath:EQV.techPath});for(const i of INT){const m=/^INT-(\d{4})-(\d+)$/.exec(i.ref||'');if(m)SEQ[m[1]]=Math.max(SEQ[m[1]]||0,+m[2])}
+function start(X,again){if(!again)D={rem:[]};EQ=X.EQ;INT=X.INT;ANOM=X.ANOM;USERS=X.USERS;for(const k in PROF)delete PROF[k];Object.assign(PROF,X.PROF);Object.assign(SET,X.SET);if(X.LMRA.length)LMRA=X.LMRA;me=X.me;const o=X.OUT;OUT.init({$,esc,fr,iso,TODAY,toast,getMe:()=>({name:me.nom,role:me.role}),lvl,log,openInts:()=>INT.filter(i=>!i.hist&&!i.real).slice(0,60).map(titleOf),isOutView:()=>view==='stock',refresh:()=>go(view,cur,false)},o);PLAN.init({techs:()=>PERS.techs(),$,esc,iso,TODAY,toast,lvl,log,INT:()=>INT,titleOf,COL,isoWeek,go,annual:()=>R.planA(annCur)});PERS.init({isAdmin:()=>me&&me.role==='admin',pers:X.PERS,PROF:()=>PROF,$,esc,COL,USERS:()=>USERS,INT:()=>INT,OUT,iso,fr,TODAY,lvl,log,toast});EQV.init({geo:X.GEO,PEOPLE:()=>PERS.techs(),$,esc,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,okOf,eqSt,stOf,titleOf,intRow,isClosed,lvl,go,toast,log,iso,TODAY,me:()=>me.nom,addEq,removeEq,addInt});RAP.init({$,esc,fr,iso,TODAY,me:()=>me.nom,intCode,eqCode,titleOf,stOf,lieuPath:e=>EQV.lieuPath(e),LMRA:()=>LMRA,PLN,toast,log});RND.init({rcfg:X.RCFG,hist:X.HIST,people:()=>PERS.all().filter(p=>p.actif).map(p=>p.aff),ensureLoc:EQV.ensureLoc,locs:EQV.locs,locCode:EQV.locCode,locBat:EQV.locBat,locPath:EQV.locPath,bats:EQV.bats,$,esc,D:()=>D,EQ:()=>EQ,eqCode,intCode,fr,iso,TODAY,lvl,go,toast,log,addInt,addAnom,OUT,me:()=>me.nom});OTM.init({ots:X.OTS,$,esc,INT:()=>INT,EQ:()=>EQ,intCode,titleOf,stOf,isClosed,lvl,go,toast,log,iso,fr,TODAY,isoWeek,COL,CREN,PLN,TECHS:()=>PERS.techs(),me:()=>me.nom,lieuPath:e=>EQV.lieuPath(e)});PLN.init({plans:X.PL,$,esc,D:()=>D,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,isClosed,lvl,go,toast,log,iso,fr,TODAY,addInt,scanName,LMRA:()=>LMRA,cats:()=>EQV.cats(),lieuPath:EQV.lieuPath,techPath:EQV.techPath});for(const i of INT){const m=/^INT-(\d{4})-(\d+)$/.exec(i.ref||'');if(m)SEQ[m[1]]=Math.max(SEQ[m[1]]||0,+m[2])}
+  if(again){SYNC.resnap();return}
   SYNC.attach({EQ:()=>EQ,INT:()=>INT,ANOM:()=>ANOM,PERS:()=>PERS._dump(),USERS:()=>USERS,GEO:()=>EQV._dump(),PL:()=>PLN._dump(),OTS:()=>OTM._dump(),RCFG:()=>RND._dump(),HIST:()=>RND._hist(),OUT:()=>OUT._dump(),SET:()=>SET,LMRA:()=>LMRA,PROF:()=>PROF,LOG:()=>LOG,me:()=>me,toast,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}});
-  whoSel();go('home',null,false);if(X.offline)toast('Hors réseau : données enregistrées sur cet appareil le '+new Date(X.savedAt).toLocaleString('fr-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'. Vos saisies seront envoyées au retour du réseau.')}
+  whoSel();go('home',null,false);DB.live({isMine:SYNC.isMine,onChange:liveEvt,onStatus:st=>{LIVEST=st}});if(X.offline)toast('Hors réseau : données enregistrées sur cet appareil le '+new Date(X.savedAt).toLocaleString('fr-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'. Vos saisies seront envoyées au retour du réseau.')}
 function pwdForm(forced,done){
   const html=`<h1 style="font-size:22px;margin:6px 0 10px">${forced?'Choisissez votre mot de passe':'Changer mon mot de passe'}</h1>${forced?'<p class="mut">Vous vous connectez avec un mot de passe provisoire. Choisissez-en un personnel pour continuer.</p>':''}<form id="pwf"><div class="field"><label for="pw1">Nouveau mot de passe (10 caractères minimum)</label><input id="pw1" type="password" autocomplete="new-password" required minlength="10"></div><div class="field" style="margin-top:10px"><label for="pw2">Répéter le mot de passe</label><input id="pw2" type="password" autocomplete="new-password" required></div><div id="pww"></div><div class="row" style="margin-top:14px">${forced?'':'<button type="button" class="btn sec" id="pwx">Annuler</button>'}<span class="sp"></span><button class="btn" id="pwb">Enregistrer</button></div></form>`;
   if(forced){const A=$('#auth');A.hidden=false;A.innerHTML=`<div class="authbox"><div class="row" style="gap:10px;margin-bottom:8px"><span class="logo">G</span><b style="font-size:20px">Mini GMAO</b></div>${html}</div>`}
@@ -583,6 +585,33 @@ function pwdForm(forced,done){
     try{await DB.changePassword(a);if(forced){$('#auth').hidden=true;$('#auth').innerHTML='';done&&done()}else{$('#modal').innerHTML='';toast('Mot de passe changé')}}
     catch(e){w.innerHTML=`<div class="alert bad">${esc(e.message)}</div>`;$('#pwb').disabled=false;$('#pwb').textContent='Enregistrer'}};
 }
+/* ---------- mise à jour en direct ---------- */
+let LIVE=false,LIVEST='',CONFLIT=null,LIVEMSG=[],pdown=false;
+document.addEventListener('pointerdown',()=>pdown=true,true);document.addEventListener('pointerup',()=>{pdown=false;setTimeout(tryLive,300)},true);
+const typing=()=>{const a=document.activeElement;return!!document.querySelector('#modal .modal')||pdown||!!(a&&a.matches&&a.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]),textarea,select,[contenteditable=true]'))};
+function liveEvt(e){
+  const r=e.row,p=e.prev,nm=id=>DB.rawRow('personnes','id',id)?.aff||'';
+  if(e.t==='interventions'&&e.type==='UPDATE'&&r.etat!==p?.etat&&(r.etat==='Réalisée'||r.etat==='Clôturée'))LIVEMSG.push(`${r.ref} ${r.etat==='Réalisée'?'réalisée':'clôturée'}${r.etat==='Réalisée'&&r.t1?' par '+nm(r.t1):r.cloture?.par?' par '+r.cloture.par:''}`);
+  if(e.t==='interventions'&&e.type==='INSERT'&&r.type==='Correctif')LIVEMSG.push('Nouvelle demande : '+(r.titre||r.ref));
+  if(e.t==='rondes'&&e.type==='INSERT'&&(r.alertes||[]).length)LIVEMSG.push(`Ronde « ${DB.rawRow('rondes_config','id',r.form)?.def?.nom||r.form} » : ${r.alertes.length} valeur(s) hors seuil`);
+  const iid=e.t==='interventions'?r.id:(e.t==='sessions'||e.t==='materiel_intervention'||e.t==='fichiers')?r.intervention_id:null;
+  if(view==='int'&&iid&&String(iid)===String(cur)&&e.type!=='INSERT')CONFLIT=new Date();
+  LIVE=true;clearTimeout(window.__lv);window.__lv=setTimeout(tryLive,400);
+}
+function liveBar(){let b=$('#live');if(!b){b=document.createElement('div');b.id='live';document.body.appendChild(b)}
+  b.className='livebar'+(CONFLIT?' bad':'');b.innerHTML=CONFLIT?`⚠ Cette intervention a été modifiée par un collègue à ${CONFLIT.toLocaleTimeString('fr-BE',{hour:'2-digit',minute:'2-digit'})}. <button class="btn s" id="liveok">Actualiser</button> <span class="mut">(ce que vous êtes en train de saisir sera perdu)</span>`:`Nouvelles modifications d'un collègue. <button class="btn s" id="liveok">Actualiser</button>`;b.hidden=false;
+  $('#liveok').onclick=()=>{$('#modal').innerHTML='';document.activeElement?.blur?.();doLive()}}
+function tryLive(){if(!LIVE)return;if(typing())return liveBar();doLive()}
+let living=false;
+async function doLive(){if(living)return;living=true;try{
+  LIVE=false;const b=$('#live');if(b)b.hidden=true;
+  await SYNC.idle();await SYNC.run();await SYNC.idle();
+  const X=DB.rebuild();if(!X)return;const y=scrollY,v=view,c=cur;
+  start(X,true);try{go(v,c,false)}catch(e){console.warn(e);go('home',null,false)}scrollTo(0,y);
+  const m=[...LIVEMSG];LIVEMSG=[];if(CONFLIT&&v==='int'){m.unshift('Cette intervention vient d\'être mise à jour par un collègue');}CONFLIT=null;
+  if(m.length)toast(m.slice(0,3).join(' · ')+(m.length>3?` (+${m.length-3})`:''));
+}finally{living=false;if(LIVE)setTimeout(tryLive,500)}}
+setInterval(()=>{if(LIVE&&!typing())doLive()},1500);
 async function boot(){
   const A=$('#auth');const show=html=>{A.hidden=false;A.innerHTML=`<div class="authbox"><div class="row" style="gap:10px;margin-bottom:8px"><span class="logo">G</span><b style="font-size:20px">Mini GMAO</b></div>${html}<p class="mut" style="margin-top:18px;font-size:12.5px">${esc(GMAO_CONFIG.version)} · données hébergées dans l'UE (Supabase, Francfort)</p></div>`};
   const loginForm=msg=>{show(`<h1 style="font-size:22px;margin:6px 0 14px">Connexion</h1>${msg?`<div class="alert bad">${esc(msg)}</div>`:''}<form id="lf"><div class="field"><label for="le">Adresse e-mail</label><input id="le" type="email" autocomplete="username" required></div><div class="field" style="margin-top:10px"><label for="lp">Mot de passe</label><input id="lp" type="password" autocomplete="current-password" required></div><button class="btn big" style="width:100%;margin-top:16px" id="lb">Se connecter</button></form><p class="mut" style="font-size:13px">Pas de compte ou mot de passe oublié ? Demandez à l'administrateur.</p>`);

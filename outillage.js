@@ -23,7 +23,7 @@ window.OUT = (() => {
 
   function init(ctx, O) {
     C = ctx; ({ $, esc, fr, iso, TODAY, toast } = ctx);
-    if (O.__db) { L = O.L; CAT = O.CAT; CAT.forEach(c => { CATM[c.ref] = c; }); AFF = O.AFF; EMP = O.EMP; EPID = O.EPID; EPC = O.EPC; CONS = O.CONS; MVT.push(...O.MVT); FICHES = O.FICHES; st.tech = techs()[0]; return; }
+    if (O.__db) { const keepT = st.tech; for (const k in CATM) delete CATM[k]; MVT.length = 0; L = O.L; CAT = O.CAT; CAT.forEach(c => { CATM[c.ref] = c; }); AFF = O.AFF; EMP = O.EMP; EPID = O.EPID; EPC = O.EPC; CONS = O.CONS; MVT.push(...O.MVT); FICHES = O.FICHES; st.tech = keepT && techs().includes(keepT) ? keepT : techs()[0]; return; }
     L = JSON.parse(JSON.stringify(O.listes));
     CAT = O.b1.map(r => ({ ref: r[0], fr: r[1], nl: r[2], fam: r[3], type: r[4], aff: r[5], lieu: r[6], cat: r[7], scat: r[8], d2: r[9], mod: r[10], marque: r[11], etalReq: 'Non', etal: null, etat: 'Bon', arch: false }));
     const X = (ref, fr_, nl, cat, scat, marque, etal) => ({ ref, fr: fr_, nl, fam: 'Matériel général', type: 'Outil commun empruntable', aff: 'Commun', lieu: 'Atelier général', cat, scat, d2: fr_, mod: null, marque, etalReq: etal ? 'Oui' : 'Non', etal, etat: 'Bon', arch: false, ex: true });

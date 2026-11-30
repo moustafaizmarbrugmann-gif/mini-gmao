@@ -20,7 +20,7 @@ window.PLN = (() => {
 
   function init(ctx) {
     C = ctx; ({ $, esc } = ctx);
-    if (ctx.plans) { PL.push(...ctx.plans); for (const i of C.INT()) if (i.type === 'Préventif' && i.eq && !i.pid) i.pid = defaultFor(i.eq.cat)?.id || null; st.sel = PL[0]?.id; try { window.claude?.use?.('downloads').then(d => { DL = d; }).catch(() => {}); } catch (e) {} return; }
+    if (ctx.plans) { const keep = st.sel; PL.length = 0; PL.push(...ctx.plans); for (const i of C.INT()) if (i.type === 'Préventif' && i.eq && !i.pid) i.pid = defaultFor(i.eq.cat)?.id || null; st.sel = PL.some(p => p.id === keep) ? keep : PL[0]?.id; try { window.claude?.use?.('downloads').then(d => { DL = d; }).catch(() => {}); } catch (e) {} return; }
     PL.push({ id: nid(), nom: 'CTA · entretien semestriel', cat: 'CTA', kind: 'Grand entretien', perio: 182, duree: '', actif: true, cons: '', rev: 1, points: C.D().cta.map(([l, a]) => ({ l, a, t: 'CR' })) });
     PL.push({ id: nid(), nom: 'VC · entretien annuel', cat: 'VC', kind: 'Grand entretien', perio: 365, duree: '', actif: true, cons: '', rev: 1, points: C.D().vc.map(guess) });
     for (const c of ['PLEN', 'Désh', 'Cuve']) PL.push({ id: nid(), nom: c + ' · entretien annuel', cat: c, kind: 'Grand entretien', perio: 365, duree: '', actif: true, cons: '', rev: 1, points: [] });

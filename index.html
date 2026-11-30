@@ -181,19 +181,19 @@ nav.nav button.subn{min-height:36px;font-size:14px;padding:6px 14px 6px 48px;col
   <main id="main"><p class="mut">Chargement des données…</p></main>
 </div>
 <div id="modal"></div>
-<script src="jspdf.umd.min.js?v=b26-3"></script>
-<script src="supabase.js?v=b26-3"></script>
-<script src="config.js?v=b26-3"></script>
-<script src="db.js?v=b26-3"></script>
-<script src="sync.js?v=b26-3"></script>
-<script src="outillage.js?v=b26-3"></script>
-<script src="planning.js?v=b26-3"></script>
-<script src="equip.js?v=b26-3"></script>
-<script src="plans.js?v=b26-3"></script>
-<script src="personnes.js?v=b26-3"></script>
-<script src="ot.js?v=b26-3"></script>
-<script src="rondes.js?v=b26-3"></script>
-<script src="rapport.js?v=b26-3"></script>
+<script src="jspdf.umd.min.js?v=b27"></script>
+<script src="supabase.js?v=b27"></script>
+<script src="config.js?v=b27"></script>
+<script src="db.js?v=b27"></script>
+<script src="sync.js?v=b27"></script>
+<script src="outillage.js?v=b27"></script>
+<script src="planning.js?v=b27"></script>
+<script src="equip.js?v=b27"></script>
+<script src="plans.js?v=b27"></script>
+<script src="personnes.js?v=b27"></script>
+<script src="ot.js?v=b27"></script>
+<script src="rondes.js?v=b27"></script>
+<script src="rapport.js?v=b27"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -289,17 +289,76 @@ function statusBox(i){const s=i.etat?.[0]||'';const V=lvl('valid')>=2;
 const stOf=i=>i.etat||(!i.plan&&!i.real&&i.t1?['Attribuée','s-att']:status(i.plan,i.real));
 const titleOf=i=>{if(i.type==='Préventif'&&i.eq&&i.pid){const p=PLN.planOf(i);if(p&&p.kind!=='Grand entretien')return i.eq.nom+' · '+p.nom}return i.type==='Correctif'&&i.titre&&i.eq?i.titre+' · '+i.eq.nom:i.eq?i.eq.nom:i.titre};
 const canPlan=()=>lvl('plan')>=2;
-const SHORT={eq:'Équip.',ints:'Interv.',param:'Réglages',stock:'Outils'};
+const SHORT={tdb:'Bilan',eq:'Équip.',ints:'Interv.',param:'Réglages',stock:'Outils'};
 const SUB={eq:[['lieu','Par lieu'],['tech','Par technique']],ints:[['Préventif','Préventif'],['Correctif','Correctif'],['ot','Ordres de travail'],['plans','Plans de travail']]};
-const ICON={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',eq:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/>',plan:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',ronde:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',stock:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',ints:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',param:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'};
-function nav(){const it=[['home','Accueil'],['eq','Équipements'],['ints','Interventions'],['plan','Planning'],['ronde','Rondes'],['stock','Outillage'],['param','Paramètres']].filter(([k])=>k==='stock'?MODS.some(m=>m[0].startsWith('o_')&&lvl(m[0])>=1):lvl(k)>=1);$('#nav').style.setProperty('--n',it.length);$('#nav').innerHTML=it.map(([k,l])=>`<button data-nav="${k}" class="${(view===k||(view==='fiche'&&k==='eq')||(view==='int'&&k==='ints')||(view==='plans'&&k==='ints')||(view==='ot'&&k==='ints'))?'on':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">${ICON[k]}</svg><span class="nl">${l}</span><span class="ns">${SHORT[k]||l}</span></button>`+(innerWidth>=900&&SUB[k]&&(view===k||(k==='eq'&&view==='fiche')||(k==='ints'&&['int','plans','ot'].includes(view)))?SUB[k].map(([v,lab])=>`<button class="subn" data-navsub="${k}|${v}">${lab}</button>`).join(''):'')).join('')}
+const ICON={tdb:'<path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/>',home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',eq:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/>',plan:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',ronde:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',stock:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',ints:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',param:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'};
+function nav(){const it=[['home','Accueil'],['tdb','Tableau de bord'],['eq','Équipements'],['ints','Interventions'],['plan','Planning'],['ronde','Rondes'],['stock','Outillage'],['param','Paramètres']].filter(([k])=>k==='tdb'?true:k==='stock'?MODS.some(m=>m[0].startsWith('o_')&&lvl(m[0])>=1):lvl(k)>=1);$('#nav').style.setProperty('--n',it.length);$('#nav').innerHTML=it.map(([k,l])=>`<button data-nav="${k}" class="${(view===k||(view==='fiche'&&k==='eq')||(view==='int'&&k==='ints')||(view==='plans'&&k==='ints')||(view==='ot'&&k==='ints'))?'on':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">${ICON[k]}</svg><span class="nl">${l}</span><span class="ns">${SHORT[k]||l}</span></button>`+(innerWidth>=900&&SUB[k]&&(view===k||(k==='eq'&&view==='fiche')||(k==='ints'&&['int','plans','ot'].includes(view)))?SUB[k].map(([v,lab])=>`<button class="subn" data-navsub="${k}|${v}">${lab}</button>`).join(''):'')).join('')}
 function whoSel(){$('#who').innerHTML=me?`<span id="livedot" style="color:${LIVEST==='SUBSCRIBED'?'var(--ok)':LIVEST?'var(--bad)':'var(--mut)'};font-size:18px;cursor:help" title="Mise à jour en direct : ${LIVEST==='SUBSCRIBED'?'connectée':LIVEST||'connexion…'}">●</span><span id="sync" class="sync ok">✓ À jour</span><button class="btn sec s" id="reload" title="Recharger les données des autres utilisateurs">↻</button><span class="mut" style="white-space:nowrap"><b style="color:var(--ink)">${esc(me.nom)}</b> · ${esc(PROF[me.role]?.n||me.role)}</span><button class="btn sec s" id="pwd" title="Changer mon mot de passe">🔑</button><button class="btn sec s" id="logout">Déconnexion</button>`:''}
 function go(v,p,push=true){if(push)stack.push([view,cur]);view=v;cur=p;clearInterval(tick);nav();const m=VIEWMOD[v];if(m&&lvl(m)<1){$('#main').innerHTML=`<h1>Accès refusé</h1><div class="alert w">Votre profil (${esc(PROF[me.role].n)}) n'a pas accès à ce module. Un administrateur peut vous l'ouvrir dans Paramètres.</div>`;return}R[v](p);window.scrollTo(0,0)}
 let cur=null;
 function back(){const s=stack.pop();if(s)go(s[0],s[1],false);else go('home',null,false)}
 function toast(t){document.querySelectorAll('.toast').forEach(x=>x.remove());const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
 const intRow=i=>{const[s,c]=stOf(i);return`<button class="item" data-int="${esc(i.id)}"><div class="cat ${esc(i.eq?.cat||'C')}">${esc(i.eq?.cat||'COR')}</div><div><div class="t">${esc(titleOf(i))}</div><div class="mut">${esc(intCode(i))} · ${i.eq?esc(['Bât. '+(i.eq.bat||'?'),i.eq.etage!=null?'ét. '+i.eq.etage:'',i.eq.local?'local '+i.eq.local:''].filter(Boolean).join(' · ')):esc(i.lieu||'')} · ${esc(i.type)}${i.plan?' · '+frs(i.plan):''}${i.cren?' · '+esc(CREN[i.cren]||i.cren):''}</div></div><span class="tag ${c}">${esc(s)}</span></button>`};
-const R={
+/* ---------- tableau de bord (B2.7) ---------- */
+const TDB={per:'mois',d1:null,d2:null};
+function tdbRange(){const t=new Date(TODAY),z=d=>iso(d);if(TDB.per==='perso'&&TDB.d1&&TDB.d2)return[TDB.d1,TDB.d2];
+  if(TDB.per==='semaine'){const d=new Date(t);d.setDate(d.getDate()-((d.getDay()+6)%7));const e=new Date(d);e.setDate(e.getDate()+6);return[z(d),z(e)]}
+  if(TDB.per==='annee')return[t.getFullYear()+'-01-01',t.getFullYear()+'-12-31'];
+  return[z(new Date(t.getFullYear(),t.getMonth(),1)),z(new Date(t.getFullYear(),t.getMonth()+1,0))]}
+const dAdd=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return iso(d)};
+const dDiff=(a,b)=>Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5);
+function workDays(a,b){let n=0;for(let d=a;d<=b;d=dAdd(d,1)){const w=new Date(d+'T12:00').getDay();if(w&&w<6)n++}return n}
+const pct=(a,b)=>b?Math.round(a/b*100):null;
+const nf=x=>String(Math.round(x*100)/100).replace('.',',');
+function bar(p,warn){const c=p==null?'var(--line)':p>=(warn??80)?'var(--ok)':p>=(warn??80)-20?'var(--warn,#c77700)':'var(--bad)';return`<div style="height:8px;border-radius:5px;background:var(--line);overflow:hidden;margin:6px 0"><div style="height:100%;width:${Math.min(100,p||0)}%;background:${c}"></div></div>`}
+const kpi=(t,v,calc,extra='')=>`<div class="card" style="margin:0"><div class="mut" style="font-size:13px">${t}</div><div style="font-size:30px;font-weight:700;line-height:1.2">${v}</div>${extra}<div class="mut" style="font-size:12.5px;margin-top:4px">${calc}</div></div>`;
+function tdb(){
+  const[d1,d2]=tdbRange(),T=iso(TODAY),tol=+SET.tol||7,hj=+SET.hjour||7.6,inP=d=>d&&d>=d1&&d<=d2,ann=i=>i.etat?.[0]==='Annulée';
+  const PV=INT.filter(i=>i.type==='Préventif'&&!ann(i)),CO=INT.filter(i=>i.type==='Correctif'&&!ann(i));
+  const prev=PV.filter(i=>inP(i.plan)),prevR=prev.filter(i=>i.real),tx=pct(prevR.length,prev.length);
+  const late=PV.filter(i=>i.plan&&i.plan<T&&!i.real&&!isClosed(i)).map(i=>({i,j:dDiff(i.plan,T)})).sort((a,b)=>b.j-a.j);
+  const b1=late.filter(x=>x.j<=7).length,b2=late.filter(x=>x.j>7&&x.j<=30).length,b3=late.filter(x=>x.j>30).length;
+  const done=PV.filter(i=>inP(i.real)&&i.plan),ontime=done.filter(i=>i.real<=dAdd(i.plan,tol)),txT=pct(ontime.length,done.length);
+  const open=CO.filter(i=>!i.real&&!isClosed(i)),cd=CO.filter(i=>inP(i.real)&&!i.hist&&i.dem&&i.dem<=i.real).map(i=>dDiff(i.dem,i.real)),moy=cd.length?cd.reduce((a,b)=>a+b,0)/cd.length:null;
+  const techs=PERS.all().filter(p=>p.actif!==false&&p.plan),jo=workDays(d1,d2),dispo=techs.length*hj*jo;
+  const planned=INT.filter(i=>inP(i.plan)&&!ann(i)).reduce((a,i)=>a+(parseFloat(String(i.h||0).replace(',','.'))||0),0),ch=pct(planned,dispo);
+  const H={};INT.forEach(i=>(i.sessions||[]).forEach(s=>{const d=iso(new Date(s.deb));if(!inP(d))return;const h=((s.fin||s.deb)-s.deb)/36e5;(s.qui||[]).forEach(q=>H[q]=(H[q]||0)+h)}));
+  const HL=Object.entries(H).filter(x=>x[1]>=0.01).sort((a,b)=>b[1]-a[1]),hmax=HL[0]?.[1]||1,chef=['chef','resp','admin'].includes(me.role);
+  const AO=ANOM.filter(a=>!OKST.includes(a.etat)),byE={};AO.forEach(a=>byE[a.etat||'?']=(byE[a.etat||'?']||0)+1);
+  const age=a=>a.sig?dDiff(a.sig,T):null,a1=AO.filter(a=>age(a)!=null&&age(a)<30).length,a2=AO.filter(a=>age(a)>=30&&age(a)<=90).length,a3=AO.filter(a=>age(a)>90).length;
+  const RC=RND._dump(),HI=RND._hist().filter(h=>inP(h.date)),dEnd=d2<T?d2:T;
+  const expect=f=>{const q=String(f.freq||'').toLowerCase();if(d1>T)return null;if(/quotid|journ/.test(q))return workDays(d1,dEnd);if(/hebdo|samedi|semaine/.test(q))return Math.max(1,Math.ceil((dDiff(d1,dEnd)+1)/7));if(/mensu|mois/.test(q))return Math.max(1,(+dEnd.slice(0,4)-+d1.slice(0,4))*12+(+dEnd.slice(5,7))-(+d1.slice(5,7))+1);return null};
+  const RS=RC.order.filter(k=>RC.forms[k]).map(k=>{const f=RC.forms[k],n=HI.filter(h=>h.form===k).length,e=expect(f);return{k,nom:f.nom,n,e,p:e?pct(Math.min(n,e),e):null}});
+  const rN=RS.reduce((a,r)=>a+(r.e?Math.min(r.n,r.e):0),0),rE=RS.reduce((a,r)=>a+(r.e||0),0),hs=HI.reduce((a,h)=>a+(h.alerts||[]).length,0);
+  const outOK=MODS.some(m=>m[0].startsWith('o_')&&lvl(m[0])>=1),O=outOK?OUT._dump():null;
+  const empL=O?O.EMP.filter(e=>(e.st||'En cours')==='En cours'&&e.prev&&e.prev<T):[],consL=O?O.CONS.filter(c=>+c.min>0&&+c.qte<=+c.min):[],etL=O?O.CAT.filter(c=>c.etalReq==='Oui'&&c.etal&&c.etal<T&&!c.arch):[];
+  const lk=i=>`<a data-int="${esc(i.id)}" style="cursor:pointer;color:var(--pri);text-decoration:underline">${esc(intCode(i))}</a>`;
+  const per=[['semaine','Semaine'],['mois','Mois'],['annee','Année'],['perso','Période…']];
+  $('#main').innerHTML=`<h1>Tableau de bord</h1>
+  <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">${per.map(([k,l])=>`<button class="btn ${TDB.per===k?'':'sec'} s" data-tper="${k}">${l}</button>`).join('')}${TDB.per==='perso'?`<input type="date" id="td1" value="${d1}" style="max-width:160px"> → <input type="date" id="td2" value="${d2}" style="max-width:160px">`:''}</div>
+  <p class="mut">Du ${fr(d1)} au ${fr(d2)} · ${jo} jour(s) ouvrable(s) · tolérance « à temps » : ${tol} j</p>
+  <h2 style="margin-top:14px">Préventif</h2><div class="grid3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px">
+   ${kpi('Taux de réalisation',tx==null?'—':tx+' %',`${prevR.length} réalisées ÷ ${prev.length} prévues sur la période`,bar(tx))}
+   ${kpi('En retard (à ce jour)',late.length,`≤ 7 j : ${b1} · 8 à 30 j : ${b2} · > 30 j : ${b3}`)}
+   ${kpi('Réalisées à temps',txT==null?'—':txT+' %',`${ontime.length} au plus ${tol} j après la date prévue ÷ ${done.length} réalisées sur la période`,bar(txT))}</div>
+  ${late.length?`<details class="card" style="margin-top:10px"><summary><b>Préventifs en retard</b> (${late.length}, les plus anciens d'abord)</summary><table style="margin-top:8px"><thead><tr><th>Intervention</th><th>Équipement</th><th>Prévue</th><th>Retard</th></tr></thead><tbody>${late.slice(0,40).map(({i,j})=>`<tr><td>${lk(i)}</td><td>${esc(i.eq?.nom||i.titre||'')}</td><td>${fr(i.plan)}</td><td>${j} j</td></tr>`).join('')}</tbody></table>${late.length>40?`<p class="mut">… et ${late.length-40} autres</p>`:''}</details>`:''}
+  <h2 style="margin-top:18px">Correctif</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px">
+   ${kpi('Demandes ouvertes',open.length,`dont ${open.filter(i=>i.plan).length} planifiée(s) et ${open.filter(i=>!i.plan).length} à planifier`)}
+   ${kpi('Délai moyen de traitement',moy==null?'—':nf(moy)+' j',cd.length?`Σ (réalisation − demande) ÷ n = ${cd.reduce((a,b)=>a+b,0)} j ÷ ${cd.length}`:'aucune demande saisie dans l\'application et réalisée sur la période')}</div>
+  <h2 style="margin-top:18px">Équipe</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px">
+   ${kpi('Charge planifiée',ch==null?'—':ch+' %',`${nf(planned)} h planifiées ÷ ${nf(dispo)} h disponibles (${techs.length} pers. planifiables × ${nf(hj)} h × ${jo} j)`,(ch==null?'':`<div style="height:8px;border-radius:5px;background:var(--line);overflow:hidden;margin:6px 0"><div style="height:100%;width:${Math.min(100,ch)}%;background:${ch>100?'var(--bad)':ch>=85?'var(--warn,#c77700)':'var(--pri)'}"></div></div>`)+(ch>100?'<div class="alert bad" style="margin:4px 0">Surcharge : plus d\'heures planifiées que disponibles.</div>':''))}
+   ${kpi('Heures enregistrées',nf(HL.reduce((a,x)=>a+x[1],0))+' h','Σ des temps de travail (sessions) sur la période, toutes personnes')}</div>
+  ${chef?`<div class="card" style="margin-top:10px"><b>Heures par personne</b>${HL.length?HL.map(([n,h])=>`<div class="row" style="gap:8px;margin-top:6px"><span style="min-width:110px">${esc(n)}</span><div style="flex:1;height:10px;background:var(--line);border-radius:5px"><div style="height:100%;width:${h/hmax*100}%;background:${COL[n]||'var(--pri)'};border-radius:5px"></div></div><b style="min-width:60px;text-align:right">${nf(h)} h</b></div>`).join(''):'<p class="mut">Aucun temps enregistré sur la période.</p>'}</div>`:''}
+  <h2 style="margin-top:18px">Terrain</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px">
+   ${kpi('Remarques ouvertes',AO.length,`moins de 30 j : ${a1} · 30 à 90 j : ${a2} · plus de 90 j : ${a3}`,`<div class="mut" style="font-size:12.5px">${Object.entries(byE).map(([k,v])=>esc(k)+' : '+v).join(' · ')}</div>`)}
+   ${kpi('Rondes faites',rE?pct(rN,rE)+' %':'—',rE?`${rN} enregistrées ÷ ${rE} attendues · ${hs} valeur(s) hors seuil`:`${HI.length} ronde(s) enregistrée(s) · ${hs} valeur(s) hors seuil`,rE?bar(pct(rN,rE)):'')}
+   ${O?kpi('Outillage à surveiller',empL.length+consL.length+etL.length,`emprunts en retard : ${empL.length} · consommables sous le seuil : ${consL.length} · étalonnages dépassés : ${etL.length}`):''}</div>
+  ${RS.length?`<details class="card" style="margin-top:10px"><summary><b>Rondes par formulaire</b></summary><table style="margin-top:8px"><thead><tr><th>Ronde</th><th>Fréquence</th><th>Faites</th><th>Attendues</th></tr></thead><tbody>${RS.map(r=>`<tr><td>${esc(r.nom)}</td><td class="mut">${esc(RC.forms[r.k].freq||'—')}</td><td>${r.n}</td><td>${r.e??'—'}</td></tr>`).join('')}</tbody></table><p class="mut" style="font-size:12.5px">Attendues : quotidienne = jours ouvrables jusqu'à aujourd'hui ; hebdomadaire = semaines ; mensuelle = mois. Sans fréquence reconnue, la ronde n'entre pas dans le pourcentage.</p></details>`:''}
+  ${O&&(empL.length||consL.length||etL.length)?`<details class="card" style="margin-top:10px"><summary><b>Détail outillage</b></summary>${empL.map(e=>`<div>Emprunt ${esc(e.ref||'')} · ${esc(e.qui||'')} · retour prévu ${fr(e.prev)}</div>`).join('')}${consL.map(c=>`<div>Consommable ${esc(c.nom)} : ${nf(+c.qte)} ${esc(c.u||'')} (seuil ${nf(+c.min)})</div>`).join('')}${etL.map(c=>`<div>Étalonnage ${esc(c.ref)} ${esc(c.fr||'')} : dépassé depuis le ${fr(c.etal)}</div>`).join('')}</details>`:''}`;
+  $('#main').onclick=ev=>{const b=ev.target.closest('[data-tper]');if(!b)return;TDB.per=b.dataset.tper;if(TDB.per==='perso'&&!TDB.d1){[TDB.d1,TDB.d2]=tdbRange()}tdb()};
+  ['td1','td2'].forEach(k=>{const e=$('#'+k);if(e)e.onchange=()=>{TDB.d1=$('#td1').value;TDB.d2=$('#td2').value;if(TDB.d1&&TDB.d2&&TDB.d1<=TDB.d2)tdb()}});
+}
+const R={tdb,
 home(){
   const open=INT.filter(i=>!i.hist);
   const n=k=>open.filter(i=>stOf(i)[0]===k).length;
@@ -478,7 +537,7 @@ param(p){
     ${u.role==='admin'?'<div class="alert ok">Administrateur : accès complet à tout, aucun droit particulier nécessaire.</div>':`<div><table class="stack" style="margin-top:10px"><thead><tr><th>Module</th><th>Selon le profil</th><th>Droit particulier</th><th>Jusqu'au</th><th>Accès effectif</th></tr></thead><tbody>${MODS.map(([k,l])=>{const o=u.over[k];const eff=lvlOf(u,k);return`<tr><td>${l}</td><td>${LV[profLvl(u,k)]}</td><td>${sel('o|'+u.id+'|'+k,o?o.l:'',!ed,true)}</td><td><input type="date" data-pf="${u.id}|${k}" value="${esc(o?.fin||'')}" ${!ed||!o?'disabled':''} style="min-height:40px;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)"></td><td><span class="tag ${eff===0?'s-plan':eff>profLvl(u,k)?'s-att':'s-real'}">${LV[eff]}</span>${o&&!overOk(o)?' <span class="tag s-retard">expiré</span>':''}</td></tr>`}).join('')}</tbody></table></div>`}</div>`,
    ()=>EQV.paramTrees(ed),
    ()=>RND.renderAdmin(ed),
-   ()=>`<div class="card"><h2>Paramètres généraux</h2><div class="f2">${[['org','Organisation','text'],['langue','Langue par défaut','select'],['delai','Délai de commande proposé (jours)','number'],['alerte','Alerte avant échéance (jours)','number'],['photo','Taille max. des photos (px)','number'],['sessionMin','Déconnexion après inactivité (min)','number']].map(([k,l,t])=>`<div class="field"><label>${l}</label>${t==='select'?`<select data-ps="${k}" ${ed?'':'disabled'}>${['Français','Néerlandais'].map(x=>`<option ${SET[k]===x?'selected':''}>${x}</option>`).join('')}</select>`:`<input data-ps="${k}" type="${t}" value="${esc(SET[k])}" ${ed?'':'disabled'}>`}</div>`).join('')}</div>${ed?'<button class="btn" data-pa="setSave" style="margin-top:12px">Enregistrer</button>':''}<h3 style="margin-top:18px">Périodicités</h3><p class="mut">Elles sont définies par plan de travail (grand entretien, petits entretiens) dans Interventions › Plans de travail.</p><button class="btn sec" data-goplans>Ouvrir les plans de travail</button><h3 style="margin-top:18px">Sauvegarde</h3><p class="mut">Télécharge un fichier JSON avec toutes les tables que vos droits permettent de lire (les photos et PDF restent dans le stockage Supabase). À faire par exemple une fois par mois et à garder sur le réseau du service.</p><button class="btn sec" data-export>⬇ Exporter toute la base</button><h3 style="margin-top:18px">Cet appareil</h3><p class="mut" id="devinfo">Les données sont gardées sur l'appareil pour travailler sans réseau. Les saisies faites hors réseau sont envoyées automatiquement au retour du réseau.</p></div>`,
+   ()=>`<div class="card"><h2>Paramètres généraux</h2><div class="f2">${[['org','Organisation','text'],['langue','Langue par défaut','select'],['delai','Délai de commande proposé (jours)','number'],['alerte','Alerte avant échéance (jours)','number'],['photo','Taille max. des photos (px)','number'],['sessionMin','Déconnexion après inactivité (min)','number'],['tol','Tolérance « réalisé à temps » (jours)','number'],['hjour','Heures disponibles par jour et par technicien','number']].map(([k,l,t])=>`<div class="field"><label>${l}</label>${t==='select'?`<select data-ps="${k}" ${ed?'':'disabled'}>${['Français','Néerlandais'].map(x=>`<option ${SET[k]===x?'selected':''}>${x}</option>`).join('')}</select>`:`<input data-ps="${k}" type="${t}" value="${esc(SET[k])}" ${ed?'':'disabled'}>`}</div>`).join('')}</div>${ed?'<button class="btn" data-pa="setSave" style="margin-top:12px">Enregistrer</button>':''}<h3 style="margin-top:18px">Périodicités</h3><p class="mut">Elles sont définies par plan de travail (grand entretien, petits entretiens) dans Interventions › Plans de travail.</p><button class="btn sec" data-goplans>Ouvrir les plans de travail</button><h3 style="margin-top:18px">Sauvegarde</h3><p class="mut">Télécharge un fichier JSON avec toutes les tables que vos droits permettent de lire (les photos et PDF restent dans le stockage Supabase). À faire par exemple une fois par mois et à garder sur le réseau du service.</p><button class="btn sec" data-export>⬇ Exporter toute la base</button><h3 style="margin-top:18px">Cet appareil</h3><p class="mut" id="devinfo">Les données sont gardées sur l'appareil pour travailler sans réseau. Les saisies faites hors réseau sont envoyées automatiquement au retour du réseau.</p></div>`,
    ()=>`<div class="card"><h2>Questions LMRA</h2><p class="mut">Posées avant chaque intervention. La réponse attendue détermine si le démarrage est autorisé.</p>
     <table><thead><tr><th>#</th><th>Question</th><th>Réponse attendue</th><th></th></tr></thead><tbody>${LMRA.map((q,k)=>`<tr><td>${k+1}</td><td>${ed?`<input data-lq="${k}" value="${esc(q[0])}" style="width:100%;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)">`:esc(q[0])}</td><td>${ed?`<select data-le="${k}">${[['Oui'],['Non'],['Oui','S.O.'],['Non','S.O.']].map(o=>`<option value="${o.join('|')}" ${o.join('|')===q[1].join('|')?'selected':''}>${o.join(' ou ')}</option>`).join('')}</select>`:esc(q[1].join(' ou '))}</td><td>${ed?`<button class="btn sec s" data-pa="lDel" data-k="${k}" style="color:var(--bad)">Supprimer</button>`:''}</td></tr>`).join('')}</tbody></table>${ed?'<button class="btn sec" data-pa="lAdd" style="margin-top:10px">+ Ajouter une question</button>':''}</div>`,
    ()=>`<div class="card"><h2>Journal</h2><p class="mut">Modifications des droits, des utilisateurs et suppressions sensibles.</p>${LOG.length?`<table class="stack"><thead><tr><th>Date</th><th>Par</th><th>Action</th><th>Détail</th></tr></thead><tbody>${LOG.map(l=>`<tr><td>${esc(l.t)}</td><td>${esc(l.u)}</td><td>${esc(l.a)}</td><td>${esc(l.d)}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">Aucune entrée pour le moment.</p>'}</div>`];

@@ -84,7 +84,7 @@ window.RAP = (() => {
     if (!window.jspdf) return msg('<div class="alert bad">Le générateur PDF n\'a pas pu être chargé.</div>');
     let blob; try { blob = await build(i); } catch (err) { console.error(err); return msg('<div class="alert bad">Erreur de génération du rapport.</div>'); }
     const name = `Rapport_${C.intCode(i)}${i.eq ? '_' + C.eqCode(i.eq) : ''}_${(i.real || C.iso(C.TODAY)).replaceAll('-', '')}.pdf`;
-    if (archive) { i.scans = (i.scans || []).filter(x => !x.rapport); i.scans.push({ name, orig: 'rapport signé', url: URL.createObjectURL(blob), size: Math.round(blob.size / 1024) + ' ko', rapport: true }); C.toast('Rapport signé et archivé sur l\'intervention'); }
+    if (archive) { i.scans = i.scans || []; const id = window.uuid(), path = `int/${i.id}/${id}.pdf`; const url = window.DB ? await DB.queueUpload(path, blob) : URL.createObjectURL(blob); i.scans.push({ id, path, name, orig: 'rapport signé', url, bytes: blob.size, size: Math.round(blob.size / 1024) + ' ko', rapport: true }); C.toast('Rapport signé et archivé sur l\'intervention'); }
     return C.PLN.saveBlob(name, blob, msg);
   }
   return { init, card, bind };

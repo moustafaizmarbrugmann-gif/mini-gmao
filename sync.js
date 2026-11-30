@@ -1,7 +1,9 @@
-/* Mini GMAO · enregistrement des saisies (étape B2.2)
+/* Mini GMAO · enregistrement des saisies (étapes B2.2 + B2.4 hors réseau)
    Après chaque action, compare l'état en mémoire avec le dernier état enregistré
    et envoie à Supabase uniquement les lignes ajoutées, modifiées ou supprimées.
-   Les droits sont contrôlés par la base (RLS) : une modification refusée est signalée. */
+   Les droits sont contrôlés par la base (RLS) : une modification refusée est signalée.
+   B2.4 : chaque modification passe par une file d'attente (« outbox ») enregistrée sur l'appareil :
+   sans réseau, elle est conservée (même si l'application est fermée) et envoyée au retour du réseau. */
 window.SYNC = (() => {
   let G = null, snap = {}, busy = false, again = false, timer = null, st = { pending: 0, err: [], last: null, offline: false };
   const isU = s => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -25,6 +27,7 @@ window.SYNC = (() => {
     { t: 'interventions', key: 'id', list: () => G.INT(), row: i => ({ id: i.id, ref: i.ref, equipement_id: i.eq ? i.eq.id : null, type: i.type, sous_type: nz(i.sous), titre: nz(i.titre), lieu: nz(i.lieu), priorite: nz(i.prio), bi: i.bi == null || i.bi === '' ? null : String(i.bi), plan_id: iid(i.pid), date_prevue: nz(i.plan), heure_debut: nz(i.cin), creneau: ['P0', 'P1', 'P2'].includes(i.cren) ? i.cren : null, duree_h: num(i.h), consigne: nz(i.consigne), t1: pid(i.t1), t2: pid(i.t2), presents: (i.pres || []).map(pid).filter(Boolean), date_realisee: nz(i.real), etat: i.etat ? i.etat[0] : null, ot_id: iid(i.ot), copie_de: nz(i.dupDe), precedente: nz(i.prev), suivante: nz(i.next), lmra_heure: nz(i.lmra), lmra: i.lmraAns || null, reponses: i.rep || {}, signature: i.sig ? { techNom: i.sig.techNom, cliNom: i.sig.cliNom, cliSvc: i.sig.cliSvc, date: i.sig.date, at: i.sig.at, tech: i.sig.tech, cli: i.sig.cli } : null, cloture: i.clos || null, annulation: i.annul || null, refus: i.refus || null, attente: i.att || null, historique: !!i.hist }), newOmit: ['ref'], adopt: (o, r) => { o.ref = r.ref; }, fix: i => { if (!isU(i.id)) { i.id = uuid(); i._new = true; } } },
     { t: 'sessions', child: 'intervention_id', list: () => G.INT(), rows: i => (i.sessions || []).map(s => ({ intervention_id: i.id, debut: ts(s.deb), fin: ts(s.fin), presents: (s.qui || []).map(pid).filter(Boolean) })) },
     { t: 'materiel_intervention', child: 'intervention_id', list: () => G.INT(), rows: i => (i.mat || []).map(m => ({ intervention_id: i.id, action: m.a, article: m.n || '?', ref: nz(m.ref), quantite: num(m.q) ?? 1, saisie: nz(m.m), libre: !!m.libre })) },
+    { t: 'fichiers', key: 'id', list: () => G.INT().flatMap(i => [...(i.photos || []).map(f => ({ i, f, type: 'photo' })), ...(i.scans || []).map(f => ({ i, f, type: f.rapport ? 'rapport' : 'scan' }))]).filter(x => x.f.path && isU(x.f.id) && isU(x.i.id)), row: x => ({ id: x.f.id, intervention_id: x.i.id, type: x.type, chemin: x.f.path, nom: nz(x.f.name || x.f.nom), taille: x.f.bytes ?? x.f.taille ?? null, legende: nz(x.type === 'photo' ? x.f.a : x.f.orig) }) },
     { t: 'anomalies', key: 'id', list: () => G.ANOM(), row: a => { const I = a.src && G.INT().find(i => i.ref === a.src); return { id: a.uuid, ref: a.id, equipement_id: a.eq ? a.eq.id : null, equipement_nom: nz(a.eqNom || a.eq?.nom), texte: a.txt || '(sans texte)', etat: a.etat || 'À qualifier', signale: nz(a.sig), signale_approx: !!a.sigApprox, resolu: nz(a.res), source: nz(a.src), intervention_id: I ? I.id : null }; }, fix: a => { if (!isU(a.uuid)) { a.uuid = uuid(); a._new = true; } }, newOmit: ['ref'], adopt: (o, r) => { o.id = r.ref; } },
     { t: 'rondes_config', key: 'id', list: () => { const C = G.RCFG(); return Object.entries(C.forms).map(([id, def]) => ({ id, def, ordre: C.order.indexOf(id), actif: C.order.includes(id) })); }, row: o => ({ id: o.id, ordre: o.ordre < 0 ? 99 : o.ordre, actif: o.actif, def: o.def }) },
     { t: 'rondes', key: 'id', list: () => G.HIST(), row: h => ({ id: h.id, ref: h.ref, form: h.form, date_ronde: h.date, heure: nz(h.heure), par: pid(h.par), note: nz(h.note), valeurs: h.vals || {}, horodatage: h.ts || {}, lignes: h.rows || [], appels: h.appels || {}, equipements: h.eq || {}, nb_valeurs: h.nf ?? null, nb_total: h.total ?? null, alertes: h.alerts || [], sel: h.sel || null, modif: h.modif || null, source: nz(h.src) }), newOmit: ['ref'], adopt: (o, r) => { o.ref = r.ref; }, fix: h => { if (!isU(h.id)) { h.id = uuid(); h._new = true; } } },
@@ -53,67 +56,126 @@ window.SYNC = (() => {
     MV = (G.OUT().MVT || []).length; LG = G.LOG().length;
     ['click', 'change', 'pointerup', 'keyup'].forEach(e => document.addEventListener(e, () => later(), true));
     document.addEventListener('visibilitychange', () => { if (document.hidden) run(); });
-    window.addEventListener('online', () => { st.offline = false; run(); });
-    setInterval(() => { if (st.pending || st.offline) run(); }, 30000);
+    window.addEventListener('online', () => { run(); DB.pumpUploads(); });
+    window.addEventListener('offline', () => { st.offline = true; paint(); });
+    setInterval(() => { if (OB.length || st.offline) run(); DB.pumpUploads(); }, 30000);
+    if (OB.length) { st.offline = true; later(); }
     paint();
   }
   let MV = 0, LG = 0;
   function later() { clearTimeout(timer); timer = setTimeout(run, 700); }
 
+  /* ---------- file d'attente ---------- */
+  let OB = [];
+  const D_ = t => T.find(d => d.t === t);
+  const saveOB = () => DB.kv('kv', 'outbox:' + DB.uid(), OB.map(o => ({ ...o })));
+  function queue(op) {
+    if (op.kind === 'update') { const p = OB.find(o => o.t === op.t && (o.kind === 'update' || o.kind === 'insert') && String(o.val) === String(op.val)); if (p) { p.row = { ...op.row }; DB.applyOp(op); return; } }
+    if (op.kind === 'replace') { const p = OB.find(o => o.t === op.t && o.kind === 'replace' && String(o.val) === String(op.val)); if (p) { p.rows = op.rows; DB.applyOp(op); return; } }
+    OB.push(op); DB.applyOp(op);
+  }
   async function run() {
-    if (!G) return; if (busy) { again = true; return; } busy = true; again = false;
-    let adopted = false, nw = 0;
+    if (!G) return; if (busy) { again = true; return; } busy = true; again = false; paint();
     try {
       for (const d of T) {
         const cur = current(d), old = snap[d.t] || new Map();
         if (d.child) {
-          for (const [id, v] of cur) { const s = JSON.stringify(v.r); if (old.get(id) === s) continue; nw++;
-            let e = (await sb().from(d.t).delete().eq(d.child, id)).error;
-            if (!e && v.r.length) e = (await sb().from(d.t).insert(v.r)).error;
-            if (handle(e, d.t)) continue; old.set(id, s); }
+          for (const [id, v] of cur) { const s = JSON.stringify(v.r); if (old.get(id) === s) continue; queue({ t: d.t, kind: 'replace', child: d.child, val: id, rows: v.r }); old.set(id, s); }
           snap[d.t] = old; continue;
         }
-        const ins = [], upd = [], del = [];
-        for (const [kk, v] of cur) { const s = JSON.stringify(v.r); if (!old.has(kk) || v.o._new) ins.push([kk, v, s]); else if (old.get(kk) !== s) upd.push([kk, v, s]); }
-        if (!d.noDelete) for (const kk of old.keys()) if (!cur.has(kk)) del.push(kk);
-        (d.order ? ins.sort((a, b) => d.order(a[1].o) - d.order(b[1].o)) : ins);
-        for (const [kk, v, s] of ins) { nw++;
-          const r = { ...v.r }; (d.newOmit || []).forEach(c => delete r[c]);
-          const { data, error } = await sb().from(d.t).insert(r).select().single();
-          if (error && /duplicate key/i.test(error.message) && !v.o._new) { const e2 = (await sb().from(d.t).upsert(v.r, { onConflict: d.key }).select()).error; if (handle(e2, d.t)) continue; old.set(kk, s); continue; }
-          if (handle(error, d.t)) { if (!st.offline) { old.set(kk, s); delete v.o._new; } continue; }
-          delete v.o._new; if (d.adopt && data) { d.adopt(v.o, data); adopted = true; }
-          old.delete(kk); old.set(String(d.row(v.o)[d.key]), JSON.stringify(d.row(v.o)));
-        }
-        if (upd.length) { nw += upd.length;
-          for (let a = 0; a < upd.length; a += 100) { const part = upd.slice(a, a + 100);
-            const { error } = await sb().from(d.t).upsert(part.map(x => x[1].r), { onConflict: d.key });
-            if (error) { for (const [kk, v, s] of part) { const e1 = (await sb().from(d.t).upsert(v.r, { onConflict: d.key })).error; if (!handle(e1, d.t, v.r)) old.set(kk, s); else if (!st.offline) old.set(kk, s); } }
-            else part.forEach(([kk, , s]) => old.set(kk, s)); } }
-        for (const kk of del) { nw++; const { error } = await sb().from(d.t).delete().eq(d.key, kk); if (!handle(error, d.t) || !st.offline) old.delete(kk); }
+        const ins = [];
+        for (const [kk, v] of cur) { const s = JSON.stringify(v.r); if (!old.has(kk) || v.o._new) ins.push([kk, v, s]); else if (old.get(kk) !== s) { queue({ t: d.t, kind: 'update', key: d.key, val: kk, row: v.r, omit: (d.newOmit || []).filter(c => c !== d.key) }); old.set(kk, s); } }
+        if (d.order) ins.sort((a, b) => d.order(a[1].o) - d.order(b[1].o));
+        for (const [kk, v, s] of ins) { queue({ t: d.t, kind: 'insert', key: d.key, val: kk, row: v.r, omit: d.newOmit || [], wasNew: !!v.o._new }); delete v.o._new; old.set(kk, s); }
+        if (!d.noDelete) for (const kk of [...old.keys()]) if (!cur.has(kk)) { queue({ t: d.t, kind: 'delete', key: d.key, val: kk }); old.delete(kk); }
         snap[d.t] = old;
       }
-      // mouvements de stock et journal : ajout seulement
-      const M = G.OUT().MVT || []; if (M.length > MV) { const add = M.slice(0, M.length - MV).reverse().map(m => ({ ref: m.ref, quantite: m.q, reste: m.reste ?? null, par: pid(m.qui), origine: nz(m.src), intervention_id: iid(m.intId) })); const { error } = await sb().from('mouvements_stock').insert(add); if (!handle(error, 'mouvements_stock')) MV = M.length; nw++; }
-      const L = G.LOG(); if (L.length > LG) { const me = G.me(); const add = L.slice(0, L.length - LG).reverse().map(l => ({ qui: me?.id, action: l.a, detail: l.d == null ? null : String(l.d) })); const { error } = await sb().from('journal').insert(add); if (!error) LG = L.length; }
-      st.last = new Date(); if (nw && !st.err.length) st.offline = false;
-    } catch (e) { st.offline = true; }
-    busy = false; st.pending = again ? 1 : 0; paint();
-    if (adopted) G.refresh();
+      const M = G.OUT().MVT || []; if (M.length > MV) { queue({ t: 'mouvements_stock', kind: 'append', rows: M.slice(0, M.length - MV).reverse().map(m => ({ ref: m.ref, quantite: m.q, reste: m.reste ?? null, par: pid(m.qui), origine: nz(m.src), intervention_id: iid(m.intId) })) }); MV = M.length; }
+      const L = G.LOG(); if (L.length > LG) { const me = G.me(); queue({ t: 'journal', kind: 'append', quiet: true, rows: L.slice(0, L.length - LG).reverse().map(l => ({ qui: me?.id, action: l.a, detail: l.d == null ? null : String(l.d) })) }); LG = L.length; }
+      await saveOB();
+      const adopted = await flushOB();
+      if (adopted) G.refresh();
+    } catch (e) { console.error(e); }
+    busy = false; paint();
     if (again) later();
   }
-  function handle(e, t, row) {
+  let flushing = false;
+  async function flushOB() {
+    if (flushing) return false; flushing = true; let adopted = false, sent = 0;
+    try {
+      while (OB.length) {
+        const r = await send(OB[0]);
+        if (r === 'net') { st.offline = true; break; }
+        OB.shift(); sent++; if (r === 'adopt') adopted = true;
+        if (sent % 10 === 0) await saveOB();
+      }
+      if (!OB.length) { st.offline = false; st.last = new Date(); }
+    } finally { await saveOB(); flushing = false; st.pending = OB.length; }
+    if (!OB.length) DB.pumpUploads();
+    return adopted;
+  }
+  const NET = e => e && DB.isNet(e);
+  function remapEq(tmp, id) {
+    for (const o of OB) {
+      if (o.row && String(o.row.equipement_id) === String(tmp)) o.row.equipement_id = id;
+      (o.rows || []).forEach(r => { if (String(r.equipement_id) === String(tmp)) r.equipement_id = id; });
+      if (o.t === 'equipements' && String(o.val) === String(tmp)) { o.val = String(id); if (o.row) o.row.id = id; }
+    }
+    if (snap.equipements?.has(String(tmp))) { const v = snap.equipements.get(String(tmp)); snap.equipements.delete(String(tmp)); snap.equipements.set(String(id), v.replace(/^\{"id":-?\d+/, '{"id":' + id)); }
+  }
+  async function send(op) {
+    try {
+      const d = D_(op.t), q = () => sb().from(op.t);
+      if (op.kind === 'append') { const { error } = await q().insert(op.rows); if (NET(error)) return 'net'; if (error && !op.quiet) handle(error, op.t); return 'ok'; }
+      if (op.kind === 'replace') {
+        let { error } = await q().delete().eq(op.child, op.val); if (NET(error)) return 'net';
+        if (!error && op.rows.length) ({ error } = await q().insert(op.rows)); if (NET(error)) return 'net';
+        if (error) handle(error, op.t); return 'ok';
+      }
+      if (op.kind === 'delete') {
+        const { data, error } = await q().delete().eq(op.key, op.val).select(op.key); if (NET(error)) return 'net';
+        if (error) handle(error, op.t); else if (!data.length) handle({ message: 'suppression refusée par vos droits (ou déjà supprimé)' }, op.t); return 'ok';
+      }
+      if (op.kind === 'update') {
+        const r = { ...op.row }; (op.omit || []).forEach(c => delete r[c]);
+        const { data, error } = await q().update(r).eq(op.key, op.val).select(op.key); if (NET(error)) return 'net';
+        if (error) handle(error, op.t); else if (!data.length) handle({ message: 'refusé par vos droits' }, op.t); return 'ok';
+      }
+      /* insert */
+      const r = { ...op.row }; (op.omit || []).forEach(c => delete r[c]);
+      let { data, error } = await q().insert(r).select().single(); if (NET(error)) return 'net';
+      if (error && /duplicate key/i.test(error.message)) {
+        const u = { ...r, [op.key]: op.row[op.key] }; if (!op.wasNew) Object.assign(u, op.row);
+        ({ error } = await q().upsert(u, { onConflict: op.key })); if (NET(error)) return 'net'; if (error) handle(error, op.t); return 'ok';
+      }
+      if (error) { handle(error, op.t); return 'ok'; }
+      if (!d || !d.adopt || !data) return 'ok';
+      const oldKey = String(op.row[op.key]);
+      if (op.t === 'equipements' && String(data.id) !== oldKey) { remapEq(oldKey, data.id); DB.applyOp({ t: op.t, kind: 'delete', key: 'id', val: oldKey }); }
+      DB.applyOp({ t: op.t, kind: 'upsert', key: op.key === 'id' ? 'id' : op.key, row: data });
+      const o = G && (d.list() || []).find(x => { const rr = d.row(x); return String(rr[d.key]) === oldKey; });
+      if (o) { d.adopt(o, data); const rr = d.row(o); snap[d.t].delete(oldKey); snap[d.t].set(String(rr[d.key]), JSON.stringify(rr)); }
+      return 'adopt';
+    } catch (e) { if (DB.isNet(e)) return 'net'; handle({ message: e.message || String(e) }, op.t); return 'ok'; }
+  }
+  /* au démarrage : envoie ce qui est resté en attente sur l'appareil (avant de recharger la base) */
+  async function replayStored() {
+    OB = (await DB.kv('kv', 'outbox:' + DB.uid())) || [];
+    if (!OB.length) return; await flushOB();
+    if (OB.length && st.offline) throw new TypeError('Failed to fetch');
+  }
+  function handle(e, t) {
     if (!e) return false;
-    if (/fetch|network|Failed to fetch/i.test(e.message || '')) { st.offline = true; return true; }
+    if (DB.isNet(e)) { st.offline = true; return true; }
     const msg = /row-level security|permission denied|42501/i.test(e.message + (e.code || '')) ? 'refusé par vos droits' : e.message;
     st.err.unshift({ t, msg, at: new Date().toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }) }); st.err = st.err.slice(0, 20);
-    G.toast(`Non enregistré (${t}) : ${msg}`); return true;
+    (G ? G.toast : console.warn)(`Non enregistré (${t}) : ${msg}`); return true;
   }
   function paint() {
     const el = document.getElementById('sync'); if (!el) return;
     el.className = 'sync ' + (st.offline ? 'off' : st.err.length ? 'warn' : busy ? 'busy' : 'ok');
-    el.textContent = st.offline ? 'Hors réseau · en attente' : busy ? 'Enregistrement…' : st.err.length ? `⚠ ${st.err.length} refus` : st.last ? '✓ Enregistré ' + st.last.toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }) : '✓ À jour';
+    el.textContent = st.offline ? `Hors réseau · ${OB.length} en attente` : busy ? 'Enregistrement…' : st.err.length ? `⚠ ${st.err.length} refus` : st.last ? '✓ Enregistré ' + st.last.toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }) : '✓ À jour';
     el.title = st.err.map(x => `${x.at} · ${x.t} : ${x.msg}`).join('\n');
   }
-  return { attach, run, flush: run, state: () => st, clearErr: () => { st.err = []; paint(); } };
+  return { attach, run, flush: run, replayStored, pending: () => OB.length, state: () => st, clearErr: () => { st.err = []; paint(); } };
 })();

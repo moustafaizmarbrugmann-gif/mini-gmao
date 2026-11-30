@@ -1,4 +1,4 @@
-/* Mini GMAO · couche base de données (étape B2.1 : connexion + lecture)
+/* Mini GMAO · couche base de données (B2.1 connexion + lecture ; B2.4 cache sur l'appareil, fichiers, sauvegarde)
    Charge toutes les tables autorisées pour la personne connectée et les transforme
    dans les structures utilisées par les écrans de la maquette. */
 window.DB = (() => {
@@ -7,6 +7,46 @@ window.DB = (() => {
   const ETAT = { 'En cours': 's-cours', 'Réalisée': 's-real', 'Clôturée': 's-clos', 'Annulée': 's-plan', 'À reprendre': 's-retard' };
   const etatOf = t => t ? [t, ETAT[t] || (t.startsWith('En attente') ? 's-att' : 's-plan')] : null;
   const hm = t => t ? String(t).slice(0, 5) : null;
+
+  /* ---------- stockage local (IndexedDB) : cache des données, file d'attente, fichiers à envoyer ---------- */
+  let idbP = null;
+  const idb = () => idbP || (idbP = new Promise((res, rej) => { const r = indexedDB.open('mini-gmao', 1); r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('uploads'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  async function kv(store, key, val, del) { try { const db = await idb(); return await new Promise((res, rej) => { const tx = db.transaction(store, val === undefined && !del ? 'readonly' : 'readwrite'); const os = tx.objectStore(store); const rq = del ? os.delete(key) : val === undefined ? os.get(key) : os.put(val, key); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); } catch (e) { return undefined; } }
+  async function kvKeys(store) { try { const db = await idb(); return await new Promise(res => { const rq = db.transaction(store).objectStore(store).getAllKeys(); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => res([]); }); } catch (e) { return []; } }
+  const isNet = e => !e ? false : (e instanceof TypeError) || /fetch|network|Failed to fetch|Load failed|NetworkError/i.test(e.message || String(e));
+  let RAW = null, UID = null, rawTimer = null;
+  const saveRaw = () => { clearTimeout(rawTimer); rawTimer = setTimeout(() => { if (RAW && UID) kv('kv', 'raw:' + UID, { at: Date.now(), raw: RAW }); }, 1500); };
+  function applyOp(op) {
+    if (!RAW) return; const L = RAW[op.t] = RAW[op.t] || [];
+    if (op.kind === 'replace') { for (let k = L.length - 1; k >= 0; k--) if (String(L[k][op.child]) === String(op.val)) L.splice(k, 1); L.push(...op.rows); }
+    else if (op.kind === 'delete') { const k = L.findIndex(r => String(r[op.key]) === String(op.val)); if (k >= 0) L.splice(k, 1); }
+    else if (op.kind === 'append') L.push(...op.rows);
+    else { const k = L.findIndex(r => String(r[op.key]) === String(op.row[op.key])); if (k >= 0) Object.assign(L[k], op.row); else L.push({ ...op.row }); }
+    saveRaw();
+  }
+  /* fichiers : envoi au bucket privé « fichiers », avec file d'attente hors réseau */
+  const LOCAL = {}, SIGNED = {}, FAIL = {};
+  async function queueUpload(path, blob) { LOCAL[path] = URL.createObjectURL(blob); await kv('uploads', path, blob); pumpUploads(); return LOCAL[path]; }
+  let pumping = false;
+  async function pumpUploads() {
+    if (pumping || !navigator.onLine) return; pumping = true;
+    try { for (const path of await kvKeys('uploads')) { const blob = await kv('uploads', path); if (!blob) continue;
+      let { error } = await sb.storage.from('fichiers').upload(path, blob, { upsert: false, contentType: blob.type || 'application/octet-stream' });
+      if (error && isNet(error)) break; if (error && /exist|duplicate/i.test(error.message)) error = null; await kv('uploads', path, undefined, true); if (error) console.warn('upload', path, error.message); } } catch (e) { }
+    pumping = false;
+  }
+  async function fileUrl(path) {
+    if (LOCAL[path]) return LOCAL[path]; const c = SIGNED[path]; if (c && c.exp > Date.now()) return c.url;
+    if (FAIL[path] > Date.now()) return null;
+    const { data, error } = await sb.storage.from('fichiers').createSignedUrl(path, 3600); if (error || !data) { FAIL[path] = Date.now() + 30000; return null; }
+    SIGNED[path] = { url: data.signedUrl, exp: Date.now() + 3300e3 }; return data.signedUrl;
+  }
+  let hyd = false;
+  async function hydrate(root = document) {
+    if (hyd) return; hyd = true;
+    try { for (const el of root.querySelectorAll('[data-fpath]:not([data-fok])')) { const u = await fileUrl(el.dataset.fpath).catch(() => null); if (!u) { el.title = 'Fichier pas encore disponible (hors réseau ou en cours d\'envoi)'; continue; } el.dataset.fok = 1; if (el.tagName === 'IMG') el.src = u; else el.href = u; } } finally { hyd = false; }
+  }
+  async function pendingUploads() { return (await kvKeys('uploads')).length; }
 
   async function all(table, order) {
     const out = []; const N = 1000;
@@ -19,28 +59,38 @@ window.DB = (() => {
     return out;
   }
 
-  async function session() { const { data } = await sb.auth.getSession(); return data.session; }
+  async function session() {
+    try { const { data } = await sb.auth.getSession(); if (data.session) return data.session; } catch (e) { }
+    /* hors réseau : le jeton n'a pas pu être renouvelé, on garde l'identité enregistrée sur l'appareil */
+    try { const k = Object.keys(localStorage).find(x => /^sb-.*-auth-token$/.test(x)); const v = k && JSON.parse(localStorage.getItem(k)); const u = v && (v.user || v.currentSession?.user); if (u) return { user: u, horsReseau: true }; } catch (e) { }
+    return null;
+  }
   async function login(email, pw) { const { data, error } = await sb.auth.signInWithPassword({ email, password: pw }); if (error) throw error; return data.session; }
   async function logout() { await sb.auth.signOut(); }
 
   /* ---------- chargement complet ---------- */
+  const TABLES = [['profils'], ['personnes', 'aff'], ['parametres'], ['lieux'], ['techniques'], ['plans'], ['rondes_config', 'ordre'], ['equipements', 'id'], ['interventions', 'ref'], ['sessions', 'debut'], ['materiel_intervention'], ['anomalies', 'ref'], ['ordres_travail', 'ref'], ['rondes', 'date_ronde'], ['fichiers', 'created_at'], ['outils', 'ref'], ['outils_affectations', 'id'], ['emprunts'], ['epi_dotations'], ['epc'], ['consommables', 'ref'], ['mouvements_stock', 'at'], ['fiches_outillage']];
+  async function fetchRaw(step) {
+    const raw = {}; const groups = [[0, 3, 'Profils et personnes'], [3, 7, 'Lieux, plans, rondes'], [7, 8, 'Équipements'], [8, 13, 'Interventions'], [13, 15, 'Rondes et fichiers'], [15, 23, 'Outillage']];
+    for (const [a, b, lab] of groups) { step(lab); const part = await Promise.all(TABLES.slice(a, b).map(([t, o]) => all(t, o))); TABLES.slice(a, b).forEach(([t], k) => raw[t] = part[k]); }
+    return raw;
+  }
   async function load(progress) {
     const step = (t) => progress && progress(t);
-    const s = await session(); const uid = s.user.id;
-    step('Profils et personnes');
-    const [profils, personnes, parametres] = await Promise.all([all('profils'), all('personnes', 'aff'), all('parametres')]);
+    const s = await session(); const uid = s.user.id; UID = uid;
+    let raw, offline = false, savedAt = null;
+    try {
+      step('Envoi des saisies en attente'); await window.SYNC?.replayStored?.();
+      raw = await fetchRaw(step); kv('kv', 'raw:' + uid, { at: Date.now(), raw });
+    } catch (e) {
+      if (!isNet(e)) throw e;
+      const c = await kv('kv', 'raw:' + uid); if (!c) throw new Error('Hors réseau et aucune donnée enregistrée sur cet appareil. Connectez-vous une première fois avec du réseau.');
+      raw = c.raw; offline = true; savedAt = c.at;
+    }
+    RAW = raw; pumpUploads();
+    const { profils, personnes, parametres, lieux, techniques, plans, rondes_config: rcfg, equipements, interventions, sessions, materiel_intervention: materiel, anomalies, ordres_travail: ots, rondes, fichiers = [], outils, outils_affectations: affect, emprunts, epi_dotations: epi, epc, consommables: cons, mouvements_stock: mvt, fiches_outillage: fiches } = raw;
     const moiRow = personnes.find(p => p.user_id === uid);
     if (!moiRow) return { orphan: true, email: s.user.email };
-    step('Lieux, techniques, plans, rondes');
-    const [lieux, techniques, plans, rcfg] = await Promise.all([all('lieux'), all('techniques'), all('plans'), all('rondes_config', 'ordre')]);
-    step('Équipements');
-    const equipements = await all('equipements', 'id');
-    step('Interventions');
-    const [interventions, sessions, materiel, anomalies, ots] = await Promise.all([all('interventions', 'ref'), all('sessions', 'debut'), all('materiel_intervention'), all('anomalies', 'ref'), all('ordres_travail', 'ref')]);
-    step('Rondes');
-    const rondes = await all('rondes', 'date_ronde');
-    step('Outillage');
-    const [outils, affect, emprunts, epi, epc, cons, mvt, fiches] = await Promise.all([all('outils', 'ref'), all('outils_affectations', 'id'), all('emprunts'), all('epi_dotations'), all('epc'), all('consommables', 'ref'), all('mouvements_stock', 'at'), all('fiches_outillage')]);
     step('Mise en forme');
 
     const P = Object.fromEntries(personnes.map(p => [p.id, p]));
@@ -55,10 +105,11 @@ window.DB = (() => {
     const EQM = Object.fromEntries(EQ.map(e => [e.id, e]));
     const ses = {}; sessions.forEach(x => (ses[x.intervention_id] = ses[x.intervention_id] || []).push({ deb: Date.parse(x.debut), fin: x.fin ? Date.parse(x.fin) : null, qui: (x.presents || []).map(aff).filter(Boolean) }));
     const mat = {}; materiel.forEach(m => (mat[m.intervention_id] = mat[m.intervention_id] || []).push({ a: m.action, n: m.article, q: +m.quantite, libre: m.libre, m: m.saisie, ref: m.ref }));
+    const fic = {}; fichiers.filter(f => f.intervention_id).forEach(f => (fic[f.intervention_id] = fic[f.intervention_id] || []).push(f));
     const rems = {}; anomalies.filter(a => a.intervention_id).forEach(a => (rems[a.intervention_id] = rems[a.intervention_id] || []).push({ t: a.texte, e: a.etat, an: a.ref }));
     const INT = interventions.map(i => ({ id: i.id, ref: i.ref, eq: i.equipement_id ? EQM[i.equipement_id] || null : null, type: i.type, sous: i.sous_type, titre: i.titre, lieu: i.lieu, prio: i.priorite, bi: i.bi, pid: i.plan_id, plan: i.date_prevue, cin: hm(i.heure_debut), cren: i.creneau, h: i.duree_h, consigne: i.consigne,
       t1: aff(i.t1), t2: aff(i.t2), pres: (i.presents || []).map(aff).filter(Boolean), real: i.date_realisee, etat: etatOf(i.etat), ot: i.ot_id, dupDe: i.copie_de, prev: i.precedente, next: i.suivante, lmra: i.lmra_heure, lmraAns: i.lmra, rep: i.reponses || {}, sig: i.signature, clos: i.cloture, annul: i.annulation, refus: i.refus, att: i.attente, hist: i.historique,
-      sessions: ses[i.id] || [], mat: mat[i.id] || [], rems: rems[i.id] || [], photos: [], scans: [] }));
+      sessions: ses[i.id] || [], mat: mat[i.id] || [], rems: rems[i.id] || [], photos: (fic[i.id] || []).filter(f => f.type === 'photo').map(f => ({ id: f.id, path: f.chemin, nom: f.nom, taille: f.taille, a: f.legende || '', b: '' })), scans: (fic[i.id] || []).filter(f => f.type !== 'photo').map(f => ({ id: f.id, path: f.chemin, bytes: f.taille, name: f.nom, orig: f.legende || '', size: f.taille ? Math.round(f.taille / 1024) + ' ko' : '', rapport: f.type === 'rapport' })) }));
     const ANOM = anomalies.map(a => ({ id: a.ref, uuid: a.id, eq: a.equipement_id ? EQM[a.equipement_id] || null : null, eqNom: a.equipement_nom, txt: a.texte, etat: a.etat, sig: a.signale, sigApprox: a.signale_approx, res: a.resolu, src: a.source })).sort((a, b) => b.id.localeCompare(a.id));
     const PERS = personnes.map(p => ({ id: p.id, aff: p.aff, prenom: p.prenom || '', nom: p.nom || '', statut: p.statut, metier: p.metier || '', equipe: p.equipe || '', langue: p.langue, col: p.couleur || '#cfd8e3', plan: p.planifiable, actif: p.actif, fin: p.fin, alias: p.alias || [], user: p.user_id ? p.id : null, src: p.source || '', email: p.email, profil: p.profil, droits: p.droits_part || {} }));
     const GEO = { LIEUX: lieux.map(l => ({ id: l.id, type: l.type, nom: l.nom, code: l.code || undefined, parent: l.parent })), TECH: techniques.map(t => ({ id: t.id, type: t.type, nom: t.nom, cat: t.cat || undefined, parent: t.parent })) };
@@ -76,7 +127,13 @@ window.DB = (() => {
       MVT: mvt.slice().reverse().map(m => ({ at: (m.at || '').slice(0, 16).replace('T', ' '), ref: m.ref, nom: cons.find(c => c.ref === m.ref)?.nom || m.ref, q: +m.quantite, u: cons.find(c => c.ref === m.ref)?.unite || '', qui: aff(m.par) || '', src: m.origine || '', intId: m.intervention_id, reste: m.reste })),
       FICHES: fiches.map(f => ({ id: f.id, tech: f.personne, date: f.date_fiche, lang: f.langue, ...(f.contenu || {}) })) };
     return { me, USERS, PROF, SET: par('general') || {}, LMRA: par('lmra') || [], EQ, INT, ANOM, PERS, GEO, PL, RCFG, HIST, OTS, OUT,
-      counts: { equipements: EQ.length, interventions: INT.length, anomalies: ANOM.length, rondes: HIST.length, outils: OUT.CAT.length } };
+      offline, savedAt, counts: { equipements: EQ.length, interventions: INT.length, anomalies: ANOM.length, rondes: HIST.length, outils: OUT.CAT.length } };
   }
-  return { sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
+  async function exportAll() {
+    const raw = await fetchRaw(() => { }); const meta = { app: 'Mini GMAO', version: cfg.version, exporte_le: new Date().toISOString(), tables: Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v.length])) };
+    const blob = new Blob([JSON.stringify({ meta, ...raw })], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `mini-gmao-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    return meta;
+  }
+  return { kv, isNet, applyOp, queueUpload, pumpUploads, fileUrl, hydrate, pendingUploads, exportAll, uid: () => UID, sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
 })();

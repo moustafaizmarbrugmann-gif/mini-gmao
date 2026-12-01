@@ -87,7 +87,7 @@ window.EQV = (() => {
       ${f('marque', 'Marque', inp('marque'))}${f('modele', 'Modèle', inp('modele'))}${f('serie', 'N° de série', inp('serie'))}${f('mes', 'Mise en service', inp('mes', 'date'))}
       ${f('statut', 'Statut', `<select id="ef_statut">${STATUTS.map(s => `<option ${s === v.statut ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
       ${f('h', 'Durée d\'entretien (h)', inp('h', 'number'))}
-      ${window.STM ? f('stid', 'Entretien par', `<select id="ef_stid">${STM.options(v.stid || '')}</select>`) : ''}
+      ${window.STM ? f('stid', 'Entretien par (contrat)', `<select id="ef_stid">${STM.options(v)}</select>`) : ''}
       ${f('consigne', 'Consignes d\'accès / personnes à prévenir', inp('consigne'), true)}</div>
       <p class="mut">Le local manque ? Ajoutez-le dans Paramètres › Arborescences.</p><div id="efw"></div>
       <div class="row" style="margin-top:14px"><button class="btn sec" data-ex>Annuler</button>${!isNew && C.lvl('eq') >= 3 ? '<button class="btn sec" data-ed style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" data-es>Enregistrer</button></div></div></div>`;
@@ -108,7 +108,7 @@ window.EQV = (() => {
         if (!g('nom') || !g('tech') || !g('lieu')) { $('#efw').innerHTML = '<div class="alert bad">Désignation, technique et lieu sont obligatoires.</div>'; return; }
         const loc = node(LIEUX, g('lieu')), bat = node(LIEUX, loc.parent), sub = node(TECH, g('tech'));
         const o = { nom: g('nom'), tech: sub.id, cat: sub.cat || sub.nom, lieu: loc.id, bat: bat?.type === 'bat' ? bat.nom : null, local: loc.nom.replace(/^.*local /, ''), etage: (loc.nom.match(/ét\. ([^ ·]+)/) || [])[1] ?? null, marque: g('marque') || null, modele: g('modele') || null, serie: g('serie') || null, mes: g('mes') || null, statut: g('statut'), h: +g('h') || null, consigne: g('consigne') || null };
-        if ($('#ef_stid')) { o.stid = $('#ef_stid').value || null; o.st = !!o.stid; }
+        if ($('#ef_stid')) STM.apply(o, $('#ef_stid').value);
         if (isNew) { const n = C.addEq(o); C.log('Équipement créé', C.eqCode(n) + ' · ' + n.nom); C.toast(`Équipement ${C.eqCode(n)} créé, préventif à planifier`); $('#modal').innerHTML = ''; C.go('fiche', n.id); }
         else { Object.assign(e, o); C.log('Équipement modifié', C.eqCode(e)); C.toast('Équipement modifié'); $('#modal').innerHTML = ''; C.go('fiche', e.id, false); }
       }

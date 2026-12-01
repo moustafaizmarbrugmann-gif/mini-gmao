@@ -95,7 +95,7 @@ window.OUT = (() => {
       if ('fd' in b.dataset) onDel();
       if ('fs' in b.dataset) {
         const out = {}; for (const x of fields) { if (x.ro) continue; const e = $('#ff_' + x.k); out[x.k] = e.value.trim() === '' ? null : (x.t === 'number' ? +e.value.replace(',', '.') : e.value.trim()); }
-        const miss = fields.filter(x => x.req && out[x.k] == null).map(x => x.l);
+        const miss = fields.filter(x => x.req && !x.ro && out[x.k] == null).map(x => x.l);
         if (miss.length) { $('#fw').innerHTML = `<div class="alert bad">Champs obligatoires : ${esc(miss.join(', '))}</div>`; return; }
         const err = onSave(out); if (err) { $('#fw').innerHTML = `<div class="alert bad">${esc(err)}</div>`; return; }
         close(); rerender();

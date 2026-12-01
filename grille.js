@@ -4,7 +4,7 @@
    Chefs et responsables : clic sur une case vide = planifier ; glisser un P = le déplacer ; clic sur P = changer la date. */
 window.GRID = (() => {
   let C, $, esc;
-  const st = { y: null, by: 'bat', site: '', bat: '', cat: '', tech: '', par: '', etat: '', q: '', all: false, closed: {} };
+  const st = { y: null, by: 'bat', team: '', site: '', bat: '', cat: '', tech: '', par: '', etat: '', q: '', all: false, closed: {} };
   const bk = e => (e.site ? e.site + ' › ' : '') + (e.bat || 'Sans bâtiment');
   function init(ctx) { C = ctx; ({ $, esc } = ctx); if (!st.y) st.y = C.TODAY.getFullYear(); }
 
@@ -40,7 +40,8 @@ window.GRID = (() => {
     const y = st.y, W = nWeeks(y), [cy, cw] = wk(C.iso(C.TODAY)), can = C.canPlan();
     const all = rows(), STL = C.STM.all();
     const sites = [...new Set(all.map(r => r.e.site).filter(Boolean))].sort(), bats = [...new Set(all.filter(r => !st.site || r.e.site === st.site).map(r => bk(r.e)))].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true })), cats = [...new Set(all.map(r => r.e.cat).filter(Boolean))].sort(), techs = C.TECHS();
-    const R = all.filter(r => (st.all || r.L.length) && (!st.site || r.e.site === st.site) && (!st.bat || bk(r.e) === st.bat) && (!st.cat || r.e.cat === st.cat) && (!st.tech || r.techs.includes(st.tech))
+    const TM = st.team && window.TEAMS ? TEAMS.byId(st.team) : null;
+    const R = all.filter(r => (st.all || r.L.length) && (!TM || TEAMS.hasEq(TM, r.e)) && (!st.site || r.e.site === st.site) && (!st.bat || bk(r.e) === st.bat) && (!st.cat || r.e.cat === st.cat) && (!st.tech || r.techs.includes(st.tech))
       && (!st.par || (st.par === 'chu' ? !(r.e.stid || r.e.st) : st.par === 'st' ? !!(r.e.stid || r.e.st) : r.e.stid === st.par))
       && (!st.etat || (st.etat === 'Réalisé' ? r.etat.startsWith('Réalisé') : r.etat === st.etat))
       && (!st.q || (C.eqCode(r.e) + ' ' + r.e.nom + ' ' + (r.e.local || '')).toLowerCase().includes(st.q.toLowerCase())));
@@ -48,7 +49,7 @@ window.GRID = (() => {
     const G = {}; R.forEach(r => (G[key(r)] = G[key(r)] || []).push(r));
     const keys = Object.keys(G).sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
     keys.forEach(k => G[k].sort((a, b) => (st.by === 'bat' ? (String(a.e.etage ?? '').localeCompare(String(b.e.etage ?? ''), 'fr', { numeric: true }) || String(a.e.local || '').localeCompare(String(b.e.local || ''), 'fr', { numeric: true })) : 0) || a.e.nom.localeCompare(b.e.nom, 'fr', { numeric: true })));
-    const nAct = ['site', 'bat', 'cat', 'tech', 'par', 'etat', 'q'].filter(k => st[k]).length + (st.all ? 1 : 0);
+    const nAct = ['team', 'site', 'bat', 'cat', 'tech', 'par', 'etat', 'q'].filter(k => st[k]).length + (st.all ? 1 : 0);
     const cnt = {}; R.forEach(r => cnt[r.etat] = (cnt[r.etat] || 0) + 1);
     const wcols = [...Array(W)].map((_, k) => k + 1);
     const cell = (r, w) => { const A = r.cells[w], cur = y === cy && w === cw ? ' gcur' : '';
@@ -60,7 +61,7 @@ window.GRID = (() => {
       <div class="row" style="flex-wrap:wrap;gap:6px;align-items:center"><button class="btn sec s" data-gy="-1">◀</button><b style="font-size:18px">${y}</b><button class="btn sec s" data-gy="1">▶</button>
         <span class="mut" style="margin-left:8px">Grouper par</span>${[['bat', 'Bâtiment'], ['tech', 'Technique']].map(([k, l]) => `<button class="btn ${st.by === k ? '' : 'sec'} s" data-gby="${k}">${l}</button>`).join('')}
         <button class="btn sec s" data-gall="1">Tout déplier</button><button class="btn sec s" data-gall="0">Tout replier</button></div>
-      <details class="gflt" ${st.fopen ?? innerWidth >= 700 ? 'open' : ''}><summary class="mut" style="cursor:pointer;margin-top:8px">Filtres${nAct ? ` (${nAct} actif${nAct > 1 ? 's' : ''})` : ''}</summary><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${sites.length > 1 ? sel('site', st.site, sites, 'Tous les sites') : ''}${sel('bat', st.bat, bats, 'Tous les bâtiments')}${sel('cat', st.cat, cats, 'Toutes les techniques')}${sel('tech', st.tech, techs, 'Tous les techniciens')}
+      <details class="gflt" ${st.fopen ?? innerWidth >= 700 ? 'open' : ''}><summary class="mut" style="cursor:pointer;margin-top:8px">Filtres${nAct ? ` (${nAct} actif${nAct > 1 ? 's' : ''})` : ''}</summary><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${window.TEAMS && TEAMS.all().length ? sel('team', st.team, TEAMS.all().filter(t => t.actif).map(t => [t.id, t.nom]), 'Toutes les équipes') : ''}${sites.length > 1 ? sel('site', st.site, sites, 'Tous les sites') : ''}${sel('bat', st.bat, bats, 'Tous les bâtiments')}${sel('cat', st.cat, cats, 'Toutes les techniques')}${sel('tech', st.tech, techs, 'Tous les techniciens')}
         ${sel('par', st.par, [['chu', 'Équipe CHU'], ['st', 'Tous les sous-traitants'], ...STL.map(s => [s.id, s.nom])], 'Entretien : tous')}${sel('etat', st.etat, ['En retard', 'À planifier', 'Planifié', 'Réalisé'], 'Tous les états')}
         <input data-gf="q" placeholder="Rechercher…" value="${esc(st.q)}" style="max-width:170px"><label class="row" style="gap:6px"><input type="checkbox" data-gf="all" ${st.all ? 'checked' : ''} style="width:18px;height:18px"> sans préventif aussi</label></div></details>
       <p class="mut" style="margin:8px 0 4px">${R.length} équipement(s) · ${['En retard', 'À planifier', 'Planifié', 'Réalisé', 'Réalisé en retard'].filter(k => cnt[k]).map(k => `<span class="tag ${CLS[k]}">${k} : ${cnt[k]}</span>`).join(' ')}</p>

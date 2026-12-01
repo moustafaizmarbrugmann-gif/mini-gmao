@@ -23,6 +23,10 @@ window.SYNC = (() => {
     { t: 'personnes', key: 'id', list: () => G.PERS(), row: p => { const u = G.USERS().find(x => x.id === p.id) || {}; return { id: p.id, aff: p.aff, prenom: nz(p.prenom), nom: nz(p.nom), email: p.email ? String(p.email).trim().toLowerCase() : null, statut: p.statut || 'Technicien', metier: nz(p.metier), equipe: nz(p.equipe), langue: p.langue || 'FR', couleur: nz(p.col), planifiable: !!p.plan, actif: p.actif !== false && u.actif !== false, fin: nz(p.fin || u.fin), alias: p.alias || [], profil: u.role || p.profil || 'tech', droits_part: u.over || p.droits || {}, source: nz(p.src) }; }, fix: p => { if (!isU(p.id)) p.id = uuid(); } },
     { t: 'plans', key: 'id', list: () => G.PL(), row: p => ({ id: p.id, nom: p.nom, cat: p.cat, type: p.kind, periodicite: +p.perio || 365, duree_h: num(p.duree), actif: p.actif !== false, consignes: nz(p.cons), revision: p.rev || 1, points: p.points || [] }), fix: p => { if (!isU(p.id)) p.id = uuid(); } },
     { t: 'sous_traitants', key: 'id', list: () => G.STD ? G.STD().S : [], row: s => ({ id: s.id, nom: s.nom, contact: nz(s.contact), telephone: nz(s.tel), email: nz(s.email), contrat: nz(s.contrat), fin_contrat: nz(s.fin), domaines: nz(s.dom), remarque: nz(s.rem), actif: s.actif !== false, type: s.type || 'Sous-traitant', tva: nz(s.tva), adresse: nz(s.adr), code_postal: nz(s.cp), ville: nz(s.ville), pays: nz(s.pays), site_web: nz(s.web), specificites: nz(s.spec) }), fix: s => { if (!isU(s.id)) s.id = uuid(); } },
+    { t: 'equipes', key: 'id', list: () => G.TEAMS ? G.TEAMS() : [], row: t => ({ id: t.id, nom: t.nom, couleur: nz(t.col), responsable_id: iid(t.resp), adjoint_id: iid(t.adj), actif: t.actif !== false, remarque: nz(t.rem) }), fix: t => { if (!isU(t.id)) t.id = uuid(); } },
+    { t: 'equipe_lieux', child: 'equipe_id', list: () => G.TEAMS ? G.TEAMS() : [], rows: t => [...new Set(t.lieux || [])].filter(isU).map(l => ({ equipe_id: t.id, lieu_id: l })) },
+    { t: 'equipe_techniques', child: 'equipe_id', list: () => G.TEAMS ? G.TEAMS() : [], rows: t => [...new Set(t.techs || [])].filter(isU).map(l => ({ equipe_id: t.id, technique_id: l })) },
+    { t: 'equipe_membres', child: 'equipe_id', list: () => G.TEAMS ? G.TEAMS() : [], rows: t => [...new Set(t.membres || [])].filter(isU).map(p => ({ equipe_id: t.id, personne_id: p })) },
     { t: 'st_contacts', key: 'id', list: () => G.STD ? G.STD().CT : [], row: c => ({ id: c.id, societe_id: c.soc, nom: c.nom || '?', role: nz(c.role), telephone: nz(c.tel), gsm: nz(c.gsm), email: nz(c.email), principal: !!c.princ, remarque: nz(c.rem) }) },
     { t: 'st_contrats', key: 'id', list: () => G.STD ? G.STD().K : [], row: k => ({ id: k.id, societe_id: k.soc, numero: nz(k.num), objet: k.objet || 'Contrat d\'entretien', resume: nz(k.resume), signature: nz(k.sig), debut: nz(k.debut), fin: nz(k.fin), tacite: !!k.tacite, preavis_mois: num(k.preavis), reconduction_mois: num(k.recon), visites_an: num(k.visites), delai_urgence_h: num(k.du), delai_normal_h: num(k.dn), astreinte: !!k.astreinte, statut: k.statut || 'Actif', specificites: nz(k.spec) }) },
     { t: 'st_contrats_fin', key: 'contrat_id', list: () => G.STD ? G.STD().FIN : [], row: f => ({ contrat_id: f.contrat, montant_annuel: num(f.montant), indexation: nz(f.index), remarque: nz(f.rem) }) },
@@ -137,7 +141,8 @@ window.SYNC = (() => {
   function isMine(t, row) {
     const now = Date.now(), hit = k => { const v = RECENT.get(k); return v && now - v < 15000; };
     if (t === 'mouvements_stock') return hit(`${t}:m:${row.ref}|${Number(row.quantite)}`);
-    if (t === 'sessions' || t === 'materiel_intervention') return hit(`${t}:i:${row.intervention_id}`);
+    const CH = { sessions: 'intervention_id', materiel_intervention: 'intervention_id', equipe_lieux: 'equipe_id', equipe_techniques: 'equipe_id', equipe_membres: 'equipe_id' };
+    if (CH[t]) return hit(`${t}:i:${row[CH[t]]}`);
     if (hit(`${t}:${row[PKT[t] || 'id']}`)) return true;
     return t === 'equipements' && hit(`equipements:n:${row.nom}`);
   }

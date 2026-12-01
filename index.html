@@ -187,21 +187,22 @@ nav.nav button.subn{min-height:36px;font-size:14px;padding:6px 14px 6px 48px;col
   <main id="main"><p class="mut">Chargement des données…</p></main>
 </div>
 <div id="modal"></div>
-<script src="jspdf.umd.min.js?v=b31"></script>
-<script src="supabase.js?v=b31"></script>
-<script src="config.js?v=b31"></script>
-<script src="db.js?v=b31"></script>
-<script src="sync.js?v=b31"></script>
-<script src="outillage.js?v=b31"></script>
-<script src="planning.js?v=b31"></script>
-<script src="equip.js?v=b31"></script>
-<script src="plans.js?v=b31"></script>
-<script src="personnes.js?v=b31"></script>
-<script src="ot.js?v=b31"></script>
-<script src="rondes.js?v=b31"></script>
-<script src="rapport.js?v=b31"></script>
-<script src="soustraitants.js?v=b31"></script>
-<script src="grille.js?v=b31"></script>
+<script src="jspdf.umd.min.js?v=b32"></script>
+<script src="supabase.js?v=b32"></script>
+<script src="config.js?v=b32"></script>
+<script src="db.js?v=b32"></script>
+<script src="sync.js?v=b32"></script>
+<script src="outillage.js?v=b32"></script>
+<script src="planning.js?v=b32"></script>
+<script src="equip.js?v=b32"></script>
+<script src="plans.js?v=b32"></script>
+<script src="personnes.js?v=b32"></script>
+<script src="ot.js?v=b32"></script>
+<script src="rondes.js?v=b32"></script>
+<script src="rapport.js?v=b32"></script>
+<script src="soustraitants.js?v=b32"></script>
+<script src="equipes.js?v=b32"></script>
+<script src="grille.js?v=b32"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -535,7 +536,7 @@ anom(){
 },
 stock(){OUT.render()},
 param(p){
-  const ed=lvl('param')>=2;const T=['Profils et droits','Utilisateurs','Personnes','Droits particuliers','Arborescences','Rondes','Général','LMRA','Journal'];
+  const ed=lvl('param')>=2;const T=['Profils et droits','Utilisateurs','Personnes','Équipes','Droits particuliers','Arborescences','Rondes','Général','LMRA','Journal'];
   const sel=(id,v,dis,blank)=>`<select data-pl="${id}" ${dis?'disabled':''} style="min-height:40px;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)">${blank?`<option value="">— selon profil —</option>`:''}${LV.map((l,k)=>`<option value="${k}" ${String(v)===String(k)?'selected':''}>${l}</option>`).join('')}</select>`;
   if(p&&p.tab&&T.includes(p.tab))pTab=T.indexOf(p.tab);const tabN=T[pTab];
   const u=USERS.find(x=>x.id===pUser)||USERS[0];
@@ -546,6 +547,7 @@ param(p){
    ()=>`<div class="card"><div class="row"><h2>Utilisateurs</h2><span class="sp"></span>${ed?'<button class="btn" data-pa="uNew">+ Nouvel utilisateur</button>':''}</div><p class="mut">Chaque utilisateur a un profil, et éventuellement des droits particuliers.</p>
     <table class="stack"><thead><tr><th>Nom</th><th>Profil</th><th>Équipe · métier</th><th>Statut</th><th>Droits particuliers</th><th></th></tr></thead><tbody>${USERS.map(x=>{const n=Object.keys(x.over).filter(k=>overOk(x.over[k])).length;return`<tr><td><b>${esc(x.nom)}</b>${x===me?' <span class="tag s-afaire">connecté</span>':''}</td><td>${esc(PROF[x.role].n)}</td><td>${esc([x.equipe,x.metier].filter(Boolean).join(' · ')||'—')}</td><td>${!x.actif?'<span class="tag s-plan">désactivé</span>':x.fin&&x.fin<iso(TODAY)?'<span class="tag s-retard">accès expiré</span>':x.fin?`<span class="tag s-att">jusqu'au ${fr(x.fin)}</span>`:'<span class="tag s-real">actif</span>'}</td><td>${n?`<button class="btn sec s" data-pa="uOver" data-u="${x.id}">${n} module${n>1?'s':''}</button>`:'<span class="mut">aucun</span>'}</td><td><div class="row">${ed?`<button class="btn sec s" data-pa="uEdit" data-u="${x.id}">Modifier</button><button class="btn sec s" data-pa="uOver" data-u="${x.id}">Droits</button>`:''}${x!==me&&x.actif?`<button class="btn sec s" data-pa="uAs" data-u="${x.id}">Voir comme</button>`:''}</div></td></tr>`}).join('')}</tbody></table></div>`,
    ()=>PERS.render(lvl('param')>=2),
+   ()=>TEAMS.render(lvl('param')>=2),
    ()=>`<div class="card"><h2>Droits particuliers</h2><p class="mut">Pour donner à une personne un accès plus large (ou plus restreint) que son profil, éventuellement jusqu'à une date. Exemple : un technicien qui gère temporairement le catalogue d'outillage.</p>
     <div class="field" style="max-width:320px"><label>Utilisateur</label><select id="puser">${USERS.map(x=>`<option value="${x.id}" ${x===u?'selected':''}>${esc(x.nom)} · ${esc(PROF[x.role].n)}</option>`).join('')}</select></div>
     ${u.role==='admin'?'<div class="alert ok">Administrateur : accès complet à tout, aucun droit particulier nécessaire.</div>':`<div><table class="stack" style="margin-top:10px"><thead><tr><th>Module</th><th>Selon le profil</th><th>Droit particulier</th><th>Jusqu'au</th><th>Accès effectif</th></tr></thead><tbody>${MODS.map(([k,l])=>{const o=u.over[k];const eff=lvlOf(u,k);return`<tr><td>${l}</td><td>${LV[profLvl(u,k)]}</td><td>${sel('o|'+u.id+'|'+k,o?o.l:'',!ed,true)}</td><td><input type="date" data-pf="${u.id}|${k}" value="${esc(o?.fin||'')}" ${!ed||!o?'disabled':''} style="min-height:40px;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)"></td><td><span class="tag ${eff===0?'s-plan':eff>profLvl(u,k)?'s-att':'s-real'}">${LV[eff]}</span>${o&&!overOk(o)?' <span class="tag s-retard">expiré</span>':''}</td></tr>`}).join('')}</tbody></table></div>`}</div>`,
@@ -640,9 +642,9 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('[data-otopen],
   else if('corfrom' in t.dataset){const a=ANOM.find(x=>x.id===t.dataset.corfrom);if(lvl('int')<2)return toast('Accès en lecture seule');newCor(a?.eq?.id,a?a.txt:'Correctif depuis remarque',a?.id)}
 });
 $('#who').onclick=async ev=>{if(ev.target.id==='livedot'){toast(ev.target.title);return}if(ev.target.id==='pwd'){pwdForm(false);return}if(ev.target.id==='logout'){await SYNC.flush();await DB.logout();location.reload()}if(ev.target.id==='reload'){await SYNC.flush();location.reload()}if(ev.target.id==='sync'&&SYNC.state().err.length){alert('Modifications refusées :\n\n'+SYNC.state().err.map(x=>x.at+' · '+x.t+' : '+x.msg).join('\n'));SYNC.clearErr()}};
-function start(X,again){if(!again)D={rem:[]};GRID.init({$,esc,fr,iso,TODAY,EQ:()=>EQ,INT:()=>INT,SET:()=>SET,eqCode,intCode,isClosed,canPlan,TECHS:()=>PERS.techs(),STM,addInt,go,toast,log,lieuPath:e=>EQV.lieuPath(e),changed:()=>SYNC.run(),rerender:gridRerender});STM.init({$,esc,fr,iso,TODAY,toast,log,lvl,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,stOf,isClosed,go,me:()=>me.nom,curInt:()=>view==='int'?cur:null,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}},X.STD||{S:X.ST||[]});EQ=X.EQ;INT=X.INT;ANOM=X.ANOM;USERS=X.USERS;for(const k in PROF)delete PROF[k];Object.assign(PROF,X.PROF);Object.assign(SET,X.SET);if(X.LMRA.length)LMRA=X.LMRA;me=X.me;const o=X.OUT;OUT.init({$,esc,fr,iso,TODAY,toast,getMe:()=>({name:me.nom,role:me.role}),lvl,log,openInts:()=>INT.filter(i=>!i.hist&&!i.real).slice(0,60).map(titleOf),isOutView:()=>view==='stock',refresh:()=>go(view,cur,false)},o);PLAN.init({techs:()=>PERS.techs(),$,esc,iso,TODAY,toast,lvl,log,INT:()=>INT,titleOf,COL,isoWeek,go,annual:()=>R.planA(annCur)});PERS.init({isAdmin:()=>me&&me.role==='admin',pers:X.PERS,PROF:()=>PROF,$,esc,COL,USERS:()=>USERS,INT:()=>INT,OUT,iso,fr,TODAY,lvl,log,toast});EQV.init({geo:X.GEO,PEOPLE:()=>PERS.techs(),$,esc,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,okOf,eqSt,stOf,titleOf,intRow,isClosed,lvl,go,toast,log,iso,TODAY,me:()=>me.nom,addEq,removeEq,addInt});RAP.init({$,esc,fr,iso,TODAY,me:()=>me.nom,intCode,eqCode,titleOf,stOf,lieuPath:e=>EQV.lieuPath(e),LMRA:()=>LMRA,PLN,toast,log});RND.init({rcfg:X.RCFG,hist:X.HIST,people:()=>PERS.all().filter(p=>p.actif).map(p=>p.aff),ensureLoc:EQV.ensureLoc,locs:EQV.locs,locCode:EQV.locCode,locBat:EQV.locBat,locPath:EQV.locPath,bats:EQV.bats,$,esc,D:()=>D,EQ:()=>EQ,eqCode,intCode,fr,iso,TODAY,lvl,go,toast,log,addInt,addAnom,OUT,me:()=>me.nom});OTM.init({ots:X.OTS,$,esc,INT:()=>INT,EQ:()=>EQ,intCode,titleOf,stOf,isClosed,lvl,go,toast,log,iso,fr,TODAY,isoWeek,COL,CREN,PLN,TECHS:()=>PERS.techs(),me:()=>me.nom,lieuPath:e=>EQV.lieuPath(e)});PLN.init({plans:X.PL,$,esc,D:()=>D,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,isClosed,lvl,go,toast,log,iso,fr,TODAY,addInt,scanName,LMRA:()=>LMRA,cats:()=>EQV.cats(),lieuPath:EQV.lieuPath,techPath:EQV.techPath});for(const i of INT){const m=/^INT-(\d{4})-(\d+)$/.exec(i.ref||'');if(m)SEQ[m[1]]=Math.max(SEQ[m[1]]||0,+m[2])}
+function start(X,again){if(!again)D={rem:[]};TEAMS.init({$,esc,toast,log,EQ:()=>EQ,PERS:()=>PERS.all(),geo:()=>EQV._dump(),afterSave:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}},X.TEAMS||[]);GRID.init({$,esc,fr,iso,TODAY,EQ:()=>EQ,INT:()=>INT,SET:()=>SET,eqCode,intCode,isClosed,canPlan,TECHS:()=>PERS.techs(),STM,addInt,go,toast,log,lieuPath:e=>EQV.lieuPath(e),changed:()=>SYNC.run(),rerender:gridRerender});STM.init({$,esc,fr,iso,TODAY,toast,log,lvl,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,stOf,isClosed,go,me:()=>me.nom,curInt:()=>view==='int'?cur:null,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}},X.STD||{S:X.ST||[]});EQ=X.EQ;INT=X.INT;ANOM=X.ANOM;USERS=X.USERS;for(const k in PROF)delete PROF[k];Object.assign(PROF,X.PROF);Object.assign(SET,X.SET);if(X.LMRA.length)LMRA=X.LMRA;me=X.me;const o=X.OUT;OUT.init({$,esc,fr,iso,TODAY,toast,getMe:()=>({name:me.nom,role:me.role}),lvl,log,openInts:()=>INT.filter(i=>!i.hist&&!i.real).slice(0,60).map(titleOf),isOutView:()=>view==='stock',refresh:()=>go(view,cur,false)},o);PLAN.init({techs:()=>PERS.techs(),$,esc,iso,TODAY,toast,lvl,log,INT:()=>INT,titleOf,COL,isoWeek,go,annual:()=>R.planA(annCur)});PERS.init({isAdmin:()=>me&&me.role==='admin',pers:X.PERS,PROF:()=>PROF,$,esc,COL,USERS:()=>USERS,INT:()=>INT,OUT,iso,fr,TODAY,lvl,log,toast});EQV.init({geo:X.GEO,PEOPLE:()=>PERS.techs(),$,esc,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,okOf,eqSt,stOf,titleOf,intRow,isClosed,lvl,go,toast,log,iso,TODAY,me:()=>me.nom,addEq,removeEq,addInt});RAP.init({$,esc,fr,iso,TODAY,me:()=>me.nom,intCode,eqCode,titleOf,stOf,lieuPath:e=>EQV.lieuPath(e),LMRA:()=>LMRA,PLN,toast,log});RND.init({rcfg:X.RCFG,hist:X.HIST,people:()=>PERS.all().filter(p=>p.actif).map(p=>p.aff),ensureLoc:EQV.ensureLoc,locs:EQV.locs,locCode:EQV.locCode,locBat:EQV.locBat,locPath:EQV.locPath,bats:EQV.bats,$,esc,D:()=>D,EQ:()=>EQ,eqCode,intCode,fr,iso,TODAY,lvl,go,toast,log,addInt,addAnom,OUT,me:()=>me.nom});OTM.init({ots:X.OTS,$,esc,INT:()=>INT,EQ:()=>EQ,intCode,titleOf,stOf,isClosed,lvl,go,toast,log,iso,fr,TODAY,isoWeek,COL,CREN,PLN,TECHS:()=>PERS.techs(),me:()=>me.nom,lieuPath:e=>EQV.lieuPath(e)});PLN.init({plans:X.PL,$,esc,D:()=>D,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,isClosed,lvl,go,toast,log,iso,fr,TODAY,addInt,scanName,LMRA:()=>LMRA,cats:()=>EQV.cats(),lieuPath:EQV.lieuPath,techPath:EQV.techPath});for(const i of INT){const m=/^INT-(\d{4})-(\d+)$/.exec(i.ref||'');if(m)SEQ[m[1]]=Math.max(SEQ[m[1]]||0,+m[2])}
   if(again){SYNC.resnap();return}
-  SYNC.attach({STD:()=>STM._dump(),EQ:()=>EQ,INT:()=>INT,ANOM:()=>ANOM,PERS:()=>PERS._dump(),USERS:()=>USERS,GEO:()=>EQV._dump(),PL:()=>PLN._dump(),OTS:()=>OTM._dump(),RCFG:()=>RND._dump(),HIST:()=>RND._hist(),OUT:()=>OUT._dump(),SET:()=>SET,LMRA:()=>LMRA,PROF:()=>PROF,LOG:()=>LOG,me:()=>me,toast,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}});
+  SYNC.attach({TEAMS:()=>TEAMS._dump(),STD:()=>STM._dump(),EQ:()=>EQ,INT:()=>INT,ANOM:()=>ANOM,PERS:()=>PERS._dump(),USERS:()=>USERS,GEO:()=>EQV._dump(),PL:()=>PLN._dump(),OTS:()=>OTM._dump(),RCFG:()=>RND._dump(),HIST:()=>RND._hist(),OUT:()=>OUT._dump(),SET:()=>SET,LMRA:()=>LMRA,PROF:()=>PROF,LOG:()=>LOG,me:()=>me,toast,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}});
   whoSel();go('home',null,false);DB.live({isMine:SYNC.isMine,onChange:liveEvt,onStatus:(st,err)=>{LIVEST=st;const d=$('#livedot');if(d){d.style.color=st==='SUBSCRIBED'?'var(--ok)':'var(--bad)';d.title='Mise à jour en direct : '+(st==='SUBSCRIBED'?'connectée':st+(err?' · '+(err.message||err):''))}if(st!=='SUBSCRIBED'&&st!=='CLOSED')toast('Direct indisponible : '+st+(err?' · '+(err.message||err):''))}});if(X.offline)toast('Hors réseau : données enregistrées sur cet appareil le '+new Date(X.savedAt).toLocaleString('fr-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'. Vos saisies seront envoyées au retour du réseau.')}
 function pwdForm(forced,done){
   const html=`<h1 style="font-size:22px;margin:6px 0 10px">${forced?'Choisissez votre mot de passe':'Changer mon mot de passe'}</h1>${forced?'<p class="mut">Vous vous connectez avec un mot de passe provisoire. Choisissez-en un personnel pour continuer.</p>':''}<form id="pwf"><div class="field"><label for="pw1">Nouveau mot de passe (10 caractères minimum)</label><input id="pw1" type="password" autocomplete="new-password" required minlength="10"></div><div class="field" style="margin-top:10px"><label for="pw2">Répéter le mot de passe</label><input id="pw2" type="password" autocomplete="new-password" required></div><div id="pww"></div><div class="row" style="margin-top:14px">${forced?'':'<button type="button" class="btn sec" id="pwx">Annuler</button>'}<span class="sp"></span><button class="btn" id="pwb">Enregistrer</button></div></form>`;

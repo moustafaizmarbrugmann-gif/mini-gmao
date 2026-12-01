@@ -16,7 +16,7 @@ window.SYNC = (() => {
 
   /* ---------- description des tables ---------- */
   const T = [
-    { t: 'lieux', key: 'id', list: () => G.GEO().LIEUX, row: n => ({ id: n.id, type: n.type, nom: n.nom, code: nz(n.code), parent: nz(n.parent) }), order: n => (n.type === 'site' ? 0 : n.type === 'bat' ? 1 : 2) },
+    { t: 'lieux', key: 'id', list: () => G.GEO().LIEUX, row: n => ({ id: n.id, type: n.type, nom: n.nom, code: nz(n.code), parent: nz(n.parent) }), order: n => ({ site: 0, bat: 1, etage: 2 })[n.type] ?? 3 },
     { t: 'techniques', key: 'id', list: () => G.GEO().TECH, row: n => ({ id: n.id, type: n.type, nom: n.nom, cat: nz(n.cat), parent: nz(n.parent) }), order: n => (n.parent ? 1 : 0) },
     { t: 'profils', key: 'code', list: () => Object.entries(G.PROF()).map(([code, v]) => ({ code, v })), row: o => ({ code: o.code, nom: o.v.n, droits: o.v.d }), noDelete: true },
     { t: 'parametres', key: 'cle', list: () => [{ cle: 'general', valeur: G.SET() }, { cle: 'lmra', valeur: G.LMRA() }, { cle: 'outillage_listes', valeur: G.OUT().L }], row: o => ({ cle: o.cle, valeur: o.valeur }), noDelete: true },

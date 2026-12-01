@@ -10,6 +10,8 @@ window.EQV = (() => {
   const TECH0 = { 'HVAC': ['CTA', 'VC', 'PLEN', 'Désh'], 'Sanitaire et eau': ['Cuve', 'Adoucisseur'], 'Électricité': ['Tableau électrique', 'Éclairage de secours'], 'Plomberie': ['Pompe', 'Production ECS'] };
   const id = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
   const kids = (T, pid) => T.filter(n => n.parent === pid);
+  const CHILD = { site: ['bat', 'bâtiment', 'Nouveau bâtiment'], bat: ['etage', 'étage', 'Nouvel étage'], etage: ['loc', 'local', 'Nouveau local'], tech: ['sous', 'sous-technique', 'Nouvelle sous-technique'] };
+  const up = (i, type) => { let n = node(LIEUX, i); while (n && n.type !== type) n = node(LIEUX, n.parent); return n || null; };
   const node = (T, i) => T.find(n => n.id === i);
   const path = (T, i) => { const p = []; let n = node(T, i); while (n) { p.unshift(n.nom); n = node(T, n.parent); } return p.join(' › '); };
   const under = (T, i) => { const out = new Set([i]); let added = true; while (added) { added = false; for (const n of T) if (n.parent && out.has(n.parent) && !out.has(n.id)) { out.add(n.id); added = true; } } return out; };
@@ -51,7 +53,7 @@ window.EQV = (() => {
     const ed = C.lvl('eq') >= 2;
     $('#main').innerHTML = `<div class="row"><h1>Équipements</h1><span class="sp"></span>${C.lvl('anom') >= 1 ? '<button class="btn sec" data-goanom="1">Anomalies</button>' : ''}${ed ? '<button class="btn" data-ea="new">+ Nouvel équipement</button>' : ''}</div>
     <div class="tabs">${[['lieu', 'Par lieu'], ['tech', 'Par technique']].map(([k, l]) => `<button data-em="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <div class="eqg"><aside class="card eqt"><details ${innerWidth >= 900 ? 'open' : ''}><summary><b>${st.mode === 'lieu' ? 'Site › bâtiment › local' : 'Technique › sous-technique'}</b></summary>
+    <div class="eqg"><aside class="card eqt"><details ${innerWidth >= 900 ? 'open' : ''}><summary><b>${st.mode === 'lieu' ? 'Site › bâtiment › étage › local' : 'Technique › sous-technique'}</b></summary>
       <div class="tn${!st.node ? ' on' : ''}"><span class="tt"></span><button class="tl" data-node="">Tout</button><span class="mut">${C.EQ().length}</span></div>
       ${tree(T, T.filter(n => !n.parent), counts(T, key))}
       <p class="mut" style="margin-top:8px">L'arborescence se modifie dans Paramètres › Arborescences.</p></details></aside>
@@ -75,15 +77,15 @@ window.EQV = (() => {
   /* ---------- formulaire équipement ---------- */
   function eqForm(e) {
     const isNew = !e;
-    const locs = LIEUX.filter(n => n.type === 'loc').sort((a, b) => path(LIEUX, a.id).localeCompare(path(LIEUX, b.id), 'fr', { numeric: true }));
+    const locs = LIEUX.filter(n => ['bat', 'etage', 'loc'].includes(n.type)).sort((a, b) => path(LIEUX, a.id).localeCompare(path(LIEUX, b.id), 'fr', { numeric: true }));
     const subs = TECH.filter(n => n.type === 'sous');
-    const v = e || { statut: 'Actif', lieu: st.mode === 'lieu' && st.node && node(LIEUX, st.node)?.type === 'loc' ? st.node : '', tech: st.mode === 'tech' && st.node && node(TECH, st.node)?.type === 'sous' ? st.node : '' };
+    const v = e || { statut: 'Actif', lieu: st.mode === 'lieu' && st.node && ['bat', 'etage', 'loc'].includes(node(LIEUX, st.node)?.type) ? st.node : '', tech: st.mode === 'tech' && st.node && node(TECH, st.node)?.type === 'sous' ? st.node : '' };
     const f = (k, l, inp, full) => `<div class="field" ${full ? 'style="grid-column:1/-1"' : ''}><label for="ef_${k}">${l}</label>${inp}</div>`;
     const inp = (k, t = 'text') => `<input id="ef_${k}" type="${t}" value="${esc(v[k] ?? '')}">`;
     $('#modal').innerHTML = `<div class="modal"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="eft" style="max-width:720px"><h2 id="eft">${isNew ? 'Nouvel équipement' : 'Modifier ' + C.eqCode(e)}</h2>
       <div class="f2">${f('nom', 'Désignation / repère *', inp('nom'), true)}
       ${f('tech', 'Technique › sous-technique *', `<select id="ef_tech"><option value=""></option>${subs.map(n => `<option value="${n.id}" ${n.id === v.tech ? 'selected' : ''}>${esc(path(TECH, n.id))}</option>`).join('')}</select>`)}
-      ${f('lieu', 'Lieu (site › bâtiment › local) *', `<select id="ef_lieu"><option value=""></option>${locs.map(n => `<option value="${n.id}" ${n.id === v.lieu ? 'selected' : ''}>${esc(path(LIEUX, n.id))}</option>`).join('')}</select>`)}
+      ${f('lieu', 'Lieu (site › bâtiment › étage › local) *', `<select id="ef_lieu"><option value=""></option>${locs.map(n => `<option value="${n.id}" ${n.id === v.lieu ? 'selected' : ''}>${esc(path(LIEUX, n.id))}</option>`).join('')}</select>`)}
       ${f('marque', 'Marque', inp('marque'))}${f('modele', 'Modèle', inp('modele'))}${f('serie', 'N° de série', inp('serie'))}${f('mes', 'Mise en service', inp('mes', 'date'))}
       ${f('statut', 'Statut', `<select id="ef_statut">${STATUTS.map(s => `<option ${s === v.statut ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
       ${f('h', 'Durée d\'entretien (h)', inp('h', 'number'))}
@@ -106,8 +108,8 @@ window.EQV = (() => {
       if ('es' in b.dataset) {
         const g = k => $('#ef_' + k).value.trim();
         if (!g('nom') || !g('tech') || !g('lieu')) { $('#efw').innerHTML = '<div class="alert bad">Désignation, technique et lieu sont obligatoires.</div>'; return; }
-        const loc = node(LIEUX, g('lieu')), bat = node(LIEUX, loc.parent), sub = node(TECH, g('tech'));
-        const o = { nom: g('nom'), tech: sub.id, cat: sub.cat || sub.nom, lieu: loc.id, bat: bat?.type === 'bat' ? bat.nom : null, local: loc.nom.replace(/^.*local /, ''), etage: (loc.nom.match(/ét\. ([^ ·]+)/) || [])[1] ?? null, marque: g('marque') || null, modele: g('modele') || null, serie: g('serie') || null, mes: g('mes') || null, statut: g('statut'), h: +g('h') || null, consigne: g('consigne') || null };
+        const loc = node(LIEUX, g('lieu')), bat = up(loc.id, 'bat'), etg = up(loc.id, 'etage'), site = up(loc.id, 'site'), sub = node(TECH, g('tech'));
+        const o = { nom: g('nom'), tech: sub.id, cat: sub.cat || sub.nom, lieu: loc.id, site: site?.nom || null, bat: bat?.nom || null, local: loc.type === 'loc' ? loc.nom.replace(/^Local /, '').replace(/^.*local /, '') : null, etage: etg ? etg.nom.replace(/^Étage /, '') : ((loc.nom.match(/ét\. ([^ ·]+)/) || [])[1] ?? null), marque: g('marque') || null, modele: g('modele') || null, serie: g('serie') || null, mes: g('mes') || null, statut: g('statut'), h: +g('h') || null, consigne: g('consigne') || null };
         if ($('#ef_stid')) STM.apply(o, $('#ef_stid').value);
         if (isNew) { const n = C.addEq(o); C.log('Équipement créé', C.eqCode(n) + ' · ' + n.nom); C.toast(`Équipement ${C.eqCode(n)} créé, préventif à planifier`); $('#modal').innerHTML = ''; C.go('fiche', n.id); }
         else { Object.assign(e, o); C.log('Équipement modifié', C.eqCode(e)); C.toast('Équipement modifié'); $('#modal').innerHTML = ''; C.go('fiche', e.id, false); }
@@ -169,18 +171,18 @@ window.EQV = (() => {
   function paramTrees(ed) {
     const ed2 = (T, label, levels) => {
       const use = n => C.EQ().filter(e => under(T, n.id).has(T === LIEUX ? e.lieu : e.tech)).length;
-      const row = (n, lvl) => `<div class="tn" style="padding-left:${lvl * 18 + 4}px">${ed ? `<input data-rn="${n.id}" value="${esc(n.nom)}" style="flex:1;min-width:0;min-height:38px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--card)">` : `<span style="flex:1">${esc(n.nom)}</span>`}<span class="mut" style="white-space:nowrap">${use(n)} éq.</span>${ed && levels[lvl + 1] ? `<button class="btn sec s" data-add="${n.id}" title="Ajouter ${levels[lvl + 1]}">+ ${levels[lvl + 1]}</button>` : ''}${ed ? `<button class="btn sec s" data-del="${n.id}" style="color:var(--bad)" aria-label="Supprimer ${esc(n.nom)}">×</button>` : ''}</div>${(() => { const ch = kids(T, n.id); if (!ch.length) return ''; const open = st.popen[n.id] ?? lvl === 0; return open ? (lvl > 0 ? `<button class="btn sec s" data-ptog="${n.id}" style="margin-left:${(lvl + 1) * 18 + 4}px">▾ replier ${ch.length}</button>` : '') + ch.map(x => row(x, lvl + 1)).join('') : `<button class="btn sec s" data-ptog="${n.id}" style="margin:2px 0 4px ${(lvl + 1) * 18 + 4}px">▸ ${ch.length} ${levels[lvl + 1]}${ch.length > 1 ? 's' : ''}</button>`; })()}`;
+      const row = (n, lvl) => `<div class="tn" style="padding-left:${lvl * 18 + 4}px">${ed ? `<input data-rn="${n.id}" value="${esc(n.nom)}" style="flex:1;min-width:0;min-height:38px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--card)">` : `<span style="flex:1">${esc(n.nom)}</span>`}<span class="mut" style="white-space:nowrap">${use(n)} éq.</span>${ed && CHILD[n.type] ? `<button class="btn sec s" data-add="${n.id}" title="Ajouter ${CHILD[n.type][1]}">+ ${CHILD[n.type][1]}</button>` : ''}${ed ? `<button class="btn sec s" data-del="${n.id}" style="color:var(--bad)" aria-label="Supprimer ${esc(n.nom)}">×</button>` : ''}</div>${(() => { const ch = kids(T, n.id); if (!ch.length) return ''; const open = st.popen[n.id] ?? lvl === 0; return open ? (lvl > 0 ? `<button class="btn sec s" data-ptog="${n.id}" style="margin-left:${(lvl + 1) * 18 + 4}px">▾ replier ${ch.length}</button>` : '') + ch.map(x => row(x, lvl + 1)).join('') : `<button class="btn sec s" data-ptog="${n.id}" style="margin:2px 0 4px ${(lvl + 1) * 18 + 4}px">▸ ${ch.length} ${levels[lvl + 1]}${ch.length > 1 ? 's' : ''}</button>`; })()}`;
       return `<div class="card"><div class="row"><h2>${label}</h2><span class="sp"></span>${ed ? `<button class="btn sec" data-addroot="${T === LIEUX ? 'lieu' : 'tech'}">+ ${levels[0]}</button>` : ''}</div><p class="mut">Niveaux : ${levels.join(' › ')}</p>${T.filter(n => !n.parent).map(r => row(r, 0)).join('')}</div>`;
     };
     return `<div class="card"><h2>Arborescences</h2><p class="mut">Elles servent au classement et aux filtres du menu Équipements. ${ed ? 'Renommez un nœud directement dans son champ ; un nœud qui contient des équipements ne peut pas être supprimé.' : 'Lecture seule pour ce profil.'}</p></div>
-      ${ed2(LIEUX, 'Lieux', ['site', 'bâtiment', 'local'])}${ed2(TECH, 'Techniques', ['technique', 'sous-technique'])}`;
+      ${ed2(LIEUX, 'Lieux', ['site', 'bâtiment', 'étage', 'local'])}${ed2(TECH, 'Techniques', ['technique', 'sous-technique'])}`;
   }
-  function treeChange(ev) { const t = ev.target; if (!t.dataset.rn) return false; const n = node(LIEUX, t.dataset.rn) || node(TECH, t.dataset.rn); if (!n || !t.value.trim()) return true; const old = n.nom; n.nom = t.value.trim(); if (n.type === 'bat') C.EQ().forEach(e => { if (node(LIEUX, e.lieu)?.parent === n.id) e.bat = n.nom; }); C.log('Arborescence', `${old} → ${n.nom}`); C.toast('Renommé'); return true; }
+  function treeChange(ev) { const t = ev.target; if (!t.dataset.rn) return false; const n = node(LIEUX, t.dataset.rn) || node(TECH, t.dataset.rn); if (!n || !t.value.trim()) return true; const old = n.nom; n.nom = t.value.trim(); const S = under(LIEUX, n.id); if (['site', 'bat', 'etage', 'loc'].includes(n.type) && node(LIEUX, n.id)) C.EQ().forEach(e => { if (!S.has(e.lieu)) return; if (n.type === 'site') e.site = n.nom; if (n.type === 'bat') e.bat = n.nom; if (n.type === 'etage') e.etage = n.nom.replace(/^Étage /, ''); if (n.type === 'loc') e.local = n.nom.replace(/^Local /, ''); }); C.log('Arborescence', `${old} → ${n.nom}`); C.toast('Renommé'); return true; }
   function treeClick(ev, rerender) {
     const b = ev.target.closest('[data-add],[data-del],[data-addroot],[data-ptog]'); if (!b) return false;
     if (b.dataset.ptog) { st.popen[b.dataset.ptog] = !(st.popen[b.dataset.ptog] ?? false); rerender(); return true; }
     if (b.dataset.addroot) { const T = b.dataset.addroot === 'lieu' ? LIEUX : TECH; T.push({ id: id(), type: T === LIEUX ? 'site' : 'tech', nom: T === LIEUX ? 'Nouveau site' : 'Nouvelle technique', parent: null }); C.log('Arborescence', 'nœud ajouté'); rerender(); return true; }
-    if (b.dataset.add) { const T = node(LIEUX, b.dataset.add) ? LIEUX : TECH, p = node(T, b.dataset.add); const type = { site: 'bat', bat: 'loc', tech: 'sous' }[p.type]; const nom = { bat: 'Nouveau bâtiment', loc: 'Nouveau local', sous: 'Nouvelle sous-technique' }[type]; T.push({ id: id(), type, nom, parent: p.id, cat: type === 'sous' ? nom : undefined }); st.open[p.id] = true; st.popen[p.id] = true; C.log('Arborescence', nom + ' ajouté sous ' + p.nom); rerender(); return true; }
+    if (b.dataset.add) { const T = node(LIEUX, b.dataset.add) ? LIEUX : TECH, p = node(T, b.dataset.add); if (!CHILD[p.type]) return true; const [type, , nom] = CHILD[p.type]; T.push({ id: id(), type, nom, parent: p.id, cat: type === 'sous' ? nom : undefined }); st.open[p.id] = true; st.popen[p.id] = true; C.log('Arborescence', nom + ' ajouté sous ' + p.nom); rerender(); return true; }
     if (b.dataset.del) { const T = node(LIEUX, b.dataset.del) ? LIEUX : TECH, n = node(T, b.dataset.del), set = under(T, n.id); const k = T === LIEUX ? 'lieu' : 'tech';
       if (C.EQ().some(e => set.has(e[k]))) { C.toast(`« ${n.nom} » contient des équipements : déplacez-les d'abord`); return true; }
       for (const x of [...set]) T.splice(T.indexOf(node(T, x)), 1); C.log('Arborescence', n.nom + ' supprimé'); rerender(); return true; }
@@ -194,7 +196,7 @@ window.EQV = (() => {
     let b = bats.find(x => x.nom.toUpperCase() === String(bat).toUpperCase()); if (!b) { b = { id: id(), type: 'bat', nom: bat, parent: LIEUX.find(x => x.type === 'site').id }; LIEUX.push(b); }
     n = { id: id(), type: 'loc', nom: code, code, parent: b.id }; LIEUX.push(n); return n.id;
   }
-  const locs = () => LIEUX.filter(n => n.type === 'loc').map(n => ({ id: n.id, code: n.code || n.nom, path: path(LIEUX, n.id), bat: node(LIEUX, n.parent)?.nom || '' })).sort((a, b) => a.path.localeCompare(b.path, 'fr', { numeric: true }));
+  const locs = () => LIEUX.filter(n => n.type === 'loc').map(n => ({ id: n.id, code: n.code || n.nom, path: path(LIEUX, n.id), bat: up(n.id, 'bat')?.nom || '' })).sort((a, b) => a.path.localeCompare(b.path, 'fr', { numeric: true }));
   const bats = () => LIEUX.filter(n => n.type === 'bat').map(n => n.nom).sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
-  return { _dump: () => ({ LIEUX, TECH }), ensureLoc, locs, bats, locPath: i => i ? path(LIEUX, i) : '', locCode: i => { const n = node(LIEUX, i); return n ? (n.code || n.nom) : ''; }, locBat: i => { const n = node(LIEUX, i); return n ? node(LIEUX, n.parent)?.nom || '' : ''; }, init, renderEq, renderInt, eqForm, paramTrees, treeChange, treeClick, setFilter: v => { st.s = v || ''; st.node = null; }, cats: () => [...new Set(TECH.filter(n => n.type === 'sous').map(n => n.cat || n.nom))], lieuPath: e => path(LIEUX, e.lieu), techPath: e => path(TECH, e.tech) };
+  return { _dump: () => ({ LIEUX, TECH }), ensureLoc, locs, bats, locPath: i => i ? path(LIEUX, i) : '', locCode: i => { const n = node(LIEUX, i); return n ? (n.code || n.nom) : ''; }, locBat: i => up(i, 'bat')?.nom || '', locSite: i => up(i, 'site')?.nom || '', init, renderEq, renderInt, eqForm, paramTrees, treeChange, treeClick, setFilter: v => { st.s = v || ''; st.node = null; }, cats: () => [...new Set(TECH.filter(n => n.type === 'sous').map(n => n.cat || n.nom))], lieuPath: e => path(LIEUX, e.lieu), techPath: e => path(TECH, e.tech) };
 })();

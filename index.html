@@ -165,6 +165,12 @@ nav.nav button.subn{min-height:36px;font-size:14px;padding:6px 14px 6px 48px;col
 @media(prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(20px);opacity:0}}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}h1{font-size:26px}}
 .livebar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:60;background:var(--card);border:2px solid var(--pri);border-radius:12px;padding:8px 12px;box-shadow:0 6px 24px #0003;max-width:min(94vw,640px);display:flex;gap:8px;align-items:center;flex-wrap:wrap}.livebar.bad{border-color:var(--bad)}.livebar[hidden]{display:none}
+.gwrap{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:10px}
+.gtab{border-collapse:separate;border-spacing:0;font-size:12px;width:max-content}.gtab th,.gtab td{border-bottom:1px solid var(--line);border-right:1px solid color-mix(in srgb,var(--line) 50%,transparent);padding:0;height:26px;min-width:22px;text-align:center}
+.gtab thead th{position:sticky;top:0;background:var(--card);z-index:3;font-weight:600;color:var(--mut)}.gtab .g0{position:sticky;left:0;background:var(--card);z-index:2;text-align:left;width:210px;min-width:210px;max-width:210px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gtab thead th.g0{z-index:4}
+.gtab .g1{min-width:64px;padding:0 4px;white-space:nowrap}.gtab .gg td{background:var(--bg,#f4f6f9);height:30px}.gtab .gg .g0{background:var(--bg,#f4f6f9);overflow:visible}.gtab td.gc{cursor:pointer;font-weight:700}.gtab .gcur{box-shadow:inset 0 0 0 9999px color-mix(in srgb,var(--pri) 10%,transparent)}.gtab td.gdrop{outline:2px dashed var(--pri);outline-offset:-2px}
+.lnk{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}a.lnk{color:var(--pri);cursor:pointer}
+.gst{display:none}@media (max-width:700px){.gtab .g0{width:150px;min-width:150px;max-width:150px}.gtab .g1{display:none}.gst{display:inline-block;padding:0 4px;font-size:10px;margin-right:3px}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -181,19 +187,21 @@ nav.nav button.subn{min-height:36px;font-size:14px;padding:6px 14px 6px 48px;col
   <main id="main"><p class="mut">Chargement des données…</p></main>
 </div>
 <div id="modal"></div>
-<script src="jspdf.umd.min.js?v=b27"></script>
-<script src="supabase.js?v=b27"></script>
-<script src="config.js?v=b27"></script>
-<script src="db.js?v=b27"></script>
-<script src="sync.js?v=b27"></script>
-<script src="outillage.js?v=b27"></script>
-<script src="planning.js?v=b27"></script>
-<script src="equip.js?v=b27"></script>
-<script src="plans.js?v=b27"></script>
-<script src="personnes.js?v=b27"></script>
-<script src="ot.js?v=b27"></script>
-<script src="rondes.js?v=b27"></script>
-<script src="rapport.js?v=b27"></script>
+<script src="jspdf.umd.min.js?v=b28"></script>
+<script src="supabase.js?v=b28"></script>
+<script src="config.js?v=b28"></script>
+<script src="db.js?v=b28"></script>
+<script src="sync.js?v=b28"></script>
+<script src="outillage.js?v=b28"></script>
+<script src="planning.js?v=b28"></script>
+<script src="equip.js?v=b28"></script>
+<script src="plans.js?v=b28"></script>
+<script src="personnes.js?v=b28"></script>
+<script src="ot.js?v=b28"></script>
+<script src="rondes.js?v=b28"></script>
+<script src="rapport.js?v=b28"></script>
+<script src="soustraitants.js?v=b28"></script>
+<script src="grille.js?v=b28"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -299,6 +307,11 @@ let cur=null;
 function back(){const s=stack.pop();if(s)go(s[0],s[1],false);else go('home',null,false)}
 function toast(t){document.querySelectorAll('.toast').forEach(x=>x.remove());const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
 const intRow=i=>{const[s,c]=stOf(i);return`<button class="item" data-int="${esc(i.id)}"><div class="cat ${esc(i.eq?.cat||'C')}">${esc(i.eq?.cat||'COR')}</div><div><div class="t">${esc(titleOf(i))}</div><div class="mut">${esc(intCode(i))} · ${i.eq?esc(['Bât. '+(i.eq.bat||'?'),i.eq.etage!=null?'ét. '+i.eq.etage:'',i.eq.local?'local '+i.eq.local:''].filter(Boolean).join(' · ')):esc(i.lieu||'')} · ${esc(i.type)}${i.plan?' · '+frs(i.plan):''}${i.cren?' · '+esc(CREN[i.cren]||i.cren):''}</div></div><span class="tag ${c}">${esc(s)}</span></button>`};
+/* ---------- planning annuel : charge ou grille équipements × semaines (B2.8) ---------- */
+let ANNV='grille';
+const annTog=()=>`<div class="row" style="gap:6px;margin:6px 0 10px"><button class="btn ${ANNV==='grille'?'':'sec'} s" data-annv="grille">Équipements × semaines</button><button class="btn ${ANNV==='charge'?'':'sec'} s" data-annv="charge">Charge par semaine</button></div>`;
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-annv]');if(!b)return;ANNV=b.dataset.annv;go(view,cur,false)});
+function gridRerender(){const r=$('#gridroot');if(!r)return;const g=r.querySelector('.gwrap'),sl=g?.scrollLeft||0,stp=g?.scrollTop||0,y=scrollY;r.innerHTML=GRID.render();const g2=r.querySelector('.gwrap');if(g2){g2.scrollLeft=sl;g2.scrollTop=stp}scrollTo(0,y)}
 /* ---------- tableau de bord (B2.7) ---------- */
 const TDB={per:'mois',d1:null,d2:null};
 function tdbRange(){const t=new Date(TODAY),z=d=>iso(d);if(TDB.per==='perso'&&TDB.d1&&TDB.d2)return[TDB.d1,TDB.d2];
@@ -321,7 +334,7 @@ function tdb(){
   const done=PV.filter(i=>inP(i.real)&&i.plan),ontime=done.filter(i=>i.real<=dAdd(i.plan,tol)),txT=pct(ontime.length,done.length);
   const open=CO.filter(i=>!i.real&&!isClosed(i)),cd=CO.filter(i=>inP(i.real)&&!i.hist&&i.dem&&i.dem<=i.real).map(i=>dDiff(i.dem,i.real)),moy=cd.length?cd.reduce((a,b)=>a+b,0)/cd.length:null;
   const techs=PERS.all().filter(p=>p.actif!==false&&p.plan),jo=workDays(d1,d2),dispo=techs.length*hj*jo;
-  const planned=INT.filter(i=>inP(i.plan)&&!ann(i)).reduce((a,i)=>a+(parseFloat(String(i.h||0).replace(',','.'))||0),0),ch=pct(planned,dispo);
+  const planned=INT.filter(i=>inP(i.plan)&&!ann(i)&&!(i.eq&&(i.eq.stid||i.eq.st))).reduce((a,i)=>a+(parseFloat(String(i.h||0).replace(',','.'))||0),0),ch=pct(planned,dispo);
   const H={};INT.forEach(i=>(i.sessions||[]).forEach(s=>{const d=iso(new Date(s.deb));if(!inP(d))return;const h=((s.fin||s.deb)-s.deb)/36e5;(s.qui||[]).forEach(q=>H[q]=(H[q]||0)+h)}));
   const HL=Object.entries(H).filter(x=>x[1]>=0.01).sort((a,b)=>b[1]-a[1]),hmax=HL[0]?.[1]||1,chef=['chef','resp','admin'].includes(me.role);
   const AO=ANOM.filter(a=>!OKST.includes(a.etat)),byE={};AO.forEach(a=>byE[a.etat||'?']=(byE[a.etat||'?']||0)+1);
@@ -346,7 +359,7 @@ function tdb(){
    ${kpi('Demandes ouvertes',open.length,`dont ${open.filter(i=>i.plan).length} planifiée(s) et ${open.filter(i=>!i.plan).length} à planifier`)}
    ${kpi('Délai moyen de traitement',moy==null?'—':nf(moy)+' j',cd.length?`Σ (réalisation − demande) ÷ n = ${cd.reduce((a,b)=>a+b,0)} j ÷ ${cd.length}`:'aucune demande saisie dans l\'application et réalisée sur la période')}</div>
   <h2 style="margin-top:18px">Équipe</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px">
-   ${kpi('Charge planifiée',ch==null?'—':ch+' %',`${nf(planned)} h planifiées ÷ ${nf(dispo)} h disponibles (${techs.length} pers. planifiables × ${nf(hj)} h × ${jo} j)`,(ch==null?'':`<div style="height:8px;border-radius:5px;background:var(--line);overflow:hidden;margin:6px 0"><div style="height:100%;width:${Math.min(100,ch)}%;background:${ch>100?'var(--bad)':ch>=85?'var(--warn,#c77700)':'var(--pri)'}"></div></div>`)+(ch>100?'<div class="alert bad" style="margin:4px 0">Surcharge : plus d\'heures planifiées que disponibles.</div>':''))}
+   ${kpi('Charge planifiée',ch==null?'—':ch+' %',`${nf(planned)} h planifiées (hors sous-traitance) ÷ ${nf(dispo)} h disponibles (${techs.length} pers. planifiables × ${nf(hj)} h × ${jo} j)`,(ch==null?'':`<div style="height:8px;border-radius:5px;background:var(--line);overflow:hidden;margin:6px 0"><div style="height:100%;width:${Math.min(100,ch)}%;background:${ch>100?'var(--bad)':ch>=85?'var(--warn,#c77700)':'var(--pri)'}"></div></div>`)+(ch>100?'<div class="alert bad" style="margin:4px 0">Surcharge : plus d\'heures planifiées que disponibles.</div>':''))}
    ${kpi('Heures enregistrées',nf(HL.reduce((a,x)=>a+x[1],0))+' h','Σ des temps de travail (sessions) sur la période, toutes personnes')}</div>
   ${chef?`<div class="card" style="margin-top:10px"><b>Heures par personne</b>${HL.length?HL.map(([n,h])=>`<div class="row" style="gap:8px;margin-top:6px"><span style="min-width:110px">${esc(n)}</span><div style="flex:1;height:10px;background:var(--line);border-radius:5px"><div style="height:100%;width:${h/hmax*100}%;background:${COL[n]||'var(--pri)'};border-radius:5px"></div></div><b style="min-width:60px;text-align:right">${nf(h)} h</b></div>`).join(''):'<p class="mut">Aucun temps enregistré sur la période.</p>'}</div>`:''}
   <h2 style="margin-top:18px">Terrain</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px">
@@ -393,7 +406,7 @@ fiche(id){
   <div class="row" style="margin-top:10px"><span class="tag ${cl}">${esc(st)}</span>${ok?`<span class="tag ${ok==='Nok'?'s-retard':'s-real'}">${ok==='Nok'?'NOK':'OK'}</span>`:''}</div>
   <div class="tabs" id="tabs">${['Infos','Historique','Remarques ('+rems.length+')','Documents'].map((t,k)=>`<button data-tab="${k}" class="${k?'':'on'}">${t}</button>`).join('')}</div>
   <div id="tab"></div>`;
-  const T=[()=>`${lvl('eq')>=2?`<div class="row" style="margin-top:12px"><button class="btn" data-eqedit="${esc(e.id)}">Modifier l'équipement</button></div>`:''}<div class="card"><h3>Identité</h3><dl class="kv"><dt>Marque · modèle</dt><dd>${esc([e.marque,e.modele].filter(Boolean).join(' · ')||'—')}</dd><dt>N° de série</dt><dd>${esc(e.serie||'—')}</dd><dt>Mise en service</dt><dd>${e.mes?fr(e.mes):'—'}</dd><dt>Statut</dt><dd>${esc(e.statut||'Actif')}</dd></dl></div><div class="card"><div class="row" style="align-items:flex-start"><div style="flex:1;min-width:220px"><h3>Planification</h3><dl class="kv">
+  const T=[()=>`${lvl('eq')>=2?`<div class="row" style="margin-top:12px"><button class="btn" data-eqedit="${esc(e.id)}">Modifier l'équipement</button></div>`:''}<div class="card"><h3>Identité</h3><dl class="kv"><dt>Entretien par</dt><dd>${esc(STM.label(e))}</dd><dt>Marque · modèle</dt><dd>${esc([e.marque,e.modele].filter(Boolean).join(' · ')||'—')}</dd><dt>N° de série</dt><dd>${esc(e.serie||'—')}</dd><dt>Mise en service</dt><dd>${e.mes?fr(e.mes):'—'}</dd><dt>Statut</dt><dd>${esc(e.statut||'Actif')}</dd></dl></div><div class="card"><div class="row" style="align-items:flex-start"><div style="flex:1;min-width:220px"><h3>Planification</h3><dl class="kv">
    <dt>Dernier entretien</dt><dd>${fr(e.prec)}</dd><dt>Planifié</dt><dd>${fr(e.plan)}</dd><dt>Réalisé</dt><dd>${fr(e.real)}</dd>
    <dt>Créneau</dt><dd>${esc(CREN[e.cren]||'—')}${e.cin?' · '+esc(e.cin):''}${e.cout?' → '+esc(e.cout):''}</dd><dt>Durée prévue</dt><dd>${e.h?esc(e.h)+' h':'—'}</dd>
    <dt>Consignes</dt><dd>${esc(e.consigne||e.consInt||'—')}</dd></dl></div>
@@ -488,12 +501,13 @@ int(id){
   };
 },
 planA(p){
+  if(ANNV==='grille'){$('#main').innerHTML=`<h1>Planning</h1>${annTog()}<div id="gridroot">${GRID.render()}</div>`;GRID.bind($('#gridroot'));return}
   const w=p?.w??isoWeek(TODAY),y=p?.y??TODAY.getFullYear();cur={w,y};const mon=mondayOf(y,w);
   const days=[...Array(7)].map((_,k)=>{const d=new Date(mon);d.setDate(mon.getDate()+k);return d});
   const open=INT.filter(i=>!i.hist&&i.plan);
   const cnt=Array(53).fill(0);open.forEach(i=>{const d=new Date(i.plan+'T00:00');if(d.getFullYear()===y)cnt[isoWeek(d)]++});const mx=Math.max(...cnt,1);
   const next=[...Array(52)].map((_,k)=>k+1).find(k=>k>w&&cnt[k]);
-  $('#main').innerHTML=`<h1>Planning</h1><p class="mut">Charge préventive et corrective ${y} par semaine ISO · cliquez une semaine</p>
+  $('#main').innerHTML=`<h1>Planning</h1>${annTog()}<p class="mut">Charge préventive et corrective ${y} par semaine ISO · cliquez une semaine</p>
   <div class="card"><div class="heat">${[...Array(52)].map((_,k)=>`<button title="S${k+1} : ${cnt[k+1]} interventions" data-w="${k+1}" class="${k+1===w?'cur':''}" style="background:${cnt[k+1]?`color-mix(in srgb,var(--pri) ${15+85*cnt[k+1]/mx}%,var(--card))`:'var(--line)'}" aria-label="Semaine ${k+1}"></button>`).join('')}</div><div class="row mut" style="justify-content:space-between;margin-top:4px"><span>S1</span><span>S26</span><span>S52</span></div></div>
   <div class="row" style="margin-top:14px"><button class="btn sec" data-w="${w-1}">←</button><h2>Semaine ${w} · ${days[0].toLocaleDateString('fr-BE',{day:'2-digit',month:'2-digit'})} – ${days[6].toLocaleDateString('fr-BE',{day:'2-digit',month:'2-digit'})}</h2><button class="btn sec" data-w="${w+1}">→</button>${next?`<button class="btn sec" data-w="${next}">Semaine chargée suivante (S${next})</button>`:''}${cnt.indexOf(mx)!==w?`<button class="btn sec" data-w="${cnt.indexOf(mx)}">Semaine la plus chargée (S${cnt.indexOf(mx)})</button>`:''}</div>
   <div class="week">${days.map(d=>{const L=open.filter(i=>i.plan===iso(d));return`<div class="day"><h3>${d.toLocaleDateString('fr-BE',{weekday:'long',day:'2-digit'})} <span class="mut">${L.length||''}</span></h3>${['P1','P0','P2'].map(c=>{const M=L.filter(i=>(i.cren||'P0')===c);return M.length?`<div class="mut" style="margin-top:6px">${CREN[c]}</div>`+M.slice(0,8).map(i=>`<button class="ev" data-int="${esc(i.id)}" style="background:${COL[i.t1]||'#e8edf3'}">${esc(i.t1||'—')} · ${esc(titleOf(i)).slice(0,38)}</button>`).join('')+(M.length>8?`<div class="mut">+${M.length-8}</div>`:''):''}).join('')}</div>`}).join('')}</div>
@@ -521,7 +535,7 @@ anom(){
 },
 stock(){OUT.render()},
 param(p){
-  const ed=lvl('param')>=2;const T=['Profils et droits','Utilisateurs','Personnes','Droits particuliers','Arborescences','Rondes','Général','LMRA','Journal'];
+  const ed=lvl('param')>=2;const T=['Profils et droits','Utilisateurs','Personnes','Sous-traitants','Droits particuliers','Arborescences','Rondes','Général','LMRA','Journal'];
   const sel=(id,v,dis,blank)=>`<select data-pl="${id}" ${dis?'disabled':''} style="min-height:40px;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)">${blank?`<option value="">— selon profil —</option>`:''}${LV.map((l,k)=>`<option value="${k}" ${String(v)===String(k)?'selected':''}>${l}</option>`).join('')}</select>`;
   if(p&&p.tab&&T.includes(p.tab))pTab=T.indexOf(p.tab);const tabN=T[pTab];
   const u=USERS.find(x=>x.id===pUser)||USERS[0];
@@ -532,6 +546,7 @@ param(p){
    ()=>`<div class="card"><div class="row"><h2>Utilisateurs</h2><span class="sp"></span>${ed?'<button class="btn" data-pa="uNew">+ Nouvel utilisateur</button>':''}</div><p class="mut">Chaque utilisateur a un profil, et éventuellement des droits particuliers.</p>
     <table class="stack"><thead><tr><th>Nom</th><th>Profil</th><th>Équipe · métier</th><th>Statut</th><th>Droits particuliers</th><th></th></tr></thead><tbody>${USERS.map(x=>{const n=Object.keys(x.over).filter(k=>overOk(x.over[k])).length;return`<tr><td><b>${esc(x.nom)}</b>${x===me?' <span class="tag s-afaire">connecté</span>':''}</td><td>${esc(PROF[x.role].n)}</td><td>${esc([x.equipe,x.metier].filter(Boolean).join(' · ')||'—')}</td><td>${!x.actif?'<span class="tag s-plan">désactivé</span>':x.fin&&x.fin<iso(TODAY)?'<span class="tag s-retard">accès expiré</span>':x.fin?`<span class="tag s-att">jusqu'au ${fr(x.fin)}</span>`:'<span class="tag s-real">actif</span>'}</td><td>${n?`<button class="btn sec s" data-pa="uOver" data-u="${x.id}">${n} module${n>1?'s':''}</button>`:'<span class="mut">aucun</span>'}</td><td><div class="row">${ed?`<button class="btn sec s" data-pa="uEdit" data-u="${x.id}">Modifier</button><button class="btn sec s" data-pa="uOver" data-u="${x.id}">Droits</button>`:''}${x!==me&&x.actif?`<button class="btn sec s" data-pa="uAs" data-u="${x.id}">Voir comme</button>`:''}</div></td></tr>`}).join('')}</tbody></table></div>`,
    ()=>PERS.render(lvl('param')>=2),
+   ()=>STM.render(lvl('param')>=2||lvl('eq')>=2),
    ()=>`<div class="card"><h2>Droits particuliers</h2><p class="mut">Pour donner à une personne un accès plus large (ou plus restreint) que son profil, éventuellement jusqu'à une date. Exemple : un technicien qui gère temporairement le catalogue d'outillage.</p>
     <div class="field" style="max-width:320px"><label>Utilisateur</label><select id="puser">${USERS.map(x=>`<option value="${x.id}" ${x===u?'selected':''}>${esc(x.nom)} · ${esc(PROF[x.role].n)}</option>`).join('')}</select></div>
     ${u.role==='admin'?'<div class="alert ok">Administrateur : accès complet à tout, aucun droit particulier nécessaire.</div>':`<div><table class="stack" style="margin-top:10px"><thead><tr><th>Module</th><th>Selon le profil</th><th>Droit particulier</th><th>Jusqu'au</th><th>Accès effectif</th></tr></thead><tbody>${MODS.map(([k,l])=>{const o=u.over[k];const eff=lvlOf(u,k);return`<tr><td>${l}</td><td>${LV[profLvl(u,k)]}</td><td>${sel('o|'+u.id+'|'+k,o?o.l:'',!ed,true)}</td><td><input type="date" data-pf="${u.id}|${k}" value="${esc(o?.fin||'')}" ${!ed||!o?'disabled':''} style="min-height:40px;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)"></td><td><span class="tag ${eff===0?'s-plan':eff>profLvl(u,k)?'s-att':'s-real'}">${LV[eff]}</span>${o&&!overOk(o)?' <span class="tag s-retard">expiré</span>':''}</td></tr>`}).join('')}</tbody></table></div>`}</div>`,
@@ -558,7 +573,7 @@ param(p){
     if(b.dataset.pt){pTab=+b.dataset.pt;return R.param()}
     const a=b.dataset.pa,x=USERS.find(y=>y.id===b.dataset.u);
     if(a==='reset'){for(const r in PROF0)PROF[r].d={...PROF0[r].d};log('Droits rétablis','valeurs par défaut');toast('Droits par défaut rétablis');nav();R.param()}
-    if(a==='uOver'){pUser=x.id;pTab=3;R.param()}
+    if(a==='uOver'){pUser=x.id;pTab=T.indexOf('Droits particuliers');R.param()}
     if(a==='uAs'){toast('Chacun se connecte avec son propre compte : « Voir comme » n\'est pas disponible dans la version réelle')}
     if(a==='uNew'){pTab=2;toast('Ajoutez la personne ici avec son e-mail et son profil, puis créez son compte dans Supabase › Authentication › Add user');R.param();return}if(a==='uEdit')userForm(x);
     if(a==='setSave'){document.querySelectorAll('[data-pp]').forEach(e=>{if(+e.value>0)PERIO[e.dataset.pp]=+e.value});document.querySelectorAll('[data-ps]').forEach(e=>SET[e.dataset.ps]=e.type==='number'?+e.value:e.value);log('Paramètres généraux','enregistrés');toast('Paramètres enregistrés')}
@@ -626,9 +641,9 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('[data-otopen],
   else if('corfrom' in t.dataset){const a=ANOM.find(x=>x.id===t.dataset.corfrom);if(lvl('int')<2)return toast('Accès en lecture seule');newCor(a?.eq?.id,a?a.txt:'Correctif depuis remarque',a?.id)}
 });
 $('#who').onclick=async ev=>{if(ev.target.id==='livedot'){toast(ev.target.title);return}if(ev.target.id==='pwd'){pwdForm(false);return}if(ev.target.id==='logout'){await SYNC.flush();await DB.logout();location.reload()}if(ev.target.id==='reload'){await SYNC.flush();location.reload()}if(ev.target.id==='sync'&&SYNC.state().err.length){alert('Modifications refusées :\n\n'+SYNC.state().err.map(x=>x.at+' · '+x.t+' : '+x.msg).join('\n'));SYNC.clearErr()}};
-function start(X,again){if(!again)D={rem:[]};EQ=X.EQ;INT=X.INT;ANOM=X.ANOM;USERS=X.USERS;for(const k in PROF)delete PROF[k];Object.assign(PROF,X.PROF);Object.assign(SET,X.SET);if(X.LMRA.length)LMRA=X.LMRA;me=X.me;const o=X.OUT;OUT.init({$,esc,fr,iso,TODAY,toast,getMe:()=>({name:me.nom,role:me.role}),lvl,log,openInts:()=>INT.filter(i=>!i.hist&&!i.real).slice(0,60).map(titleOf),isOutView:()=>view==='stock',refresh:()=>go(view,cur,false)},o);PLAN.init({techs:()=>PERS.techs(),$,esc,iso,TODAY,toast,lvl,log,INT:()=>INT,titleOf,COL,isoWeek,go,annual:()=>R.planA(annCur)});PERS.init({isAdmin:()=>me&&me.role==='admin',pers:X.PERS,PROF:()=>PROF,$,esc,COL,USERS:()=>USERS,INT:()=>INT,OUT,iso,fr,TODAY,lvl,log,toast});EQV.init({geo:X.GEO,PEOPLE:()=>PERS.techs(),$,esc,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,okOf,eqSt,stOf,titleOf,intRow,isClosed,lvl,go,toast,log,iso,TODAY,me:()=>me.nom,addEq,removeEq,addInt});RAP.init({$,esc,fr,iso,TODAY,me:()=>me.nom,intCode,eqCode,titleOf,stOf,lieuPath:e=>EQV.lieuPath(e),LMRA:()=>LMRA,PLN,toast,log});RND.init({rcfg:X.RCFG,hist:X.HIST,people:()=>PERS.all().filter(p=>p.actif).map(p=>p.aff),ensureLoc:EQV.ensureLoc,locs:EQV.locs,locCode:EQV.locCode,locBat:EQV.locBat,locPath:EQV.locPath,bats:EQV.bats,$,esc,D:()=>D,EQ:()=>EQ,eqCode,intCode,fr,iso,TODAY,lvl,go,toast,log,addInt,addAnom,OUT,me:()=>me.nom});OTM.init({ots:X.OTS,$,esc,INT:()=>INT,EQ:()=>EQ,intCode,titleOf,stOf,isClosed,lvl,go,toast,log,iso,fr,TODAY,isoWeek,COL,CREN,PLN,TECHS:()=>PERS.techs(),me:()=>me.nom,lieuPath:e=>EQV.lieuPath(e)});PLN.init({plans:X.PL,$,esc,D:()=>D,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,isClosed,lvl,go,toast,log,iso,fr,TODAY,addInt,scanName,LMRA:()=>LMRA,cats:()=>EQV.cats(),lieuPath:EQV.lieuPath,techPath:EQV.techPath});for(const i of INT){const m=/^INT-(\d{4})-(\d+)$/.exec(i.ref||'');if(m)SEQ[m[1]]=Math.max(SEQ[m[1]]||0,+m[2])}
+function start(X,again){if(!again)D={rem:[]};GRID.init({$,esc,fr,iso,TODAY,EQ:()=>EQ,INT:()=>INT,SET:()=>SET,eqCode,intCode,isClosed,canPlan,TECHS:()=>PERS.techs(),STM,addInt,go,toast,log,lieuPath:e=>EQV.lieuPath(e),changed:()=>SYNC.run(),rerender:gridRerender});STM.init({$,esc,fr,iso,TODAY,toast,log,EQ:()=>EQ,eqCode,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}},X.ST||[]);EQ=X.EQ;INT=X.INT;ANOM=X.ANOM;USERS=X.USERS;for(const k in PROF)delete PROF[k];Object.assign(PROF,X.PROF);Object.assign(SET,X.SET);if(X.LMRA.length)LMRA=X.LMRA;me=X.me;const o=X.OUT;OUT.init({$,esc,fr,iso,TODAY,toast,getMe:()=>({name:me.nom,role:me.role}),lvl,log,openInts:()=>INT.filter(i=>!i.hist&&!i.real).slice(0,60).map(titleOf),isOutView:()=>view==='stock',refresh:()=>go(view,cur,false)},o);PLAN.init({techs:()=>PERS.techs(),$,esc,iso,TODAY,toast,lvl,log,INT:()=>INT,titleOf,COL,isoWeek,go,annual:()=>R.planA(annCur)});PERS.init({isAdmin:()=>me&&me.role==='admin',pers:X.PERS,PROF:()=>PROF,$,esc,COL,USERS:()=>USERS,INT:()=>INT,OUT,iso,fr,TODAY,lvl,log,toast});EQV.init({geo:X.GEO,PEOPLE:()=>PERS.techs(),$,esc,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,okOf,eqSt,stOf,titleOf,intRow,isClosed,lvl,go,toast,log,iso,TODAY,me:()=>me.nom,addEq,removeEq,addInt});RAP.init({$,esc,fr,iso,TODAY,me:()=>me.nom,intCode,eqCode,titleOf,stOf,lieuPath:e=>EQV.lieuPath(e),LMRA:()=>LMRA,PLN,toast,log});RND.init({rcfg:X.RCFG,hist:X.HIST,people:()=>PERS.all().filter(p=>p.actif).map(p=>p.aff),ensureLoc:EQV.ensureLoc,locs:EQV.locs,locCode:EQV.locCode,locBat:EQV.locBat,locPath:EQV.locPath,bats:EQV.bats,$,esc,D:()=>D,EQ:()=>EQ,eqCode,intCode,fr,iso,TODAY,lvl,go,toast,log,addInt,addAnom,OUT,me:()=>me.nom});OTM.init({ots:X.OTS,$,esc,INT:()=>INT,EQ:()=>EQ,intCode,titleOf,stOf,isClosed,lvl,go,toast,log,iso,fr,TODAY,isoWeek,COL,CREN,PLN,TECHS:()=>PERS.techs(),me:()=>me.nom,lieuPath:e=>EQV.lieuPath(e)});PLN.init({plans:X.PL,$,esc,D:()=>D,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,isClosed,lvl,go,toast,log,iso,fr,TODAY,addInt,scanName,LMRA:()=>LMRA,cats:()=>EQV.cats(),lieuPath:EQV.lieuPath,techPath:EQV.techPath});for(const i of INT){const m=/^INT-(\d{4})-(\d+)$/.exec(i.ref||'');if(m)SEQ[m[1]]=Math.max(SEQ[m[1]]||0,+m[2])}
   if(again){SYNC.resnap();return}
-  SYNC.attach({EQ:()=>EQ,INT:()=>INT,ANOM:()=>ANOM,PERS:()=>PERS._dump(),USERS:()=>USERS,GEO:()=>EQV._dump(),PL:()=>PLN._dump(),OTS:()=>OTM._dump(),RCFG:()=>RND._dump(),HIST:()=>RND._hist(),OUT:()=>OUT._dump(),SET:()=>SET,LMRA:()=>LMRA,PROF:()=>PROF,LOG:()=>LOG,me:()=>me,toast,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}});
+  SYNC.attach({ST:()=>STM._dump(),EQ:()=>EQ,INT:()=>INT,ANOM:()=>ANOM,PERS:()=>PERS._dump(),USERS:()=>USERS,GEO:()=>EQV._dump(),PL:()=>PLN._dump(),OTS:()=>OTM._dump(),RCFG:()=>RND._dump(),HIST:()=>RND._hist(),OUT:()=>OUT._dump(),SET:()=>SET,LMRA:()=>LMRA,PROF:()=>PROF,LOG:()=>LOG,me:()=>me,toast,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}});
   whoSel();go('home',null,false);DB.live({isMine:SYNC.isMine,onChange:liveEvt,onStatus:(st,err)=>{LIVEST=st;const d=$('#livedot');if(d){d.style.color=st==='SUBSCRIBED'?'var(--ok)':'var(--bad)';d.title='Mise à jour en direct : '+(st==='SUBSCRIBED'?'connectée':st+(err?' · '+(err.message||err):''))}if(st!=='SUBSCRIBED'&&st!=='CLOSED')toast('Direct indisponible : '+st+(err?' · '+(err.message||err):''))}});if(X.offline)toast('Hors réseau : données enregistrées sur cet appareil le '+new Date(X.savedAt).toLocaleString('fr-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'. Vos saisies seront envoyées au retour du réseau.')}
 function pwdForm(forced,done){
   const html=`<h1 style="font-size:22px;margin:6px 0 10px">${forced?'Choisissez votre mot de passe':'Changer mon mot de passe'}</h1>${forced?'<p class="mut">Vous vous connectez avec un mot de passe provisoire. Choisissez-en un personnel pour continuer.</p>':''}<form id="pwf"><div class="field"><label for="pw1">Nouveau mot de passe (10 caractères minimum)</label><input id="pw1" type="password" autocomplete="new-password" required minlength="10"></div><div class="field" style="margin-top:10px"><label for="pw2">Répéter le mot de passe</label><input id="pw2" type="password" autocomplete="new-password" required></div><div id="pww"></div><div class="row" style="margin-top:14px">${forced?'':'<button type="button" class="btn sec" id="pwx">Annuler</button>'}<span class="sp"></span><button class="btn" id="pwb">Enregistrer</button></div></form>`;

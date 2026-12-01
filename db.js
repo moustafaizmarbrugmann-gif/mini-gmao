@@ -69,9 +69,9 @@ window.DB = (() => {
   async function logout() { await sb.auth.signOut(); }
 
   /* ---------- chargement complet ---------- */
-  const TABLES = [['profils'], ['personnes', 'aff'], ['parametres'], ['lieux'], ['techniques'], ['plans'], ['rondes_config', 'ordre'], ['equipements', 'id'], ['interventions', 'ref'], ['sessions', 'debut'], ['materiel_intervention'], ['anomalies', 'ref'], ['ordres_travail', 'ref'], ['rondes', 'date_ronde'], ['fichiers', 'created_at'], ['outils', 'ref'], ['outils_affectations', 'id'], ['emprunts'], ['epi_dotations'], ['epc'], ['consommables', 'ref'], ['mouvements_stock', 'at'], ['fiches_outillage']];
+  const TABLES = [['profils'], ['personnes', 'aff'], ['parametres'], ['lieux'], ['techniques'], ['plans'], ['rondes_config', 'ordre'], ['equipements', 'id'], ['interventions', 'ref'], ['sessions', 'debut'], ['materiel_intervention'], ['anomalies', 'ref'], ['ordres_travail', 'ref'], ['rondes', 'date_ronde'], ['fichiers', 'created_at'], ['outils', 'ref'], ['outils_affectations', 'id'], ['emprunts'], ['epi_dotations'], ['epc'], ['consommables', 'ref'], ['mouvements_stock', 'at'], ['fiches_outillage'], ['sous_traitants', 'nom']];
   async function fetchRaw(step) {
-    const raw = {}; const groups = [[0, 3, 'Profils et personnes'], [3, 7, 'Lieux, plans, rondes'], [7, 8, 'Équipements'], [8, 13, 'Interventions'], [13, 15, 'Rondes et fichiers'], [15, 23, 'Outillage']];
+    const raw = {}; const groups = [[0, 3, 'Profils et personnes'], [3, 7, 'Lieux, plans, rondes'], [7, 8, 'Équipements'], [8, 13, 'Interventions'], [13, 15, 'Rondes et fichiers'], [15, 24, 'Outillage et sous-traitants']];
     for (const [a, b, lab] of groups) { step(lab); const part = await Promise.all(TABLES.slice(a, b).map(([t, o]) => all(t, o))); TABLES.slice(a, b).forEach(([t], k) => raw[t] = part[k]); }
     return raw;
   }
@@ -94,7 +94,7 @@ window.DB = (() => {
   /* transforme les tables brutes en structures des écrans (aussi utilisé pour la mise à jour en direct) */
   function build(raw, uid) {
     const step = () => { };
-    const { profils, personnes, parametres, lieux, techniques, plans, rondes_config: rcfg, equipements, interventions, sessions, materiel_intervention: materiel, anomalies, ordres_travail: ots, rondes, fichiers = [], outils, outils_affectations: affect, emprunts, epi_dotations: epi, epc, consommables: cons, mouvements_stock: mvt, fiches_outillage: fiches } = raw;
+    const { profils, personnes, parametres, lieux, techniques, plans, rondes_config: rcfg, equipements, interventions, sessions, materiel_intervention: materiel, anomalies, ordres_travail: ots, rondes, fichiers = [], outils, outils_affectations: affect, emprunts, epi_dotations: epi, epc, consommables: cons, mouvements_stock: mvt, fiches_outillage: fiches, sous_traitants: stt = [] } = raw;
     const moiRow = personnes.find(p => p.user_id === uid);
     if (!moiRow) return null;
     step('Mise en forme');
@@ -107,7 +107,8 @@ window.DB = (() => {
     const USERS = personnes.filter(p => p.user_id || p.email).map(p => ({ id: p.id, nom: p.aff, role: p.profil || 'tech', equipe: p.equipe || '', metier: p.metier || '', actif: p.actif, fin: p.fin, email: p.email, lie: !!p.user_id, over: p.droits_part || {} }));
     const me = USERS.find(u => u.id === moiRow.id);
 
-    const EQ = equipements.map(e => ({ id: e.id, idn: e.idn, nom: e.nom, cat: e.cat, tech: e.technique_id, lieu: e.lieu_id, bat: e.bat, etage: e.etage, local: e.local, marque: e.marque, modele: e.modele, serie: e.serie, mes: e.mise_service, statut: e.statut, h: e.duree_h, consigne: e.consigne, st: e.sous_traite }));
+    const EQ = equipements.map(e => ({ id: e.id, idn: e.idn, nom: e.nom, cat: e.cat, tech: e.technique_id, lieu: e.lieu_id, bat: e.bat, etage: e.etage, local: e.local, marque: e.marque, modele: e.modele, serie: e.serie, mes: e.mise_service, statut: e.statut, h: e.duree_h, consigne: e.consigne, st: e.sous_traite, stid: e.sous_traitant_id || null }));
+    const ST = stt.map(s => ({ id: s.id, nom: s.nom, contact: s.contact || '', tel: s.telephone || '', email: s.email || '', contrat: s.contrat || '', fin: s.fin_contrat || '', dom: s.domaines || '', rem: s.remarque || '', actif: s.actif !== false }));
     const EQM = Object.fromEntries(EQ.map(e => [e.id, e]));
     const ses = {}; sessions.forEach(x => (ses[x.intervention_id] = ses[x.intervention_id] || []).push({ deb: Date.parse(x.debut), fin: x.fin ? Date.parse(x.fin) : null, qui: (x.presents || []).map(aff).filter(Boolean) }));
     const mat = {}; materiel.forEach(m => (mat[m.intervention_id] = mat[m.intervention_id] || []).push({ a: m.action, n: m.article, q: +m.quantite, libre: m.libre, m: m.saisie, ref: m.ref }));
@@ -132,7 +133,7 @@ window.DB = (() => {
       CONS: cons.map(x => ({ id: x.id, ref: x.ref, nom: x.nom, emp: x.emplacement, qte: +x.quantite, min: +x.seuil, u: x.unite })),
       MVT: mvt.slice().reverse().map(m => ({ at: (m.at || '').slice(0, 16).replace('T', ' '), ref: m.ref, nom: cons.find(c => c.ref === m.ref)?.nom || m.ref, q: +m.quantite, u: cons.find(c => c.ref === m.ref)?.unite || '', qui: aff(m.par) || '', src: m.origine || '', intId: m.intervention_id, reste: m.reste })),
       FICHES: fiches.map(f => ({ id: f.id, tech: f.personne, date: f.date_fiche, lang: f.langue, ...(f.contenu || {}) })) };
-    return { me, USERS, PROF, SET: par('general') || {}, LMRA: par('lmra') || [], EQ, INT, ANOM, PERS, GEO, PL, RCFG, HIST, OTS, OUT,
+    return { ST, me, USERS, PROF, SET: par('general') || {}, LMRA: par('lmra') || [], EQ, INT, ANOM, PERS, GEO, PL, RCFG, HIST, OTS, OUT,
       counts: { equipements: EQ.length, interventions: INT.length, anomalies: ANOM.length, rondes: HIST.length, outils: OUT.CAT.length } };
   }
   /* comptes de connexion (fonction « comptes » chez Supabase, réservée aux administrateurs) */

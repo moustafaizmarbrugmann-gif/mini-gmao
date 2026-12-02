@@ -22,7 +22,21 @@ window.PERS = (() => {
     sync();
   }
   const active = p => p.actif && (!p.fin || p.fin >= C.iso(C.TODAY));
-  const techs = () => P.filter(p => p.plan && active(p)).map(p => p.aff);
+  /* ordre partout : d'abord les actifs (A → Z), puis les inactifs (A → Z) */
+  const alpha = (a, b) => String(a).localeCompare(String(b), 'fr', { sensitivity: 'base', numeric: true });
+  const cmp = (a, b) => (active(b) - active(a)) || alpha(a.aff, b.aff);
+  const techs = () => P.filter(p => p.plan && active(p)).map(p => p.aff).sort(alpha);
+  const isActiveName = n => { const p = byAlias(n); return p ? active(p) : true; };
+  /* réglage (Paramètres › Personnes) : montrer ou non les inactifs dans les listes de choix */
+  const showInact = () => !!(C.SET && C.SET()?.showInact);
+  const sortNames = (L, keep = []) => [...L].filter(n => isActiveName(n) || showInact() || keep.includes(n)).sort((a, b) => (isActiveName(b) - isActiveName(a)) || alpha(a, b));
+  const ital = 'style="font-style:italic;color:var(--mut)"';
+  const nameOpt = (n, cur) => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''} ${isActiveName(n) ? '' : ital}>${esc(n)}${isActiveName(n) ? '' : ' (inactif)'}</option>`;
+  const techPairs = (keep = []) => [...techs().map(n => [n, n]), ...P.filter(p => p.plan && !active(p) && (showInact() || keep.includes(p.aff))).sort(cmp).map(p => [p.aff, p.aff + ' (inactif)'])];
+  /* liste d'un sélecteur technicien : actifs A → Z, puis groupe « Inactifs » A → Z */
+  const techOpts = cur => { const A = P.filter(p => p.plan && active(p)).sort(cmp), I = P.filter(p => !active(p) && ((p.plan && showInact()) || p.aff === cur)).sort(cmp);
+    const o = p => `<option value="${esc(p.aff)}" ${p.aff === cur ? 'selected' : ''} ${active(p) ? '' : ital}>${esc(p.aff)}${active(p) ? '' : ' (inactif)'}</option>`;
+    return A.map(o).join('') + (I.length ? `<optgroup label="Inactifs">${I.map(o).join('')}</optgroup>` : '') + (cur && !P.some(p => p.aff === cur) ? `<option selected>${esc(cur)}</option>` : ''); };
   function sync() { const COL = C.COL; Object.keys(COL).forEach(k => delete COL[k]); P.filter(p => p.plan && active(p)).forEach(p => { COL[p.aff] = p.col; }); }
   const nInt = n => C.INT().filter(i => !i.hist && (i.t1 === n || i.t2 === n)).length;
   const nOut = p => p.alias.reduce((s, a) => s + C.OUT.affCount(a), 0);
@@ -41,21 +55,22 @@ window.PERS = (() => {
   }
 
   function render(ed) {
-    const L = P.filter(p => (!st.acc || (st.acc === 'u' ? p.acces : !p.acces)) && (!st.s || p.statut === st.s) && (!st.q || norm([p.aff, p.prenom, p.nom, p.alias.join(' '), p.metier, p.equipe].join(' ')).includes(norm(st.q))));
+    const L = P.slice().sort(cmp).filter(p => (!st.acc || (st.acc === 'u' ? p.acces : !p.acces)) && (!st.s || p.statut === st.s) && (!st.q || norm([p.aff, p.prenom, p.nom, p.alias.join(' '), p.metier, p.equipe].join(' ')).includes(norm(st.q))));
     const D = dups(), nU = P.filter(p => p.acces).length;
     const top = `<div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0"><button class="btn ${st.view === 'list' ? '' : 'sec'} s" data-pv="list">Liste</button><button class="btn ${st.view === 'org' ? '' : 'sec'} s" data-pv="org">Organigramme</button></div>`;
-    if (st.view === 'org' && window.ORG) { setTimeout(() => { const b = document.getElementById('orgbox'); if (b) ORG.render(b); }, 0); return `<div class="card"><div class="row"><h2 style="flex:1;margin:0">Personnes</h2>${ed ? '<button class="btn" data-pe="new">+ Nouvelle personne</button>' : ''}</div>${top}<div id="orgbox"></div></div>`; }
+    if (st.view === 'org') { setTimeout(() => { const b = document.getElementById('orgbox'); if (!b) return; if (!window.ORG) { b.innerHTML = '<div class="alert bad">Le fichier <b>organigramme.js</b> n\'est pas chargé : vérifiez qu\'il a bien été envoyé sur GitHub, puis rechargez la page.</div>'; return; } ORG.render(b); }, 0); return `<div class="card"><div class="row"><h2 style="flex:1;margin:0">Personnes</h2>${ed ? '<button class="btn" data-pe="new">+ Nouvelle personne</button>' : ''}</div>${top}<div id="orgbox"></div></div>`; }
     return `<div class="card"><div class="row"><h2 style="flex:1;margin:0">Personnes</h2>${ed ? '<button class="btn" data-pe="new">+ Nouvelle personne</button><button class="btn sec" data-pe="merge">Fusionner deux fiches</button>' : ''}</div>
       ${top}<p class="mut">Une seule liste : chaque personne peut être choisie partout (interventions, planning, outillage, équipes). Une personne devient <b>utilisateur</b> 🔑 quand on lui ouvre l'accès à l'application (compte, mot de passe, profil, droits). Les « alias » sont les noms utilisés dans les anciens fichiers (prénom dans le suivi d'entretien, nom de famille dans l'outillage). « Planifiable » = proposée comme technicien ou 2ᵉ intervenant.</p>
       <div class="formula">${P.length} fiches = ${P.filter(p => p.src === 'Suivi d\'entretien').length} du suivi d'entretien + ${P.filter(p => p.src === 'Outillage').length} de l'outillage + ${P.filter(p => p.src === 'Comptes').length} des comptes${P.filter(p => p.alias.length > 1).length ? ` · ${P.filter(p => p.alias.length > 1).length} déjà rapprochée(s)` : ''}</div>
       ${D.length ? `<div class="alert w" style="margin-top:10px"><b>${D.length} doublon${D.length > 1 ? 's' : ''} probable${D.length > 1 ? 's' : ''}</b> (même prénom ou nom, à une lettre près) : ${D.slice(0, 8).map(([x, y]) => `<span style="display:inline-flex;gap:6px;align-items:center;margin:4px 8px 0 0">${esc(x.aff)} ↔ ${esc(y.aff)}${ed ? ` <button class="btn sec s" data-pmg="${x.id}|${y.id}">Fusionner</button>` : ''}</span>`).join('')}</div>` : ''}
+      <label class="row" style="gap:8px;margin-top:10px"><input type="checkbox" data-pshow ${showInact() ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:20px;height:20px"> Afficher les personnes inactives dans les listes de choix <span class="mut">(en fin de liste, en italique · décoché : elles n'apparaissent dans aucune liste)</span></label>
       <div class="filters" style="margin-top:10px"><input id="pe_q" placeholder="Rechercher (nom, alias, métier…)" value="${esc(st.q)}"><select id="pe_s"><option value="">Tous statuts</option>${STATUTS.map(s => `<option ${s === st.s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>${[['', `Tous (${P.length})`], ['u', `Utilisateurs 🔑 (${nU})`], ['p', `Sans accès (${P.length - nU})`]].map(([k, l]) => `<button class="btn ${st.acc === k ? '' : 'sec'} s" data-pacc="${k}">${l}</button>`).join('')}</div>
       <div class="scroll"><table class="otb" style="margin-top:8px"><thead><tr><th>Nom affiché</th><th>Statut</th><th>Métier · équipe</th><th>Responsable</th><th>Accès</th><th>Alias</th><th>Interv.</th><th>Outils</th><th></th></tr></thead><tbody>
       ${L.map(p => `<tr style="${active(p) ? '' : 'opacity:.5'}"><td><span class="dot" style="background:${esc(p.col)}"></span><b>${esc(p.aff)}</b>${p.plan ? ' <span class="tag s-afaire">planifiable</span>' : ''}</td>${p.fonction ? `<div class="mut">${esc(p.fonction)}</div>` : ''}</td><td>${esc(p.statut)}${p.fin ? `<div class="mut">jusqu'au ${C.fr(p.fin)}</div>` : ''}</td><td>${esc([p.metier, p.equipe].filter(Boolean).join(' · ') || '—')}</td><td>${esc(P.find(x => x.id === p.resp)?.aff || '—')}${p.respF ? `<div class="mut">fonct. : ${esc(P.find(x => x.id === p.respF)?.aff || '')}</div>` : ''}</td><td>${p.acces ? `🔑 ${esc((C.PROF ? C.PROF()[p.profil || 'tech']?.n : '') || p.profil || '')}` : '<span class="mut">—</span>'}</td><td class="mut">${esc(p.alias.filter(a => a !== p.aff).join(', ') || '—')}</td><td>${nInt(p.aff) || '—'}</td><td>${nOut(p) || '—'}</td><td>${ed ? `<button class="btn sec s" data-pe="edit" data-id="${p.id}">Modifier</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
   function bind(rerender) {
     return {
-      change: ev => { const t = ev.target; if (t.id === 'pe_q') { st.q = t.value; rerender(); return true; } if (t.id === 'pe_s') { st.s = t.value; rerender(); return true; } return false; },
+      change: ev => { const t = ev.target; if (t.dataset && t.dataset.pshow != null && C.SET) { C.SET().showInact = t.checked; C.log('Personnes inactives dans les listes', t.checked ? 'affichées' : 'masquées'); C.toast(t.checked ? 'Les inactifs apparaissent en fin de liste, en italique' : 'Les inactifs n\'apparaissent plus dans les listes'); rerender(); return true; } if (t.id === 'pe_q') { st.q = t.value; rerender(); return true; } if (t.id === 'pe_s') { st.s = t.value; rerender(); return true; } return false; },
       click: ev => { const v2 = ev.target.closest('[data-pv],[data-pacc]'); if (v2) { if (v2.dataset.pv) st.view = v2.dataset.pv; else st.acc = v2.dataset.pacc; rerender(); return true; }
         const b = ev.target.closest('[data-pe],[data-pmg]'); if (!b) return false;
         if (b.dataset.pmg) { const [a, c] = b.dataset.pmg.split('|').map(x => P.find(p => p.id === x)); mergeForm(a, c, rerender); return true; }
@@ -84,7 +99,7 @@ window.PERS = (() => {
   }
   /* responsable : toutes les personnes actives sauf elle-même et ses subordonnés */
   function respOpts(p, cur) { const no = p && window.ORG ? new Set([p.id, ...ORG.subs(p.id)]) : new Set(p ? [p.id] : []);
-    return `<option value="">—</option>${P.filter(x => !no.has(x.id) && (active(x) || x.id === cur)).sort((a, b) => a.aff.localeCompare(b.aff, 'fr')).map(x => `<option value="${x.id}" ${x.id === cur ? 'selected' : ''}>${esc(x.aff)}${x.fonction ? ' · ' + esc(x.fonction) : ''}</option>`).join('')}`; }
+    return `<option value="">—</option>${P.filter(x => !no.has(x.id) && (active(x) || showInact() || x.id === cur)).sort(cmp).map(x => `<option value="${x.id}" ${x.id === cur ? 'selected' : ''} ${active(x) ? '' : ital}>${esc(x.aff)}${x.fonction ? ' · ' + esc(x.fonction) : ''}${active(x) ? '' : ' (inactif)'}</option>`).join('')}`; }
   /* où la personne apparaît (empêche une suppression qui viderait l'historique) */
   function usage(p) { const n = p.aff, out = [];
     const I = C.INT().filter(i => i.t1 === n || i.t2 === n || (i.sessions || []).some(s => (s.qui || []).includes(n))).length; if (I) out.push(`${I} intervention(s)`);
@@ -113,7 +128,7 @@ window.PERS = (() => {
     $('#modal').innerHTML = `<div class="modal"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pft" style="max-width:720px"><h2 id="pft">${isNew ? 'Nouvelle personne' : 'Modifier ' + esc(p.aff)}</h2>
       <div class="f2">${f('aff', 'Nom affiché (planning, interventions) *', inp('aff'), true)}${f('prenom', 'Prénom', inp('prenom'))}${f('nom', 'Nom de famille', inp('nom'))}
       ${f('statut', 'Statut', `<select id="pf_statut">${STATUTS.map(s => `<option ${s === v.statut ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>`)}${f('langue', 'Langue', `<select id="pf_langue">${['FR', 'NL'].map(s => `<option ${s === v.langue ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
-      ${f('fonction', 'Fonction (organigramme)', inp('fonction'))}${f('metier', 'Métier', inp('metier'))}${window.TEAMS ? '' : f('equipe', 'Équipe', inp('equipe'))}${f('col', 'Couleur du planning', `<input id="pf_col" type="color" value="${esc(v.col)}" style="min-height:44px;width:100%">`)}${f('fin', 'Fin de contrat / de stage', inp('fin', 'date'))}
+      ${f('fonction', 'Fonction (organigramme)', inp('fonction'))}${f('metier', 'Métier', inp('metier'))}${window.TEAMS ? '' : f('equipe', 'Équipe', inp('equipe'))}${f('col', 'Couleur du planning', `<input id="pf_col" type="color" value="${esc(v.col)}" style="min-height:44px;width:100%">`)}${f('fin', 'Fin de contrat / de stage', `<div class="row" style="gap:6px"><input id="pf_fin" type="date" value="${esc(v.fin || '')}" style="flex:1"><button type="button" class="btn sec s" data-clrfin title="Effacer la date de fin">✕ Effacer</button></div>`)}
       ${f('resp', 'Responsable (N+1)', `<select id="pf_resp">${respOpts(p, v.resp)}</select>`)}${f('respF', 'Responsable fonctionnel', `<select id="pf_respF">${respOpts(p, v.respF)}</select>`)}
       ${window.TEAMS ? TEAMS.personBlock(isNew ? null : p) : ''}
       ${f('alias', 'Alias (noms dans les anciens fichiers, séparés par des virgules)', `<input id="pf_alias" value="${esc(v.alias.join(', '))}">`, true)}
@@ -131,6 +146,7 @@ window.PERS = (() => {
     $('#pf_acces').onchange = ev => { $('#pfaccbox').style.display = ev.target.checked ? '' : 'none'; };
     $('#modal').onclick = ev => { const b = ev.target.closest('button'); if (!b) return;
       if ('x' in b.dataset) { $('#modal').innerHTML = ''; return; }
+      if ('clrfin' in b.dataset) { $('#pf_fin').value = ''; if (!$('#pf_actif').checked) $('#pf_actif').checked = true; C.toast('Date de fin effacée : la personne sera de nouveau active après « Enregistrer »'); return; }
       if ('acc' in b.dataset) { const a = b.dataset.acc;
         if (a === 'desactiver' && !confirm(`Désactiver le compte de ${p.aff} ? Il ne pourra plus se connecter (son historique est conservé).`)) return;
         if (a === 'mdp' && !confirm(`Générer un nouveau mot de passe provisoire pour ${p.aff} ? L'ancien ne fonctionnera plus.`)) return;
@@ -150,7 +166,7 @@ window.PERS = (() => {
         if (isNew) { const x = { id: nid(), aff, src: 'Saisie', ...o }; if (!x.alias.includes(aff)) x.alias.push(aff); P.push(x); C.log('Personne créée', aff); }
         else { Object.assign(p, o); rename(p, aff); if (!p.alias.includes(p.aff)) p.alias.push(p.aff); C.log('Personne modifiée', p.aff); }
         const tgt = isNew ? P[P.length - 1] : p; if (window.TEAMS) { const tx = TEAMS.savePerson(tgt.id); if (tx != null) tgt.equipe = tx; } const U = C.USERS(); let u = U.find(x => x.id === tgt.id); if (u) { u.role = tgt.profil; u.nom = tgt.aff; u.email = tgt.email; } else if (tgt.email) U.push({ id: tgt.id, nom: tgt.aff, role: tgt.profil, equipe: tgt.equipe || '', metier: tgt.metier || '', actif: tgt.actif, fin: tgt.fin, email: tgt.email, lie: false, over: {} });
-        if (u) u.actif = tgt.actif; else if (tgt.acces && !U.find(x => x.id === tgt.id)) U.push({ id: tgt.id, nom: tgt.aff, role: tgt.profil, equipe: tgt.equipe || '', metier: tgt.metier || '', actif: tgt.actif, fin: tgt.fin, email: tgt.email, lie: false, over: {} });
+        if (u) { u.actif = tgt.actif; u.fin = tgt.fin; } else if (tgt.acces && !U.find(x => x.id === tgt.id)) U.push({ id: tgt.id, nom: tgt.aff, role: tgt.profil, equipe: tgt.equipe || '', metier: tgt.metier || '', actif: tgt.actif, fin: tgt.fin, email: tgt.email, lie: false, over: {} });
         sync(); $('#modal').innerHTML = ''; rerender(); access(tgt, wasAcc, wasActif); }
     };
   }
@@ -174,5 +190,5 @@ window.PERS = (() => {
   const label = n => { const p = byAlias(n); return p && p.aff !== n ? `${n} (${p.aff})` : n; };
   let lastRer = null;
   const openForm = id => { const p = P.find(x => x.id === id); if (p) form(p, lastRer || (() => C.refresh && C.refresh())); };
-  return { openForm, setRerender: f => lastRer = f, _dump: () => P, init, techs, render, bind, label, sync, color: n => byAlias(n)?.col || '#ccc', all: () => P };
+  return { techOpts, techPairs, nameOpt, showInact, isActiveName, sortNames, cmp, openForm, setRerender: f => lastRer = f, _dump: () => P, init, techs, render, bind, label, sync, color: n => byAlias(n)?.col || '#ccc', all: () => P };
 })();

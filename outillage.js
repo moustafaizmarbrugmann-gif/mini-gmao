@@ -17,7 +17,8 @@ window.OUT = (() => {
   const dIn = n => dAgo(-n);
   const dleft = d => Math.round((new Date(d.slice(0, 10) + 'T00:00') - TODAY) / 864e5);
   const dsc = c => c ? (st.lang === 'NL' ? c.nl || c.fr : c.fr) : 'Référence inconnue';
-  const techs = () => [...new Set([...L.techniciens, ...AFF.map(a => a.tech)])].sort((a, b) => a.localeCompare(b));
+  /* inactifs : visibles seulement si le réglage est coché, sauf ceux qui détiennent encore des outils (pour pouvoir les rendre) */
+  const techs = (holders) => { const T = [...new Set([...L.techniciens, ...AFF.map(a => a.tech)])]; return window.PERS?.sortNames ? PERS.sortNames(T, holders ? [...new Set(AFF.map(a => a.tech)), st.tech].filter(Boolean) : [st.tech].filter(Boolean)) : T.sort((a, b) => a.localeCompare(b)); };
   const due = (d, lab) => { if (!d) return '<span class="mut">—</span>'; const n = dleft(d); return n < 0 ? `<span class="tag s-retard">${lab} dépassé · ${fr(d)}</span>` : n <= 30 ? `<span class="tag s-att">${lab} dans ${n} j</span>` : `<span class="mut">${fr(d)}</span>`; };
   const ex = o => o.ex ? ' <span class="tag s-plan">exemple</span>' : '';
 
@@ -153,7 +154,7 @@ window.OUT = (() => {
     const dup = new Set(anomalies().dupKeys);
     return `<div class="card"><h2>Gestion des outillages par technicien</h2><p class="mut">${AFF.length} affectations (BD2) · ${techs().length} techniciens</p>
     <div class="f2"><div class="field"><label>Langue de la page</label><select id="olang">${L.langues.map(x => `<option ${(x[0] === st.lang[0]) ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
-    <div class="field"><label>Technicien</label><select id="otech">${techs().map(t => `<option value="${esc(t)}" ${t === st.tech ? 'selected' : ''}>${esc(window.PERS ? PERS.label(t) : t)}</option>`).join('')}</select></div>
+    <div class="field"><label>Technicien</label><select id="otech">${techs(true).map(t => `<option value="${esc(t)}" ${t === st.tech ? 'selected' : ''} ${window.PERS && !PERS.isActiveName(t) ? 'style="font-style:italic"' : ''}>${esc(window.PERS ? PERS.label(t) : t)}${window.PERS && !PERS.isActiveName(t) ? ' (inactif)' : ''}</option>`).join('')}</select></div>
     <div class="field"><label>Métier</label><select id="omet">${L.metiers.map(x => `<option ${x === st.met ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
     <div class="field"><label>Afficher</label><select id="ofilt">${L.statuts.map(x => `<option ${x === st.filt ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
     <div class="field"><label>Uniquement matériel lié au métier</label><select id="oonly">${L.ouinon.map(x => `<option ${x === st.only ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>

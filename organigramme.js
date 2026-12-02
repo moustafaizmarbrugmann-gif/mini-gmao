@@ -4,7 +4,7 @@
    glisser-déposer une carte sur une autre pour changer de responsable (admin), impression A3/A4. */
 window.ORG = (() => {
   let C, $, esc;
-  const st = { q: '', team: '', inact: false, fonc: true, closed: {}, vb: null, sel: '' };
+  const st = { q: '', team: '', inact: false, fonc: true, byTeam: true, closed: {}, vb: null, sel: '' };
   const CW = 200, CH = 62, GX = 26, GY = 56, LEAFCOL = 7;
   function init(ctx) { C = ctx; ({ $, esc } = ctx); }
   const P = () => C.PERS();
@@ -19,45 +19,72 @@ window.ORG = (() => {
   const nSubs = id => subs(id).size;
 
   /* ---------- mise en page ---------- */
+  /* arbre : responsable → [équipes qu'il dirige] → membres ; les personnes sans responsable mais membres
+     d'une équipe sont rattachées au responsable de l'équipe (si « grouper par équipe » est coché) */
+  let TREE = null;
   function layout() {
-    const vis = P().filter(p => (st.inact || alive(p)) && (!st.team || (window.TEAMS && TEAMS.ofPerson(p.id).some(t => t.id === st.team)) || P().some(q => q.resp === p.id && (window.TEAMS && TEAMS.ofPerson(q.id).some(t => t.id === st.team)))));
-    const V = new Set(vis.map(p => p.id)), ch = id => vis.filter(p => p.resp === id).sort((a, b) => (nSubs(b.id) - nSubs(a.id)) || a.aff.localeCompare(b.aff, 'fr'));
-    const roots = vis.filter(p => !p.resp || !V.has(p.resp)), top = roots.filter(r => ch(r.id).length), lone = roots.filter(r => !ch(r.id).length).sort((a, b) => a.aff.localeCompare(b.aff, 'fr'));
+    const TM = window.TEAMS ? TEAMS.all().filter(t => t.actif) : [];
+    const vis = P().filter(p => (st.inact || alive(p)) && (!st.team || (window.TEAMS && TEAMS.ofPerson(p.id).some(t => t.id === st.team)) || TM.some(t => t.id === st.team && t.resp === p.id) || P().some(q => q.resp === p.id && (window.TEAMS && TEAMS.ofPerson(q.id).some(t => t.id === st.team)))));
+    const V = new Set(vis.map(p => p.id)), par = {}, grp = {};
+    vis.forEach(p => { let r = p.resp && V.has(p.resp) ? p.resp : null, g = null;
+      if (st.byTeam) { const mine = TM.filter(t => (t.membres || []).includes(p.id) && t.resp && t.resp !== p.id && V.has(t.resp)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+        if (r) g = mine.find(t => t.resp === r) || null; else { const t0 = mine[0]; if (t0) { r = t0.resp; g = t0; } } }
+      par[p.id] = r; grp[p.id] = g ? g.id : null; });
+    vis.forEach(p => { let x = par[p.id], k = 0; while (x && k++ < 60) { if (x === p.id) { par[p.id] = null; grp[p.id] = null; break; } x = par[x]; } });
+    const sortP = (a, b) => (alive(b) - alive(a)) || (cntP(b.id) - cntP(a.id)) || a.aff.localeCompare(b.aff, 'fr');
+    const memo = {}; function cntP(id) { if (memo[id] != null) return memo[id]; memo[id] = 0; const n = vis.filter(p => par[p.id] === id).reduce((a, p) => a + 1 + cntP(p.id), 0); return memo[id] = n; }
+    const team = id => TM.find(t => t.id === id);
+    function ch(key) {
+      if (key.startsWith('T|')) { const [, tid, pid] = key.split('|'); return vis.filter(p => par[p.id] === pid && grp[p.id] === tid).sort(sortP).map(p => p.id); }
+      const tg = [...new Set(vis.filter(p => par[p.id] === key && grp[p.id]).map(p => grp[p.id]))].sort((a, b) => (team(a)?.nom || '').localeCompare(team(b)?.nom || '', 'fr')).map(t => `T|${t}|${key}`);
+      return [...tg, ...vis.filter(p => par[p.id] === key && !grp[p.id]).sort(sortP).map(p => p.id)]; }
+    const cnt = key => key.startsWith('T|') ? ch(key).reduce((a, k) => a + 1 + cntP(k), 0) : cntP(key);
+    const roots = vis.filter(p => !par[p.id]), top = roots.filter(r => ch(r.id).length).sort(sortP), lone = roots.filter(r => !ch(r.id).length).sort(window.PERS?.cmp || ((a, b) => a.aff.localeCompare(b.aff, 'fr')));
     const pos = {}, edges = [];
+    const node = key => key.startsWith('T|') ? { t: team(key.split('|')[1]), key, n: cnt(key), k: ch(key).length } : { p: vis.find(p => p.id === key), key, n: cnt(key), k: ch(key).length };
+    const kidsOf = key => st.closed[key] ? [] : ch(key), isLeaf = key => !kidsOf(key).length;
     /* largeur d'un sous-arbre ; les feuilles nombreuses sont rangées en colonnes */
-    function size(p) { const K = st.closed[p.id] ? [] : ch(p.id); if (!K.length) return { w: CW, h: CH };
-      const leaves = K.filter(k => !ch(k.id).length || st.closed[k.id]), inner = K.filter(k => !leaves.includes(k));
+    function size(key) { const K = kidsOf(key); if (!K.length) return { w: CW, h: CH };
+      const leaves = K.filter(isLeaf), inner = K.filter(k => !leaves.includes(k));
       let w = 0, h = 0; inner.forEach(k => { const s = size(k); w += s.w + GX; h = Math.max(h, s.h); });
       if (leaves.length > LEAFCOL - 3) { const cols = Math.ceil(leaves.length / LEAFCOL), rows = Math.min(leaves.length, LEAFCOL); w += cols * (CW + GX); h = Math.max(h, rows * (CH + 14)); }
       else leaves.forEach(() => { w += CW + GX; h = Math.max(h, CH); });
       return { w: Math.max(CW, w - GX), h: CH + GY + h }; }
-    function place(p, x, y) { const s = size(p); pos[p.id] = { x: x + s.w / 2 - CW / 2, y, p }; const K = st.closed[p.id] ? [] : ch(p.id); if (!K.length) return;
-      const leaves = K.filter(k => !ch(k.id).length || st.closed[k.id]), inner = K.filter(k => !leaves.includes(k)); let cx = x, cy = y + CH + GY;
+    function place(key, x, y) { const s = size(key); pos[key] = { x: x + s.w / 2 - CW / 2, y, ...node(key) }; const K = kidsOf(key); if (!K.length) return;
+      const leaves = K.filter(isLeaf), inner = K.filter(k => !leaves.includes(k)); let cx, cy = y + CH + GY;
       const tot = inner.reduce((a, k) => a + size(k).w + GX, 0) + (leaves.length > LEAFCOL - 3 ? Math.ceil(leaves.length / LEAFCOL) * (CW + GX) : leaves.length * (CW + GX)) - GX; cx = x + (s.w - tot) / 2;
-      inner.forEach(k => { place(k, cx, cy); edges.push([p.id, k.id, 'p']); cx += size(k).w + GX; });
-      if (leaves.length > LEAFCOL - 3) leaves.forEach((k, i) => { const c = Math.floor(i / LEAFCOL), r = i % LEAFCOL; pos[k.id] = { x: cx + c * (CW + GX), y: cy + r * (CH + 14), p: k, stack: true }; edges.push([p.id, k.id, 's']); });
-      else leaves.forEach(k => { pos[k.id] = { x: cx, y: cy, p: k }; edges.push([p.id, k.id, 'p']); cx += CW + GX; }); }
-    let x = 0, H = 0; top.forEach(r => { const s = size(r); place(r, x, 0); x += s.w + GX * 3; H = Math.max(H, s.h); });
-    let lw = 0; if (lone.length) { const per = Math.max(4, Math.floor(Math.max(x, 4 * (CW + GX)) / (CW + GX))); lone.forEach((p, i) => { pos[p.id] = { x: (i % per) * (CW + GX), y: H + 70 + Math.floor(i / per) * (CH + 14), p, lone: true }; lw = Math.max(lw, (i % per + 1) * (CW + GX)); }); H += 70 + Math.ceil(lone.length / per) * (CH + 14); }
+      inner.forEach(k => { place(k, cx, cy); edges.push([key, k, 'p']); cx += size(k).w + GX; });
+      if (leaves.length > LEAFCOL - 3) leaves.forEach((k, i) => { const c = Math.floor(i / LEAFCOL), r = i % LEAFCOL; pos[k] = { x: cx + c * (CW + GX), y: cy + r * (CH + 14), stack: true, ...node(k) }; edges.push([key, k, 's']); });
+      else leaves.forEach(k => { pos[k] = { x: cx, y: cy, ...node(k) }; edges.push([key, k, 'p']); cx += CW + GX; }); }
+    let x = 0, H = 0; top.forEach(r => { const s = size(r.id); place(r.id, x, 0); x += s.w + GX * 3; H = Math.max(H, s.h); });
+    let lw = 0; if (lone.length) { const per = Math.max(4, Math.floor(Math.max(x, 4 * (CW + GX)) / (CW + GX))); lone.forEach((p, i) => { pos[p.id] = { x: (i % per) * (CW + GX), y: H + 70 + Math.floor(i / per) * (CH + 14), lone: true, ...node(p.id) }; lw = Math.max(lw, (i % per + 1) * (CW + GX)); }); H += 70 + Math.ceil(lone.length / per) * (CH + 14); }
     const W = Math.max(x - GX * 3, lw, CW);
     if (st.fonc) vis.filter(p => p.respF && pos[p.respF] && pos[p.id]).forEach(p => edges.push([p.respF, p.id, 'f']));
+    TREE = { par, grp };
     return { pos, edges, W, H: Math.max(H, CH), lone: lone.length, loneY: lone.length ? Math.min(...lone.map(p => pos[p.id].y)) : null };
   }
 
   /* ---------- dessin SVG ---------- */
   function card(o) {
-    const p = o.p, T = window.TEAMS ? TEAMS.ofPerson(p.id) : [], col = T[0]?.col || p.col || '#8896a6', n = nSubs(p.id), K = kids(p.id).length, hit = st.q && p.aff.toLowerCase().includes(st.q.toLowerCase()), sel = st.sel === p.id;
-    const ini = (p.prenom || p.aff).trim()[0]?.toUpperCase() || '?', fn = p.fonction || p.statut || '';
     const tr = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+    const tog = o.k && !o.stack ? `<g data-tog="${o.key}" transform="translate(${CW / 2},${CH + 10})"><circle r="10" style="fill:var(--card);stroke:var(--line)"/><text y="4" text-anchor="middle" style="font:600 12px system-ui;fill:var(--mut)">${st.closed[o.key] ? '+' + o.k : '−'}</text></g>` : '';
+    if (o.t) { const t = o.t, col = t.col || '#0B57D0', R = byId(t.resp), A = byId(t.adj);
+      return `<g class="ocard oteam" data-tkey="${o.key}" transform="translate(${o.x},${o.y})" style="cursor:pointer">
+        <rect width="${CW}" height="${CH}" rx="14" style="fill:${esc(col)};fill-opacity:.14;stroke:${esc(col)};stroke-width:1.5"/>
+        <text x="14" y="20" style="font:11px system-ui;fill:var(--mut)">ÉQUIPE${A ? ' · adj. ' + esc(tr(A.aff, 14)) : ''}</text>
+        <text x="14" y="39" style="font:600 14px system-ui;fill:var(--ink)">${esc(tr(t.nom, 22))}</text>
+        <text x="14" y="55" style="font:11.5px system-ui;fill:var(--mut)">${o.n} pers.${R ? ' · resp. ' + esc(tr(R.aff, 14)) : ''}</text>${tog}</g>`; }
+    const p = o.p, T = window.TEAMS ? TEAMS.ofPerson(p.id) : [], col = T[0]?.col || p.col || '#8896a6', hit = st.q && p.aff.toLowerCase().includes(st.q.toLowerCase()), sel = st.sel === p.id;
+    const ini = (p.prenom || p.aff).trim()[0]?.toUpperCase() || '?', fn = p.fonction || p.statut || '';
+    const led = window.TEAMS ? TEAMS.all().filter(t => t.actif && t.resp === p.id).length : 0;
     return `<g class="ocard" data-pid="${p.id}" transform="translate(${o.x},${o.y})" style="cursor:pointer">
       <rect width="${CW}" height="${CH}" rx="9" style="fill:var(--card);stroke:${hit || sel ? 'var(--pri)' : 'var(--line)'};stroke-width:${hit || sel ? 2.5 : 1}"/>
       <rect width="6" height="${CH}" rx="3" style="fill:${esc(col)}"/>
       <circle cx="30" cy="${CH / 2}" r="15" style="fill:${esc(col)};opacity:.18"/><text x="30" y="${CH / 2 + 5}" text-anchor="middle" style="font:600 14px system-ui;fill:var(--ink)">${esc(ini)}</text>
-      <text x="54" y="25" style="font:600 13.5px system-ui;fill:var(--ink)">${esc(tr(p.aff, 19))}${alive(p) ? '' : ' ✗'}</text>
+      <text x="54" y="25" style="font:${alive(p) ? 'normal' : 'italic'} 600 13.5px system-ui;fill:var(--ink)">${esc(tr(p.aff, 19))}${alive(p) ? '' : ' (inactif)'}</text>
       <text x="54" y="43" style="font:12px system-ui;fill:var(--mut)">${esc(tr(fn, 24))}</text>
-      ${p.acces ? `<text x="${CW - 10}" y="20" text-anchor="end" style="font:12px system-ui" title="Utilisateur">🔑</text>` : ''}
-      ${n ? `<text x="${CW - 10}" y="${CH - 9}" text-anchor="end" style="font:11px system-ui;fill:var(--mut)">${n} pers.</text>` : ''}
-      ${K && !o.stack ? `<g data-tog="${p.id}" transform="translate(${CW / 2},${CH + 10})"><circle r="10" style="fill:var(--card);stroke:var(--line)"/><text y="4" text-anchor="middle" style="font:600 12px system-ui;fill:var(--mut)">${st.closed[p.id] ? '+' + K : '−'}</text></g>` : ''}</g>`;
+      ${p.acces ? `<text x="${CW - 10}" y="20" text-anchor="end" style="font:12px system-ui">🔑</text>` : ''}
+      ${o.n ? `<text x="${CW - 10}" y="${CH - 9}" text-anchor="end" style="font:11px system-ui;fill:var(--mut)">${led ? led + ' éq. · ' : ''}${o.n} pers.</text>` : ''}${tog}</g>`;
   }
   function svgOf(L, forPrint) {
     const pad = 30, line = 'var(--mut)';
@@ -75,16 +102,23 @@ window.ORG = (() => {
   /* ---------- écran ---------- */
   let L = null;
   function render(box) {
+    try { draw(box); } catch (e) { console.error(e); box.innerHTML = `<div class="alert bad"><b>L'organigramme n'a pas pu être dessiné.</b><br>Message technique à transmettre : <code style="user-select:all">${esc(String(e && (e.stack || e.message) || e).slice(0, 400))}</code></div>`; }
+  }
+  function draw(box) {
     L = layout();
+    const nVis = Object.keys(L.pos).length, nAll = P().length, nAct = P().filter(alive).length;
     const T = window.TEAMS ? TEAMS.all().filter(t => t.actif) : [];
     box.innerHTML = `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px"><input id="og_q" placeholder="Rechercher une personne…" value="${esc(st.q)}" style="max-width:220px">
       ${T.length ? `<select id="og_t" style="max-width:200px"><option value="">Toutes les équipes</option>${T.map(t => `<option value="${t.id}" ${t.id === st.team ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>` : ''}
-      <label class="row" style="gap:6px"><input type="checkbox" id="og_i" ${st.inact ? 'checked' : ''} style="width:18px;height:18px"> inactifs</label><label class="row" style="gap:6px"><input type="checkbox" id="og_f" ${st.fonc ? 'checked' : ''} style="width:18px;height:18px"> liens fonctionnels</label>
+      <label class="row" style="gap:6px"><input type="checkbox" id="og_i" ${st.inact ? 'checked' : ''} style="width:18px;height:18px"> inactifs</label><label class="row" style="gap:6px"><input type="checkbox" id="og_g" ${st.byTeam ? 'checked' : ''} style="width:18px;height:18px"> grouper par équipe</label><label class="row" style="gap:6px"><input type="checkbox" id="og_f" ${st.fonc ? 'checked' : ''} style="width:18px;height:18px"> liens fonctionnels</label>
       <span class="sp"></span><button class="btn sec s" data-og="fit">Ajuster</button><button class="btn sec s" data-og="open">Tout déplier</button><button class="btn sec s" data-og="close">Tout replier</button><button class="btn sec s" data-og="print">Imprimer / PDF</button></div>
       <div id="orgwrap" style="position:relative;height:${innerWidth < 700 ? 64 : 72}vh;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)">${svgOf(L)}
         <div style="position:absolute;right:8px;bottom:8px;display:flex;gap:6px"><button class="btn sec s" data-og="zin" aria-label="Zoomer">+</button><button class="btn sec s" data-og="zout" aria-label="Dézoomer">−</button></div></div>
-      <p class="mut" style="font-size:12.5px;margin-top:6px">Trait plein = responsable principal · <span style="color:var(--vio)">pointillés violets</span> = responsable fonctionnel · 🔑 = utilisateur de l'application · clic sur une carte = fiche · ${C.canEdit() ? 'glisser une carte sur une autre = changer son responsable (sur téléphone : appui long puis glisser)' : ''}</p>`;
+      ${nVis && !L.edges.length ? `<div class="alert" style="margin-top:8px">Aucun responsable n'est encore renseigné : toutes les personnes sont rangées dans « Sans responsable ». Pour construire l'organigramme, glissez une carte sur celle de son responsable, ou choisissez le « Responsable (N+1) » dans la fiche de la personne.</div>` : ''}${nVis ? '' : `<div class="alert w" style="margin-top:8px">Aucune personne à afficher : ${nAll} fiche(s) chargée(s), dont ${nAct} active(s)${st.team ? ' · un filtre d\'équipe est actif' : ''}. Cochez « inactifs » ou retirez le filtre d'équipe.</div>`}
+      <p class="mut" style="font-size:12.5px;margin-top:6px">${Object.values(L.pos).filter(o => o.p).length} personne(s) affichée(s) sur ${nAll} · cadre coloré = équipe dirigée par le responsable au-dessus (glisser une personne dessus = l'ajouter à l'équipe) · Trait plein = responsable principal · <span style="color:var(--vio)">pointillés violets</span> = responsable fonctionnel · 🔑 = utilisateur de l'application · clic sur une carte = fiche · ${C.canEdit() ? 'glisser une carte sur une autre = changer son responsable (sur téléphone : appui long puis glisser)' : ''}</p>`;
     bind(box);
+    /* vue de départ lisible : cartes à au moins 65 % de leur taille, en haut à gauche */
+    if (!st.vb) { const r = $('#orgwrap').getBoundingClientRect(), maxW = r.width / 0.65; if (r.width && L.W + 60 > maxW) setVB([-30, -30, maxW, maxW * r.height / r.width]); }
   }
   const svg = () => $('#orgsvg');
   const getVB = () => svg().getAttribute('viewBox').split(' ').map(Number);
@@ -102,9 +136,10 @@ window.ORG = (() => {
     if ($('#og_t')) $('#og_t').onchange = ev => { st.team = ev.target.value; st.vb = null; redo(); };
     $('#og_i').onchange = ev => { st.inact = ev.target.checked; st.vb = null; redo(); };
     $('#og_f').onchange = ev => { st.fonc = ev.target.checked; redo(); };
+    $('#og_g').onchange = ev => { st.byTeam = ev.target.checked; st.vb = null; redo(); };
     box.querySelectorAll('[data-og]').forEach(b => b.onclick = () => { const a = b.dataset.og;
       if (a === 'fit') fit(); if (a === 'zin') zoom(0.75); if (a === 'zout') zoom(1.33);
-      if (a === 'open') { st.closed = {}; st.vb = null; redo(); } if (a === 'close') { P().forEach(p => { if (kids(p.id).length && p.resp) st.closed[p.id] = true; }); st.vb = null; redo(); }
+      if (a === 'open') { st.closed = {}; st.vb = null; redo(); } if (a === 'close') { Object.values(L.pos).forEach(o => { if (o.k && (o.t || (TREE && TREE.par[o.key]))) st.closed[o.key] = true; }); st.vb = null; redo(); }
       if (a === 'print') print(); });
     /* déplacement, zoom, pincement, glisser une carte */
     const pts = new Map(); let pan = null, pinch = null, drag = null, lp = null, moved = false;
@@ -118,15 +153,20 @@ window.ORG = (() => {
       if (Math.hypot(ev.clientX - (pan?.x ?? drag?.x ?? ev.clientX), ev.clientY - (pan?.y ?? drag?.y ?? ev.clientY)) > 6) { moved = true; clearTimeout(lp); }
       if (drag && drag.pending && moved) { const c = drag.pending; drag = { pid: c.dataset.pid, el: c }; c.style.opacity = .55; pan = null; }
       if (drag && drag.pid) { const [sx, sy] = toSvg(ev); drag.el.setAttribute('transform', `translate(${sx - CW / 2},${sy - CH / 2})`); const over = document.elementsFromPoint(ev.clientX, ev.clientY).map(e => e.closest && e.closest('.ocard')).find(e => e && e !== drag.el);
+        drag.team = over?.dataset.tkey || null;
         box.querySelectorAll('.ocard rect:first-child').forEach(r => r.style.stroke = ''); if (over) over.querySelector('rect').style.stroke = 'var(--ok)'; drag.over = over?.dataset.pid || null; return; }
       if (pan && moved) { const r = svg().getBoundingClientRect(), [x, y, w, h] = pan.vb, s = Math.max(w / r.width, h / r.height); setVB([x - (ev.clientX - pan.x) * s, y - (ev.clientY - pan.y) * s, w, h]); } };
     const end = ev => { pts.delete(ev.pointerId); clearTimeout(lp); if (pts.size < 2) pinch = null;
       if (drag && drag.pid) { const d = drag; drag = null; pan = null; const p = byId(d.pid), t = d.over && byId(d.over);
+        if (p && d.team && window.TEAMS) { const tm = TEAMS.byId(d.team.split('|')[1]), R = tm && byId(tm.resp);
+          if (tm && (!R || !wouldCycle(p.id, R.id)) && confirm(`${p.aff} rejoint l'équipe « ${tm.nom} »${R ? ` (responsable : ${R.aff})` : ''} ?`)) { if (!tm.membres.includes(p.id)) tm.membres.push(p.id); if (R) p.resp = R.id; C.log('Organigramme', `${p.aff} → équipe ${tm.nom}`); C.toast(`${p.aff} → équipe ${tm.nom}`); C.changed(); }
+          else if (tm && R && wouldCycle(p.id, R.id)) C.toast(`Impossible : ${R.aff} est sous la responsabilité de ${p.aff}`);
+          const cur = st.vb; redo(); st.vb = cur; return; }
         if (t && p) { if (wouldCycle(p.id, t.id)) { C.toast(`Impossible : ${t.aff} est déjà sous la responsabilité de ${p.aff}`); } else if (confirm(`${p.aff} aura comme responsable ${t.aff} ?`)) { const old = byId(p.resp)?.aff || 'aucun'; p.resp = t.id; C.log('Organigramme', `${p.aff} : responsable ${old} → ${t.aff}`); C.toast(`${p.aff} → responsable : ${t.aff}`); C.changed(); } }
         const cur = st.vb; redo(); st.vb = cur; return; }
       if (drag && drag.pending) drag = null;
       if (!moved && ev.type === 'pointerup') { const tg = ev.target.closest('[data-tog]'); if (tg) { st.closed[tg.dataset.tog] = !st.closed[tg.dataset.tog]; const cur = st.vb; redo(); st.vb = cur; svg().setAttribute('viewBox', cur || svg().getAttribute('viewBox')); return; }
-        const c = ev.target.closest('.ocard'); if (c) { st.sel = c.dataset.pid; C.openPerson(c.dataset.pid); } }
+        const c = ev.target.closest('.ocard'); if (c && c.dataset.tkey) { if (window.TEAMS?.edit && C.canEdit()) TEAMS.edit(c.dataset.tkey.split('|')[1]); return; } if (c) { st.sel = c.dataset.pid; C.openPerson(c.dataset.pid); } }
       pan = null; };
     wrap.onpointerup = end; wrap.onpointercancel = end;
   }

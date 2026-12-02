@@ -38,9 +38,9 @@ window.TEAMS = (() => {
 
   function form(t) {
     const isNew = !t, v = t ? { ...t, lieux: [...t.lieux], techs: [...t.techs], membres: [...t.membres] } : { nom: '', col: '#0B57D0', resp: '', adj: '', actif: true, rem: '', lieux: [], techs: [], membres: [] };
-    const { LIEUX, TECH } = G(), P = C.PERS().filter(p => p.actif !== false || v.membres.includes(p.id)).sort((a, b) => a.aff.localeCompare(b.aff, 'fr'));
+    const { LIEUX, TECH } = G(), inact = p => p.actif === false || (p.fin && p.fin < C.iso(C.TODAY)), show = window.PERS?.showInact ? PERS.showInact() : false, P = C.PERS().filter(p => !inact(p) || show || v.membres.includes(p.id) || p.id === v.resp || p.id === v.adj).sort(window.PERS?.cmp || ((a, b) => a.aff.localeCompare(b.aff, 'fr')));
     const sites = LIEUX.filter(n => n.type === 'site').sort((a, b) => a.nom.localeCompare(b.nom, 'fr')), roots = TECH.filter(n => !n.parent).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
-    const opt = (cur) => `<option value="">—</option>${P.map(p => `<option value="${p.id}" ${p.id === cur ? 'selected' : ''}>${esc(p.aff)}</option>`).join('')}`;
+    const opt = (cur) => `<option value="">—</option>${P.map(p => `<option value="${p.id}" ${p.id === cur ? 'selected' : ''} ${inact(p) ? 'style="font-style:italic"' : ''}>${esc(p.aff)}${inact(p) ? ' (inactif)' : ''}</option>`).join('')}`;
     const cb = (k, id, on, lbl, dis) => `<label class="row" style="gap:8px;min-height:34px"><input type="checkbox" data-tk="${k}" value="${id}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''} style="width:20px;height:20px"> ${lbl}</label>`;
     const draw = () => {
       const lie = new Set(v.lieux), tk = new Set(v.techs), mb = new Set(v.membres);
@@ -48,7 +48,7 @@ window.TEAMS = (() => {
         return `<details ${nB && !whole ? 'open' : ''} style="border-bottom:1px solid var(--line);padding:4px 0"><summary style="display:flex;align-items:center;gap:8px">${cb('l', s.id, whole, `<b>${esc(s.nom)}</b> <span class="mut">site entier${nB && !whole ? ` · ${nB} bâtiment(s) cochés` : ''}</span>`)}</summary>
           <div style="padding-left:28px;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${B.map(b => cb('l', b.id, whole || lie.has(b.id), esc(b.nom), whole)).join('') || '<span class="mut">Aucun bâtiment</span>'}</div></details>`; }).join('');
       $('#tm_t').innerHTML = `<p class="mut" style="margin:0 0 4px">Aucune cochée = toutes les techniques.</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))">${roots.map(r => cb('t', r.id, tk.has(r.id), esc(r.nom))).join('')}</div>`;
-      $('#tm_m').innerHTML = P.filter(p => !st.q || p.aff.toLowerCase().includes(st.q.toLowerCase()) || mb.has(p.id)).map(p => cb('m', p.id, mb.has(p.id), `${esc(p.aff)} <span class="mut">${esc(p.statut || '')}${ofPerson(p.id).filter(x => x.id !== t?.id).length ? ' · aussi : ' + ofPerson(p.id).filter(x => x.id !== t?.id).map(x => esc(x.nom)).join(', ') : ''}</span>`)).join('');
+      $('#tm_m').innerHTML = P.filter(p => !st.q || p.aff.toLowerCase().includes(st.q.toLowerCase()) || mb.has(p.id)).map(p => cb('m', p.id, mb.has(p.id), `${inact(p) ? `<i>${esc(p.aff)} (inactif)</i>` : esc(p.aff)} <span class="mut">${esc(p.statut || '')}${ofPerson(p.id).filter(x => x.id !== t?.id).length ? ' · aussi : ' + ofPerson(p.id).filter(x => x.id !== t?.id).map(x => esc(x.nom)).join(', ') : ''}</span>`)).join('');
       const tmp = { lieux: v.lieux, techs: v.techs }; $('#tm_n').innerHTML = `→ <b>${eqOf(tmp).length}</b> équipement(s) dans ce périmètre · ${v.membres.length} membre(s)`;
     };
     $('#modal').innerHTML = `<div class="modal"><div class="sheet" role="dialog" aria-modal="true" style="max-width:780px"><h2>${isNew ? 'Nouvelle équipe' : 'Modifier ' + esc(t.nom)}</h2>
@@ -91,5 +91,5 @@ window.TEAMS = (() => {
     box.forEach(c => { const t = byId(c.dataset.pteam); if (!t) return; const has = t.membres.includes(pid); if (c.checked && !has) t.membres.push(pid); if (!c.checked && has) t.membres = t.membres.filter(x => x !== pid); });
     return ofPerson(pid).map(t => t.nom).join(', '); }
 
-  return { init, all: () => L, _dump: () => L, byId, ofPerson, eqOf, hasEq, personEq, render, personBlock, savePerson, memberNames: id => { const t = byId(id); return t ? t.membres.map(nm).filter(Boolean) : null; }, sansEquipe };
+  return { edit: id => { const t = byId(id); if (t) form(t); }, init, all: () => L, _dump: () => L, byId, ofPerson, eqOf, hasEq, personEq, render, personBlock, savePerson, memberNames: id => { const t = byId(id); return t ? t.membres.map(nm).filter(Boolean) : null; }, sansEquipe };
 })();

@@ -38,7 +38,7 @@ window.TEAMS = (() => {
 
   function form(t) {
     const isNew = !t, v = t ? { ...t, lieux: [...t.lieux], techs: [...t.techs], membres: [...t.membres] } : { nom: '', col: '#0B57D0', resp: '', adj: '', actif: true, rem: '', lieux: [], techs: [], membres: [] };
-    const { LIEUX, TECH } = G(), inact = p => p.actif === false || (p.fin && p.fin < C.iso(C.TODAY)), show = window.PERS?.showInact ? PERS.showInact() : false, P = C.PERS().filter(p => !inact(p) || show || v.membres.includes(p.id) || p.id === v.resp || p.id === v.adj).sort(window.PERS?.cmp || ((a, b) => a.aff.localeCompare(b.aff, 'fr')));
+    const { LIEUX, TECH } = G(), today = new Date().toISOString().slice(0, 10), inact = p => p.actif === false || (p.fin && p.fin < today), show = window.PERS?.showInact ? PERS.showInact() : false, P = C.PERS().filter(p => !inact(p) || show || v.membres.includes(p.id) || p.id === v.resp || p.id === v.adj).sort(window.PERS?.cmp || ((a, b) => a.aff.localeCompare(b.aff, 'fr')));
     const sites = LIEUX.filter(n => n.type === 'site').sort((a, b) => a.nom.localeCompare(b.nom, 'fr')), roots = TECH.filter(n => !n.parent).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
     const opt = (cur) => `<option value="">—</option>${P.map(p => `<option value="${p.id}" ${p.id === cur ? 'selected' : ''} ${inact(p) ? 'style="font-style:italic"' : ''}>${esc(p.aff)}${inact(p) ? ' (inactif)' : ''}</option>`).join('')}`;
     const cb = (k, id, on, lbl, dis) => `<label class="row" style="gap:8px;min-height:34px"><input type="checkbox" data-tk="${k}" value="${id}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''} style="width:20px;height:20px"> ${lbl}</label>`;

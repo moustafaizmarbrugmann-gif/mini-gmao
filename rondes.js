@@ -86,7 +86,7 @@ window.RND = (() => {
   /* ---------- liste + historique + données ---------- */
   function renderList() {
     const ed = C.lvl('ronde') >= 2, H = HIST.filter(h => !st.f || h.form === st.f).slice().reverse();
-    $('#main').innerHTML = `<div class="row"><h1 style="flex:1">Rondes</h1>${C.lvl('param') >= 1 ? '<button class="btn sec" data-rgo="param">⚙ Paramétrer les rondes</button>' : ''}</div><p class="mut">Reprise de l'outil Rondes techniques V30 : brouillon par ronde, heure d'encodage de chaque champ, sections repliables, seuils, export CSV. La structure des rondes se modifie dans Paramètres › Rondes.</p>
+    $('#main').innerHTML = `<div class="row"><h1 style="flex:1">Rondes</h1>${window.ANA ? '' : ''}${C.lvl('param') >= 1 ? '<button class="btn sec" data-rgo="param">⚙ Paramétrer les rondes</button>' : ''}</div><p class="mut">Reprise de l'outil Rondes techniques V30 : brouillon par ronde, heure d'encodage de chaque champ, sections repliables, seuils, export CSV. La structure des rondes se modifie dans Paramètres › Rondes.</p>
     <div class="list">${CFG.order.filter(k => F(k)).map(k => { const f = F(k), n = f.layout === 'table' ? f.rows.length + ' lignes × ' + f.columns.length + ' colonnes' : f.sections.length + ' sections · ' + flat(f).length + ' champs', l = lastOf(k), d = draft[k];
       return `<button class="item" data-ronde="${esc(k)}"><div class="cat">${f.layout === 'table' ? 'TAB' : 'R'}</div><div><div class="t">${esc(f.nom)}</div><div class="mut">${n}${f.freq ? ' · ' + esc(f.freq) : ''}${l ? ` · dernière : ${C.fr(l.date)} ${esc(l.heure)} (${esc(l.par)})` : ''}</div></div>${d ? '<span class="tag s-cours">brouillon</span>' : '<span></span>'}</button>`; }).join('')}</div>
     <div class="card"><div class="row"><h2 style="flex:1;margin:0">Données · historique</h2><select id="rh_f" aria-label="Filtrer par ronde"><option value="">Toutes les rondes</option>${CFG.order.map(k => `<option value="${k}" ${k === st.f ? 'selected' : ''}>${esc(F(k)?.nom || k)}</option>`).join('')}</select><button class="btn sec" data-rcsv ${H.length ? '' : 'disabled'}>⬇ Export CSV (${H.length})</button>${ed ? '<label class="btn sec">⬆ Importer CSV V30<input type="file" accept=".csv,text/csv" id="rh_imp" hidden multiple></label>' : ''}</div>
@@ -323,5 +323,5 @@ window.RND = (() => {
   }
 
   const render = p => !p ? renderList() : F(p) ? renderForm(p) : renderOne(p);
-  return { _dump: () => CFG, _hist: () => HIST, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => Object.values(h.eq || {}).some(x => x == e.id)) };
+  return { flat, num, F, _dump: () => CFG, _hist: () => HIST, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => Object.values(h.eq || {}).some(x => x == e.id)) };
 })();

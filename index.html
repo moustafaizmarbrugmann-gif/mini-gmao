@@ -189,24 +189,25 @@ nav.nav button.subn{min-height:36px;font-size:14px;padding:6px 14px 6px 48px;col
   <main id="main"><p class="mut">Chargement des données…</p></main>
 </div>
 <div id="modal"></div>
-<script src="jspdf.umd.min.js?v=b34"></script>
-<script src="supabase.js?v=b34"></script>
-<script src="config.js?v=b34"></script>
-<script src="db.js?v=b34"></script>
-<script src="sync.js?v=b34"></script>
-<script src="outillage.js?v=b34"></script>
-<script src="planning.js?v=b34"></script>
-<script src="equip.js?v=b34"></script>
-<script src="plans.js?v=b34"></script>
-<script src="personnes.js?v=b34"></script>
-<script src="ot.js?v=b34"></script>
-<script src="rondes.js?v=b34"></script>
-<script src="rapport.js?v=b34"></script>
-<script src="soustraitants.js?v=b34"></script>
-<script src="equipes.js?v=b34"></script>
-<script src="chart.umd.min.js?v=b34"></script>
-<script src="analyses.js?v=b34"></script>
-<script src="grille.js?v=b34"></script>
+<script src="jspdf.umd.min.js?v=b35"></script>
+<script src="supabase.js?v=b35"></script>
+<script src="config.js?v=b35"></script>
+<script src="db.js?v=b35"></script>
+<script src="sync.js?v=b35"></script>
+<script src="outillage.js?v=b35"></script>
+<script src="planning.js?v=b35"></script>
+<script src="equip.js?v=b35"></script>
+<script src="plans.js?v=b35"></script>
+<script src="personnes.js?v=b35"></script>
+<script src="ot.js?v=b35"></script>
+<script src="rondes.js?v=b35"></script>
+<script src="rapport.js?v=b35"></script>
+<script src="soustraitants.js?v=b35"></script>
+<script src="equipes.js?v=b35"></script>
+<script src="chart.umd.min.js?v=b35"></script>
+<script src="analyses.js?v=b35"></script>
+<script src="organigramme.js?v=b35"></script>
+<script src="grille.js?v=b35"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -266,7 +267,9 @@ function build(){
 }
 const CLOSED=['Clôturée','Annulée'];
 const isClosed=i=>CLOSED.includes(i.etat?.[0]);
-const canEdit=i=>!isClosed(i)&&lvl('int')>=2&&(lvl('valid')>=2||!i.t1||i.t1===me.nom||i.t2===me.nom);
+const canValid=i=>lvl('valid')>=2||!!(me&&window.ORG&&(ORG.manages(me.id,i.t1)||ORG.manages(me.id,i.t2)));
+window.mineNames=()=>me&&window.ORG?[...ORG.subs(me.id)].map(id=>ORG.byId(id)?.aff).filter(Boolean):[];
+const canEdit=i=>!isClosed(i)&&lvl('int')>=2&&(canValid(i)||!i.t1||i.t1===me.nom||i.t2===me.nom);
 const addDays=(d,n)=>{const x=new Date(d+'T00:00');x.setDate(x.getDate()+n);return iso(x)};
 function addEq(o){const id=Math.max(...EQ.map(e=>+e.id))+1;const e={id,idn:null,_new:true,...o};EQ.push(e);INT.push({id:uuid(),_new:true,ref:nextRef(),eq:e,type:'Préventif',plan:null,real:null,t1:null,t2:null,h:o.h,consigne:o.consigne,sessions:[],lmra:null,etat:null,photos:[],mat:[],rems:[],rep:{},scans:[]});return e}
 function addAnom(o){const an={uuid:uuid(),_new:true,id:'AN-'+String(ANOM.length+1).padStart(5,'0'),eq:o.eq||null,txt:o.txt,etat:o.etat||'À traiter',sig:iso(TODAY),res:null,src:o.src||''};ANOM.unshift(an);return an}
@@ -290,7 +293,7 @@ function createNext(i){if(i.type!=='Préventif'||!i.eq||!i.real)return null;cons
   INT.push(n);i.next=n.ref;i.eq.prec=i.real;i.eq.plan=next;i.eq.real=null;return n}
 function stSheet(title,opts,onOk,required=true){$('#modal').innerHTML=`<div class="modal"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sst"><h2 id="sst">${esc(title)}</h2>${opts?`<div class="field"><label>Motif</label><select id="smo">${opts.map(o=>`<option>${esc(o)}</option>`).join('')}</select></div>`:''}<div class="field"><label>Commentaire${required?' *':''}</label><textarea id="sco" rows="3"></textarea></div><div id="sw"></div><div class="row" style="margin-top:14px"><button class="btn sec" data-sx>Annuler</button><span class="sp"></span><button class="btn" data-sk>Confirmer</button></div></div></div>`;
   $('#modal').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;if('sx' in b.dataset)$('#modal').innerHTML='';if('sk' in b.dataset){const c=$('#sco').value.trim(),m=$('#smo')?.value;if(required&&!c&&!m){$('#sw').innerHTML='<div class="alert bad">Le commentaire est obligatoire.</div>';return}if(required&&!opts&&!c){$('#sw').innerHTML='<div class="alert bad">Le commentaire est obligatoire.</div>';return}$('#modal').innerHTML='';onOk(m,c)}}}
-function statusBox(i){const s=i.etat?.[0]||'';const V=lvl('valid')>=2;
+function statusBox(i){const s=i.etat?.[0]||'';const V=canValid(i);
   if(s==='Clôturée')return`<div class="card" style="border-left:5px solid var(--ok)"><h2>Clôturée</h2><p>Validée par <b>${esc(i.clos.par)}</b> le ${fr(i.clos.date)}.${i.next?` Entretien suivant créé : <b>${esc(i.next)}</b>, prévu le ${fr(INT.find(x=>x.ref===i.next)?.plan)}.`:''}</p>${i.next?`<button class="btn sec" data-int="${esc(INT.find(x=>x.ref===i.next)?.id)}">Ouvrir l'entretien suivant</button>`:''}${V?' <button class="btn sec" data-act="reopen">Rouvrir (correction tracée)</button>':''}<p class="mut">Intervention verrouillée : plus aucune modification par le technicien.</p></div>`;
   if(s==='Annulée')return`<div class="card" style="border-left:5px solid var(--mut)"><h2>Annulée</h2><p>Par ${esc(i.annul.par)} le ${fr(i.annul.date)} · ${esc(i.annul.motif)}${i.annul.com?' · '+esc(i.annul.com):''}</p>${V?'<button class="btn sec" data-act="uncancel">Rétablir</button>':''}</div>`;
   if(s==='Réalisée'){const d=i.sessions.reduce((t,x)=>t+((x.fin||Date.now())-x.deb),0)/36e5;const pr=+i.h||0;const[ok,tot]=i.type==='Préventif'?PLN.count(i):[0,0];const lent=OUT.openForInt(i.id);const per=PLN.perio(i);const nx=i.type==='Préventif'&&i.eq&&i.real?addDays(i.real,per):null;
@@ -394,7 +397,7 @@ home(){
   <div class="card"><div class="row"><h2>${canPlan()?'Interventions planifiées':'Mes interventions'}</h2><span class="sp"></span><span class="mut">${mine.length} ouvertes</span></div>
   <div class="list">${mine.slice(0,12).map(intRow).join('')||'<p class="mut">Aucune intervention planifiée pour ce profil.</p>'}</div>
   ${mine.length>12?`<p class="mut">+ ${mine.length-12} autres, visibles dans Équipements et Planning.</p>`:''}</div>
-  ${lvl('valid')>=2?(()=>{const V=INT.filter(i=>i.etat?.[0]==='Réalisée');return`<div class="card"><div class="row"><h2>À valider</h2><span class="sp"></span><span class="mut">${V.length}</span></div><div class="list">${V.map(intRow).join('')||'<p class="mut">Aucune intervention terminée en attente de validation.</p>'}</div></div>`})():''}
+  ${(lvl('valid')>=2||(window.ORG&&ORG.subs(me.id).size))?(()=>{const V=INT.filter(i=>i.etat?.[0]==='Réalisée'&&canValid(i));return`<div class="card"><div class="row"><h2>À valider</h2><span class="sp"></span><span class="mut">${V.length}</span></div><div class="list">${V.map(intRow).join('')||'<p class="mut">Aucune intervention terminée en attente de validation.</p>'}</div></div>`})():''}
   <div class="card"><h2>Correctifs en cours</h2><div class="list">${open.filter(i=>i.type==='Correctif'&&!i.real&&!isClosed(i)).slice(0,6).map(intRow).join('')}</div>
   <button class="btn sec" style="margin-top:12px" data-newcor>+ Nouvelle demande corrective</button></div>
   <p class="note">Maquette : données réelles de l'Excel SUIVI_ENTRETIEN 2026 (396 équipements, 34 travaux, 663 remarques). Rien n'est enregistré : les saisies disparaissent au rechargement.</p>`;
@@ -480,7 +483,7 @@ int(id){
   $('#main').onclick=ev=>{if(rapClick(ev))return;const pb=ev.target.closest('[data-pres]');if(pb){if(!canEdit(i))return toast('Lecture seule');const n=pb.dataset.pres;let P=presOf(i).slice();P=P.includes(n)?P.filter(x=>x!==n):[...P,n];if(!P.length)return toast('Au moins une personne doit être présente');i.pres=P;const s=i.sessions.at(-1);if(s&&!s.fin){s.fin=Date.now();i.sessions.push({deb:Date.now(),qui:P.slice()})}log('Présence',intCode(i)+' · '+P.join(' + '));return go('int',id,false)}const b=ev.target.closest('[data-act],[data-rep]');if(!b)return;
     if(b.dataset.act==='pdf')return PLN.pdf(i);
     if(b.dataset.act==='dup')return dupInt(i);
-    const sa=b.dataset.act,V=lvl('valid')>=2,me_=me.nom,L=(a,d)=>log(a,intCode(i)+(d?' · '+d:''));
+    const sa=b.dataset.act,V=canValid(i),me_=me.nom,L=(a,d)=>log(a,intCode(i)+(d?' · '+d:''));
     if(['close','refuse','reopen','cancel','uncancel'].includes(sa)){if(!V)return toast('Réservé au chef d\'équipe et au responsable');
       if(sa==='close'){i.etat=['Clôturée','s-clos'];i.clos={par:me_,date:iso(TODAY)};const n=createNext(i);L('Intervention clôturée',n?'entretien suivant '+n.ref+' le '+fr(n.plan):'');toast(n?`Clôturée · entretien suivant ${n.ref} prévu le ${fr(n.plan)}`:'Intervention clôturée');return go('int',id,false)}
       if(sa==='reopen'){i.etat=['Réalisée','s-real'];i.clos=null;L('Intervention rouverte','correction');toast('Intervention rouverte');return go('int',id,false)}
@@ -540,7 +543,7 @@ anom(){
 },
 stock(){OUT.render()},
 param(p){
-  const ed=lvl('param')>=2;const T=['Profils et droits','Utilisateurs','Personnes','Équipes','Droits particuliers','Arborescences','Rondes','Général','LMRA','Journal'];
+  const ed=lvl('param')>=2;const T=['Profils et droits','Personnes','Équipes','Arborescences','Rondes','Général','LMRA','Journal'];
   const sel=(id,v,dis,blank)=>`<select data-pl="${id}" ${dis?'disabled':''} style="min-height:40px;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)">${blank?`<option value="">— selon profil —</option>`:''}${LV.map((l,k)=>`<option value="${k}" ${String(v)===String(k)?'selected':''}>${l}</option>`).join('')}</select>`;
   if(p&&p.tab&&T.includes(p.tab))pTab=T.indexOf(p.tab);const tabN=T[pTab];
   const u=USERS.find(x=>x.id===pUser)||USERS[0];
@@ -548,13 +551,8 @@ param(p){
    ()=>`<div class="card"><h2>Profils et droits</h2><p class="mut">Niveau d'accès par type d'utilisateur et par module : Aucun (${LVD[0]}), Lecture (${LVD[1]}), Modification (${LVD[2]}), Complet (${LVD[3]}). L'administrateur a toujours accès à tout.</p>${ed?'':'<div class="alert w">Lecture seule : seul l\'administrateur modifie les droits.</div>'}
     <div><table class="stack"><thead><tr><th>Module</th>${Object.values(PROF).map(p=>`<th>${p.n}</th>`).join('')}</tr></thead><tbody>${MODS.map(([k,l])=>`<tr><td>${l}</td>${Object.keys(PROF).map(r=>`<td>${r==='admin'?'<span class="tag s-real">Complet</span>':sel('p|'+r+'|'+k,PROF[r].d[k]??0,!ed)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     ${ed?'<button class="btn sec" data-pa="reset" style="margin-top:12px">Rétablir les droits par défaut</button>':''}</div>`,
-   ()=>`<div class="card"><div class="row"><h2>Utilisateurs</h2><span class="sp"></span>${ed?'<button class="btn" data-pa="uNew">+ Nouvel utilisateur</button>':''}</div><p class="mut">Chaque utilisateur a un profil, et éventuellement des droits particuliers.</p>
-    <table class="stack"><thead><tr><th>Nom</th><th>Profil</th><th>Équipe · métier</th><th>Statut</th><th>Droits particuliers</th><th></th></tr></thead><tbody>${USERS.map(x=>{const n=Object.keys(x.over).filter(k=>overOk(x.over[k])).length;return`<tr><td><b>${esc(x.nom)}</b>${x===me?' <span class="tag s-afaire">connecté</span>':''}</td><td>${esc(PROF[x.role].n)}</td><td>${esc([x.equipe,x.metier].filter(Boolean).join(' · ')||'—')}</td><td>${!x.actif?'<span class="tag s-plan">désactivé</span>':x.fin&&x.fin<iso(TODAY)?'<span class="tag s-retard">accès expiré</span>':x.fin?`<span class="tag s-att">jusqu'au ${fr(x.fin)}</span>`:'<span class="tag s-real">actif</span>'}</td><td>${n?`<button class="btn sec s" data-pa="uOver" data-u="${x.id}">${n} module${n>1?'s':''}</button>`:'<span class="mut">aucun</span>'}</td><td><div class="row">${ed?`<button class="btn sec s" data-pa="uEdit" data-u="${x.id}">Modifier</button><button class="btn sec s" data-pa="uOver" data-u="${x.id}">Droits</button>`:''}${x!==me&&x.actif?`<button class="btn sec s" data-pa="uAs" data-u="${x.id}">Voir comme</button>`:''}</div></td></tr>`}).join('')}</tbody></table></div>`,
    ()=>PERS.render(lvl('param')>=2),
    ()=>TEAMS.render(lvl('param')>=2),
-   ()=>`<div class="card"><h2>Droits particuliers</h2><p class="mut">Pour donner à une personne un accès plus large (ou plus restreint) que son profil, éventuellement jusqu'à une date. Exemple : un technicien qui gère temporairement le catalogue d'outillage.</p>
-    <div class="field" style="max-width:320px"><label>Utilisateur</label><select id="puser">${USERS.map(x=>`<option value="${x.id}" ${x===u?'selected':''}>${esc(x.nom)} · ${esc(PROF[x.role].n)}</option>`).join('')}</select></div>
-    ${u.role==='admin'?'<div class="alert ok">Administrateur : accès complet à tout, aucun droit particulier nécessaire.</div>':`<div><table class="stack" style="margin-top:10px"><thead><tr><th>Module</th><th>Selon le profil</th><th>Droit particulier</th><th>Jusqu'au</th><th>Accès effectif</th></tr></thead><tbody>${MODS.map(([k,l])=>{const o=u.over[k];const eff=lvlOf(u,k);return`<tr><td>${l}</td><td>${LV[profLvl(u,k)]}</td><td>${sel('o|'+u.id+'|'+k,o?o.l:'',!ed,true)}</td><td><input type="date" data-pf="${u.id}|${k}" value="${esc(o?.fin||'')}" ${!ed||!o?'disabled':''} style="min-height:40px;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)"></td><td><span class="tag ${eff===0?'s-plan':eff>profLvl(u,k)?'s-att':'s-real'}">${LV[eff]}</span>${o&&!overOk(o)?' <span class="tag s-retard">expiré</span>':''}</td></tr>`}).join('')}</tbody></table></div>`}</div>`,
    ()=>EQV.paramTrees(ed),
    ()=>RND.renderAdmin(ed),
    ()=>`<div class="card"><h2>Paramètres généraux</h2><div class="f2">${[['org','Organisation','text'],['langue','Langue par défaut','select'],['delai','Délai de commande proposé (jours)','number'],['alerte','Alerte avant échéance (jours)','number'],['photo','Taille max. des photos (px)','number'],['sessionMin','Déconnexion après inactivité (min)','number'],['tol','Tolérance « réalisé à temps » (jours)','number'],['hjour','Heures disponibles par jour et par technicien','number']].map(([k,l,t])=>`<div class="field"><label>${l}</label>${t==='select'?`<select data-ps="${k}" ${ed?'':'disabled'}>${['Français','Néerlandais'].map(x=>`<option ${SET[k]===x?'selected':''}>${x}</option>`).join('')}</select>`:`<input data-ps="${k}" type="${t}" value="${esc(SET[k])}" ${ed?'':'disabled'}>`}</div>`).join('')}</div>${ed?'<button class="btn" data-pa="setSave" style="margin-top:12px">Enregistrer</button>':''}<h3 style="margin-top:18px">Périodicités</h3><p class="mut">Elles sont définies par plan de travail (grand entretien, petits entretiens) dans Interventions › Plans de travail.</p><button class="btn sec" data-goplans>Ouvrir les plans de travail</button><h3 style="margin-top:18px">Sauvegarde</h3><p class="mut">Télécharge un fichier JSON avec toutes les tables que vos droits permettent de lire (les photos et PDF restent dans le stockage Supabase). À faire par exemple une fois par mois et à garder sur le réseau du service.</p><button class="btn sec" data-export>⬇ Exporter toute la base</button><h3 style="margin-top:18px">Cet appareil</h3><p class="mut" id="devinfo">Les données sont gardées sur l'appareil pour travailler sans réseau. Les saisies faites hors réseau sont envoyées automatiquement au retour du réseau.</p></div>`,
@@ -563,7 +561,7 @@ param(p){
    ()=>`<div class="card"><h2>Journal</h2><p class="mut">Modifications des droits, des utilisateurs et suppressions sensibles.</p>${LOG.length?`<table class="stack"><thead><tr><th>Date</th><th>Par</th><th>Action</th><th>Détail</th></tr></thead><tbody>${LOG.map(l=>`<tr><td>${esc(l.t)}</td><td>${esc(l.u)}</td><td>${esc(l.a)}</td><td>${esc(l.d)}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">Aucune entrée pour le moment.</p>'}</div>`];
   $('#main').innerHTML=`<h1>Paramètres</h1><p class="mut">Connecté : ${esc(me.nom)} · ${esc(PROF[me.role].n)}</p><div class="tabs">${T.map((t,k)=>`<button data-pt="${k}" class="${k===pTab?'on':''}">${t}</button>`).join('')}</div>${P[pTab]()}`;
   const M=$('#main');
-  const PB=PERS.bind(()=>R.param());const RB=RND.bindAdmin(()=>R.param());
+  const PB=PERS.bind(()=>R.param());PERS.setRerender(()=>R.param());const RB=RND.bindAdmin(()=>R.param());
   M.onchange=ev=>{const t=ev.target;
     if(tabN==='Rondes'){RB.change(ev);return}
     if(PB.change(ev))return;
@@ -578,9 +576,9 @@ param(p){
     if(b.dataset.pt){pTab=+b.dataset.pt;return R.param()}
     const a=b.dataset.pa,x=USERS.find(y=>y.id===b.dataset.u);
     if(a==='reset'){for(const r in PROF0)PROF[r].d={...PROF0[r].d};log('Droits rétablis','valeurs par défaut');toast('Droits par défaut rétablis');nav();R.param()}
-    if(a==='uOver'){pUser=x.id;pTab=T.indexOf('Droits particuliers');R.param()}
+    if(a==='uOver'){pTab=T.indexOf('Personnes');R.param()}
     if(a==='uAs'){toast('Chacun se connecte avec son propre compte : « Voir comme » n\'est pas disponible dans la version réelle')}
-    if(a==='uNew'){pTab=2;toast('Ajoutez la personne ici avec son e-mail et son profil, puis créez son compte dans Supabase › Authentication › Add user');R.param();return}if(a==='uEdit')userForm(x);
+    if(a==='uNew'){pTab=T.indexOf('Personnes');toast('Ajoutez la personne ici avec son e-mail et son profil, puis créez son compte dans Supabase › Authentication › Add user');R.param();return}if(a==='uEdit')userForm(x);
     if(a==='setSave'){document.querySelectorAll('[data-pp]').forEach(e=>{if(+e.value>0)PERIO[e.dataset.pp]=+e.value});document.querySelectorAll('[data-ps]').forEach(e=>SET[e.dataset.ps]=e.type==='number'?+e.value:e.value);log('Paramètres généraux','enregistrés');toast('Paramètres enregistrés')}
     if(a==='lAdd'){LMRA.push(['Nouvelle question ?',['Oui']]);log('LMRA','question ajoutée');R.param()}
     if(a==='lDel'){if(LMRA.length<=1)return toast('Il faut au moins une question');const q=LMRA.splice(+b.dataset.k,1);log('LMRA','question supprimée : '+q[0][0]);R.param()}
@@ -646,7 +644,7 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('[data-otopen],
   else if('corfrom' in t.dataset){const a=ANOM.find(x=>x.id===t.dataset.corfrom);if(lvl('int')<2)return toast('Accès en lecture seule');newCor(a?.eq?.id,a?a.txt:'Correctif depuis remarque',a?.id)}
 });
 $('#who').onclick=async ev=>{if(ev.target.id==='livedot'){toast(ev.target.title);return}if(ev.target.id==='pwd'){pwdForm(false);return}if(ev.target.id==='logout'){await SYNC.flush();await DB.logout();location.reload()}if(ev.target.id==='reload'){await SYNC.flush();location.reload()}if(ev.target.id==='sync'&&SYNC.state().err.length){alert('Modifications refusées :\n\n'+SYNC.state().err.map(x=>x.at+' · '+x.t+' : '+x.msg).join('\n'));SYNC.clearErr()}};
-function start(X,again){if(!again)D={rem:[]};ANA.init({$,esc,iso,fr,TODAY,go,toast,log,lvl,meId:()=>me&&me.id},X.VUES||[]);TEAMS.init({$,esc,toast,log,EQ:()=>EQ,PERS:()=>PERS.all(),geo:()=>EQV._dump(),afterSave:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}},X.TEAMS||[]);GRID.init({$,esc,fr,iso,TODAY,EQ:()=>EQ,INT:()=>INT,SET:()=>SET,eqCode,intCode,isClosed,canPlan,TECHS:()=>PERS.techs(),STM,addInt,go,toast,log,lieuPath:e=>EQV.lieuPath(e),changed:()=>SYNC.run(),rerender:gridRerender});STM.init({$,esc,fr,iso,TODAY,toast,log,lvl,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,stOf,isClosed,go,me:()=>me.nom,curInt:()=>view==='int'?cur:null,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}},X.STD||{S:X.ST||[]});EQ=X.EQ;INT=X.INT;ANOM=X.ANOM;USERS=X.USERS;for(const k in PROF)delete PROF[k];Object.assign(PROF,X.PROF);Object.assign(SET,X.SET);if(X.LMRA.length)LMRA=X.LMRA;me=X.me;const o=X.OUT;OUT.init({$,esc,fr,iso,TODAY,toast,getMe:()=>({name:me.nom,role:me.role}),lvl,log,openInts:()=>INT.filter(i=>!i.hist&&!i.real).slice(0,60).map(titleOf),isOutView:()=>view==='stock',refresh:()=>go(view,cur,false)},o);PLAN.init({techs:()=>PERS.techs(),$,esc,iso,TODAY,toast,lvl,log,INT:()=>INT,titleOf,COL,isoWeek,go,annual:()=>R.planA(annCur)});PERS.init({isAdmin:()=>me&&me.role==='admin',pers:X.PERS,PROF:()=>PROF,$,esc,COL,USERS:()=>USERS,INT:()=>INT,OUT,iso,fr,TODAY,lvl,log,toast});EQV.init({geo:X.GEO,PEOPLE:()=>PERS.techs(),$,esc,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,okOf,eqSt,stOf,titleOf,intRow,isClosed,lvl,go,toast,log,iso,TODAY,me:()=>me.nom,addEq,removeEq,addInt});RAP.init({$,esc,fr,iso,TODAY,me:()=>me.nom,intCode,eqCode,titleOf,stOf,lieuPath:e=>EQV.lieuPath(e),LMRA:()=>LMRA,PLN,toast,log});RND.init({rcfg:X.RCFG,hist:X.HIST,people:()=>PERS.all().filter(p=>p.actif).map(p=>p.aff),ensureLoc:EQV.ensureLoc,locs:EQV.locs,locCode:EQV.locCode,locBat:EQV.locBat,locPath:EQV.locPath,bats:EQV.bats,$,esc,D:()=>D,EQ:()=>EQ,eqCode,intCode,fr,iso,TODAY,lvl,go,toast,log,addInt,addAnom,OUT,me:()=>me.nom});OTM.init({ots:X.OTS,$,esc,INT:()=>INT,EQ:()=>EQ,intCode,titleOf,stOf,isClosed,lvl,go,toast,log,iso,fr,TODAY,isoWeek,COL,CREN,PLN,TECHS:()=>PERS.techs(),me:()=>me.nom,lieuPath:e=>EQV.lieuPath(e)});PLN.init({plans:X.PL,$,esc,D:()=>D,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,isClosed,lvl,go,toast,log,iso,fr,TODAY,addInt,scanName,LMRA:()=>LMRA,cats:()=>EQV.cats(),lieuPath:EQV.lieuPath,techPath:EQV.techPath});for(const i of INT){const m=/^INT-(\d{4})-(\d+)$/.exec(i.ref||'');if(m)SEQ[m[1]]=Math.max(SEQ[m[1]]||0,+m[2])}
+function start(X,again){if(!again)D={rem:[]};ORG.init({$,esc,iso,TODAY,toast,log,PERS:()=>PERS.all(),canEdit:()=>lvl('param')>=3,openPerson:id=>PERS.openForm(id),changed:()=>SYNC.run()});ANA.init({$,esc,iso,fr,TODAY,go,toast,log,lvl,meId:()=>me&&me.id},X.VUES||[]);TEAMS.init({$,esc,toast,log,EQ:()=>EQ,PERS:()=>PERS.all(),geo:()=>EQV._dump(),afterSave:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}},X.TEAMS||[]);GRID.init({$,esc,fr,iso,TODAY,EQ:()=>EQ,INT:()=>INT,SET:()=>SET,eqCode,intCode,isClosed,canPlan,TECHS:()=>PERS.techs(),STM,addInt,go,toast,log,lieuPath:e=>EQV.lieuPath(e),changed:()=>SYNC.run(),rerender:gridRerender});STM.init({$,esc,fr,iso,TODAY,toast,log,lvl,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,stOf,isClosed,go,me:()=>me.nom,curInt:()=>view==='int'?cur:null,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}},X.STD||{S:X.ST||[]});EQ=X.EQ;INT=X.INT;ANOM=X.ANOM;USERS=X.USERS;for(const k in PROF)delete PROF[k];Object.assign(PROF,X.PROF);Object.assign(SET,X.SET);if(X.LMRA.length)LMRA=X.LMRA;me=X.me;const o=X.OUT;OUT.init({$,esc,fr,iso,TODAY,toast,getMe:()=>({name:me.nom,role:me.role}),lvl,log,openInts:()=>INT.filter(i=>!i.hist&&!i.real).slice(0,60).map(titleOf),isOutView:()=>view==='stock',refresh:()=>go(view,cur,false)},o);PLAN.init({techs:()=>PERS.techs(),$,esc,iso,TODAY,toast,lvl,log,INT:()=>INT,titleOf,COL,isoWeek,go,annual:()=>R.planA(annCur)});PERS.init({overBlock,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)},isAdmin:()=>me&&me.role==='admin',pers:X.PERS,PROF:()=>PROF,$,esc,COL,USERS:()=>USERS,INT:()=>INT,OUT,iso,fr,TODAY,lvl,log,toast});EQV.init({geo:X.GEO,PEOPLE:()=>PERS.techs(),$,esc,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,okOf,eqSt,stOf,titleOf,intRow,isClosed,lvl,go,toast,log,iso,TODAY,me:()=>me.nom,addEq,removeEq,addInt});RAP.init({$,esc,fr,iso,TODAY,me:()=>me.nom,intCode,eqCode,titleOf,stOf,lieuPath:e=>EQV.lieuPath(e),LMRA:()=>LMRA,PLN,toast,log});RND.init({rcfg:X.RCFG,hist:X.HIST,people:()=>PERS.all().filter(p=>p.actif).map(p=>p.aff),ensureLoc:EQV.ensureLoc,locs:EQV.locs,locCode:EQV.locCode,locBat:EQV.locBat,locPath:EQV.locPath,bats:EQV.bats,$,esc,D:()=>D,EQ:()=>EQ,eqCode,intCode,fr,iso,TODAY,lvl,go,toast,log,addInt,addAnom,OUT,me:()=>me.nom});OTM.init({ots:X.OTS,$,esc,INT:()=>INT,EQ:()=>EQ,intCode,titleOf,stOf,isClosed,lvl,go,toast,log,iso,fr,TODAY,isoWeek,COL,CREN,PLN,TECHS:()=>PERS.techs(),me:()=>me.nom,lieuPath:e=>EQV.lieuPath(e)});PLN.init({plans:X.PL,$,esc,D:()=>D,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,isClosed,lvl,go,toast,log,iso,fr,TODAY,addInt,scanName,LMRA:()=>LMRA,cats:()=>EQV.cats(),lieuPath:EQV.lieuPath,techPath:EQV.techPath});for(const i of INT){const m=/^INT-(\d{4})-(\d+)$/.exec(i.ref||'');if(m)SEQ[m[1]]=Math.max(SEQ[m[1]]||0,+m[2])}
   if(again){SYNC.resnap();return}
   SYNC.attach({VUES:()=>ANA._dump(),TEAMS:()=>TEAMS._dump(),STD:()=>STM._dump(),EQ:()=>EQ,INT:()=>INT,ANOM:()=>ANOM,PERS:()=>PERS._dump(),USERS:()=>USERS,GEO:()=>EQV._dump(),PL:()=>PLN._dump(),OTS:()=>OTM._dump(),RCFG:()=>RND._dump(),HIST:()=>RND._hist(),OUT:()=>OUT._dump(),SET:()=>SET,LMRA:()=>LMRA,PROF:()=>PROF,LOG:()=>LOG,me:()=>me,toast,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}});
   whoSel();go('home',null,false);DB.live({isMine:SYNC.isMine,onChange:liveEvt,onStatus:(st,err)=>{LIVEST=st;const d=$('#livedot');if(d){d.style.color=st==='SUBSCRIBED'?'var(--ok)':'var(--bad)';d.title='Mise à jour en direct : '+(st==='SUBSCRIBED'?'connectée':st+(err?' · '+(err.message||err):''))}if(st!=='SUBSCRIBED'&&st!=='CLOSED')toast('Direct indisponible : '+st+(err?' · '+(err.message||err):''))}});if(X.offline)toast('Hors réseau : données enregistrées sur cet appareil le '+new Date(X.savedAt).toLocaleString('fr-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'. Vos saisies seront envoyées au retour du réseau.')}
@@ -664,6 +662,12 @@ function pwdForm(forced,done){
     try{await DB.changePassword(a);if(forced){$('#auth').hidden=true;$('#auth').innerHTML='';done&&done()}else{$('#modal').innerHTML='';toast('Mot de passe changé')}}
     catch(e){w.innerHTML=`<div class="alert bad">${esc(e.message)}</div>`;$('#pwb').disabled=false;$('#pwb').textContent='Enregistrer'}};
 }
+/* ---------- droits particuliers dans la fiche personne (B3.5) ---------- */
+function overBlock(uid){const u=USERS.find(x=>x.id===uid);if(!u)return'<p class="mut">Les droits particuliers se règlent après le premier enregistrement de l\'utilisateur.</p>';if(u.role==='admin')return'<div class="alert ok">Administrateur : accès complet à tout.</div>';const ed=lvl('param')>=3;
+  return`<details><summary class="mut" style="cursor:pointer">Droits particuliers (exceptions au profil) · ${Object.keys(u.over).filter(k=>overOk(u.over[k])).length} actif(s)</summary><div class="scroll"><table style="margin-top:6px"><thead><tr><th>Module</th><th>Profil</th><th>Exception</th><th>Jusqu'au</th><th>Effectif</th></tr></thead><tbody>${MODS.map(([k,l])=>{const o=u.over[k],eff=lvlOf(u,k);return`<tr><td>${l}</td><td>${LV[profLvl(u,k)]}</td><td><select data-ov="${u.id}|${k}" ${ed?'':'disabled'} style="min-height:36px"><option value="">selon le profil</option>${LV.map((x,n)=>`<option value="${n}" ${o&&o.l===n?'selected':''}>${x}</option>`).join('')}</select></td><td><input type="date" data-ovf="${u.id}|${k}" value="${esc(o?.fin||'')}" ${!ed||!o?'disabled':''} style="min-height:36px"></td><td><span class="tag ${eff===0?'s-plan':eff>profLvl(u,k)?'s-att':'s-real'}">${LV[eff]}</span>${o&&!overOk(o)?' <span class="tag s-retard">expiré</span>':''}</td></tr>`}).join('')}</tbody></table></div></details>`}
+document.addEventListener('change',ev=>{const t=ev.target.closest('[data-ov],[data-ovf]');if(!t||!t.closest('#modal'))return;const[a,k]=(t.dataset.ov||t.dataset.ovf).split('|');const x=USERS.find(y=>y.id===a);if(!x)return;
+  if(t.dataset.ov!=null){if(t.value==='')delete x.over[k];else x.over[k]={l:+t.value,fin:x.over[k]?.fin||null};log('Droit particulier modifié',`${x.nom} · ${MODS.find(m=>m[0]===k)[1]} → ${t.value===''?'selon profil':LV[+t.value]}`)}else if(x.over[k]){x.over[k].fin=t.value||null}
+  const box=$('#ovbox');if(box){box.innerHTML=overBlock(a);box.querySelector('details').open=true}nav()});
 /* ---------- mise à jour en direct ---------- */
 let LIVE=false,LIVEST='',CONFLIT=null,LIVEMSG=[],pdown=false,lastAct=0;
 /* « en train de saisir » = formulaire ouvert, doigt posé (glisser du planning), ou champ de texte actif utilisé depuis moins de 10 s */
@@ -698,7 +702,7 @@ async function doLive(){if(living)return;living=true;try{
 setInterval(()=>{if(LIVE&&!typing())doLive()},1500);
 async function boot(){
   const A=$('#auth');const show=html=>{A.hidden=false;A.innerHTML=`<div class="authbox"><div class="row" style="gap:10px;margin-bottom:8px"><span class="logo">G</span><b style="font-size:20px">Mini GMAO</b></div>${html}<p class="mut" style="margin-top:18px;font-size:12.5px">${esc(GMAO_CONFIG.version)} · données hébergées dans l'UE (Supabase, Francfort)</p></div>`};
-  const loginForm=msg=>{show(`<h1 style="font-size:22px;margin:6px 0 14px">Connexion</h1>${msg?`<div class="alert bad">${esc(msg)}</div>`:''}<form id="lf"><div class="field"><label for="le">Adresse e-mail</label><input id="le" type="email" autocomplete="username" required></div><div class="field" style="margin-top:10px"><label for="lp">Mot de passe</label><input id="lp" type="password" autocomplete="current-password" required></div><button class="btn big" style="width:100%;margin-top:16px" id="lb">Se connecter</button></form><p class="mut" style="font-size:13px">Pas de compte ou mot de passe oublié ? Demandez à l'administrateur.</p>`);
+  const loginForm=msg=>{show(`<h1 style="font-size:22px;margin:6px 0 14px">Connexion</h1>${msg?`<div class="alert bad">${esc(msg)}</div>`:''}<form id="lf"><div class="field"><label for="le">Adresse e-mail</label><input id="le" type="email" autocomplete="username" required></div><div class="field" style="margin-top:10px"><label for="lp">Mot de passe</label><input id="lp" type="password" autocomplete="current-password" required></div><button class="btn big" style="width:100%;margin-top:16px" id="lb">Se connecter</button><details style="margin-top:12px"><summary class="mut" style="cursor:pointer">Mot de passe oublié ?</summary><p class="mut" style="margin:8px 0 0">Demandez à un administrateur de la GMAO : dans <b>Paramètres › Personnes</b>, il ouvre votre fiche et clique sur <b>« Nouveau mot de passe »</b>. Vous recevez un mot de passe provisoire, à changer à la connexion suivante.</p></details></form><p class="mut" style="font-size:13px">Pas de compte ou mot de passe oublié ? Demandez à l'administrateur.</p>`);
     $('#lf').onsubmit=async ev=>{ev.preventDefault();$('#lb').disabled=true;$('#lb').textContent='Connexion…';try{await DB.login($('#le').value.trim(),$('#lp').value);loadAll()}catch(e){loginForm(/invalid/i.test(e.message)?'E-mail ou mot de passe incorrect.':'Connexion impossible : '+e.message)}};setTimeout(()=>$('#le')?.focus(),50)};
   const loadAll=async()=>{show(`<h1 style="font-size:22px;margin:6px 0 14px">Chargement…</h1><p id="lstep" class="mut">Connexion à la base</p><div class="lbar"><div></div></div>`);
     try{const X=await DB.load(t=>{const e=$('#lstep');if(e)e.textContent=t+'…'});

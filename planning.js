@@ -5,7 +5,7 @@ window.PLAN = (() => {
   const SLOT = 26;                 // hauteur d'un créneau de 30 min (px)
   const H0 = 5 * 60, H1 = 22 * 60; // 05:00 → 22:00, comme la feuille « Planning hebdo »
   const DISPO = 7.6;               // heures disponibles par jour (38 h / 5 j)
-  const TECHS = () => { const t = C.techs(), m = st.team && window.TEAMS ? TEAMS.memberNames(st.team) : null; return m ? t.filter(x => m.includes(x)) : t; };
+  const TECHS = () => { const t = C.techs(), m = st.team === '__mine' ? (window.mineNames ? window.mineNames() : []) : st.team && window.TEAMS ? TEAMS.memberNames(st.team) : null; return m ? t.filter(x => m.includes(x)) : t; };
   const CREN0 = { P1: '06:00', P0: '08:00', P2: '16:30' };
   const st = { mode: null, tech: 'Peter', day: null, we: false, q: '', cat: '', bat: '', only: 'tous' };
   const toMin = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
@@ -64,7 +64,7 @@ window.PLAN = (() => {
     $('#main').innerHTML = `<h1>Planning</h1>
     <div class="tabs">${[['jour', 'Jour'], ['semaine', 'Semaine'], ['equipe', 'Équipe'], ['annuel', 'Vue annuelle']].map(([k, l]) => `<button data-pm="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${st.mode === 'annuel' ? '' : `<div class="row" style="margin-top:12px">
-      ${window.TEAMS && TEAMS.all().length ? `<select id="pteam" class="who" style="max-width:none"><option value="">Toutes les équipes</option>${TEAMS.all().filter(t => t.actif).map(t => `<option value="${t.id}" ${t.id === st.team ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>` : ''}
+      ${(window.TEAMS && TEAMS.all().length) || (window.mineNames && window.mineNames().length) ? `<select id="pteam" class="who" style="max-width:none"><option value="">Toutes les équipes</option>${window.mineNames && window.mineNames().length ? `<option value="__mine" ${st.team === '__mine' ? 'selected' : ''}>Mes collaborateurs (${window.mineNames().length})</option>` : ''}${(window.TEAMS ? TEAMS.all() : []).filter(t => t.actif).map(t => `<option value="${t.id}" ${t.id === st.team ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>` : ''}
       ${st.mode !== 'equipe' ? `<select id="ptech" class="who" style="max-width:none">${TECHS().map(t => `<option ${t === st.tech ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}
       <button class="btn sec" data-pn="${-step}" aria-label="Précédent">←</button><button class="btn sec" data-pn="0">Aujourd'hui</button><button class="btn sec" data-pn="${step}" aria-label="Suivant">→</button>
       <input type="date" id="pdate" value="${st.day}" style="min-height:46px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--card)">

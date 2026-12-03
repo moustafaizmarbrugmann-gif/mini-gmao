@@ -173,6 +173,16 @@ nav.nav button.subn{min-height:36px;font-size:14px;padding:6px 14px 6px 48px;col
 .gst{display:none}@media (max-width:700px){.gtab .g0{width:150px;min-width:150px;max-width:150px}.gtab .g1{display:none}.gst{display:inline-block;padding:0 4px;font-size:10px;margin-right:3px}}
 @supports not (color:color-mix(in srgb,red,blue)){
 .pcol{background-image:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 26px)}.gtab th,.gtab td{border-right-color:var(--line)}.gtab .gcur{box-shadow:inset 0 0 0 9999px rgba(11,87,208,.10)}}
+
+/* B3.8 rondes : cadres alignés, lignes d'appels de même hauteur */
+.rsb>.field{margin-bottom:12px}
+.rgrid{align-items:stretch}
+.rf-l{min-height:2.7em}
+.rf-f{min-height:1.3em}
+.rf>input,.rf>select,.rf>textarea,.rf>.rck{margin-top:auto}
+.rcalls td{vertical-align:middle}
+.rcalls input,.rcalls textarea{display:block;height:44px;min-height:44px;max-height:44px;box-sizing:border-box;margin:0}
+.rcalls textarea{resize:none;overflow:auto;line-height:1.35}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -189,25 +199,25 @@ nav.nav button.subn{min-height:36px;font-size:14px;padding:6px 14px 6px 48px;col
   <main id="main"><p class="mut">Chargement des données…</p></main>
 </div>
 <div id="modal"></div>
-<script src="jspdf.umd.min.js?v=b37-1"></script>
-<script src="supabase.js?v=b37-1"></script>
-<script src="config.js?v=b37-1"></script>
-<script src="db.js?v=b37-1"></script>
-<script src="sync.js?v=b37-1"></script>
-<script src="outillage.js?v=b37-1"></script>
-<script src="planning.js?v=b37-1"></script>
-<script src="equip.js?v=b37-1"></script>
-<script src="plans.js?v=b37-1"></script>
-<script src="personnes.js?v=b37-1"></script>
-<script src="ot.js?v=b37-1"></script>
-<script src="rondes.js?v=b37-1"></script>
-<script src="rapport.js?v=b37-1"></script>
-<script src="soustraitants.js?v=b37-1"></script>
-<script src="equipes.js?v=b37-1"></script>
-<script src="chart.umd.min.js?v=b37-1"></script>
-<script src="analyses.js?v=b37-1"></script>
-<script src="organigramme.js?v=b37-1"></script>
-<script src="grille.js?v=b37-1"></script>
+<script src="jspdf.umd.min.js?v=b38-1"></script>
+<script src="supabase.js?v=b38-1"></script>
+<script src="config.js?v=b38-1"></script>
+<script src="db.js?v=b38-1"></script>
+<script src="sync.js?v=b38-1"></script>
+<script src="outillage.js?v=b38-1"></script>
+<script src="planning.js?v=b38-1"></script>
+<script src="equip.js?v=b38-1"></script>
+<script src="plans.js?v=b38-1"></script>
+<script src="personnes.js?v=b38-1"></script>
+<script src="ot.js?v=b38-1"></script>
+<script src="rondes.js?v=b38-1"></script>
+<script src="rapport.js?v=b38-1"></script>
+<script src="soustraitants.js?v=b38-1"></script>
+<script src="equipes.js?v=b38-1"></script>
+<script src="chart.umd.min.js?v=b38-1"></script>
+<script src="analyses.js?v=b38-1"></script>
+<script src="organigramme.js?v=b38-1"></script>
+<script src="grille.js?v=b38-1"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -647,9 +657,9 @@ $('#who').onclick=async ev=>{if(ev.target.id==='livedot'){toast(ev.target.title)
 function start(X,again){if(!again)D={rem:[]};if(window.ORG)ORG.init({$,esc,iso,TODAY,toast,log,PERS:()=>PERS.all(),canEdit:()=>lvl('param')>=3,openPerson:id=>PERS.openForm(id),changed:()=>SYNC.run()});ANA.init({$,esc,iso,fr,TODAY,go,toast,log,lvl,meId:()=>me&&me.id},X.VUES||[]);TEAMS.init({iso,TODAY,$,esc,toast,log,EQ:()=>EQ,PERS:()=>PERS.all(),geo:()=>EQV._dump(),afterSave:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}},X.TEAMS||[]);GRID.init({$,esc,fr,iso,TODAY,EQ:()=>EQ,INT:()=>INT,SET:()=>SET,eqCode,intCode,isClosed,canPlan,TECHS:()=>PERS.techs(),STM,addInt,go,toast,log,lieuPath:e=>EQV.lieuPath(e),changed:()=>SYNC.run(),rerender:gridRerender});STM.init({$,esc,fr,iso,TODAY,toast,log,lvl,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,stOf,isClosed,go,me:()=>me.nom,curInt:()=>view==='int'?cur:null,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}},X.STD||{S:X.ST||[]});EQ=X.EQ;INT=X.INT;ANOM=X.ANOM;USERS=X.USERS;for(const k in PROF)delete PROF[k];Object.assign(PROF,X.PROF);Object.assign(SET,X.SET);if(X.LMRA.length)LMRA=X.LMRA;me=X.me;const o=X.OUT;OUT.init({$,esc,fr,iso,TODAY,toast,getMe:()=>({name:me.nom,role:me.role}),lvl,log,openInts:()=>INT.filter(i=>!i.hist&&!i.real).slice(0,60).map(titleOf),isOutView:()=>view==='stock',refresh:()=>go(view,cur,false)},o);PLAN.init({techs:()=>PERS.techs(),$,esc,iso,TODAY,toast,lvl,log,INT:()=>INT,titleOf,COL,isoWeek,go,annual:()=>R.planA(annCur)});PERS.init({SET:()=>SET,overBlock,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)},isAdmin:()=>me&&me.role==='admin',pers:X.PERS,PROF:()=>PROF,$,esc,COL,USERS:()=>USERS,INT:()=>INT,OUT,iso,fr,TODAY,lvl,log,toast});EQV.init({geo:X.GEO,PEOPLE:()=>PERS.techs(),$,esc,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,okOf,eqSt,stOf,titleOf,intRow,isClosed,lvl,go,toast,log,iso,TODAY,me:()=>me.nom,addEq,removeEq,addInt});RAP.init({$,esc,fr,iso,TODAY,me:()=>me.nom,intCode,eqCode,titleOf,stOf,lieuPath:e=>EQV.lieuPath(e),LMRA:()=>LMRA,PLN,toast,log});RND.init({rcfg:X.RCFG,hist:X.HIST,people:()=>PERS.all().filter(p=>p.actif).map(p=>p.aff),ensureLoc:EQV.ensureLoc,locs:EQV.locs,locCode:EQV.locCode,locBat:EQV.locBat,locPath:EQV.locPath,bats:EQV.bats,$,esc,D:()=>D,EQ:()=>EQ,eqCode,intCode,fr,iso,TODAY,lvl,go,toast,log,addInt,addAnom,OUT,me:()=>me.nom});OTM.init({ots:X.OTS,$,esc,INT:()=>INT,EQ:()=>EQ,intCode,titleOf,stOf,isClosed,lvl,go,toast,log,iso,fr,TODAY,isoWeek,COL,CREN,PLN,TECHS:()=>PERS.techs(),me:()=>me.nom,lieuPath:e=>EQV.lieuPath(e)});PLN.init({plans:X.PL,$,esc,D:()=>D,EQ:()=>EQ,INT:()=>INT,eqCode,intCode,isClosed,lvl,go,toast,log,iso,fr,TODAY,addInt,scanName,LMRA:()=>LMRA,cats:()=>EQV.cats(),lieuPath:EQV.lieuPath,techPath:EQV.techPath});for(const i of INT){const m=/^INT-(\d{4})-(\d+)$/.exec(i.ref||'');if(m)SEQ[m[1]]=Math.max(SEQ[m[1]]||0,+m[2])}
   if(again){SYNC.resnap();return}
   SYNC.attach({VUES:()=>ANA._dump(),TEAMS:()=>TEAMS._dump(),STD:()=>STM._dump(),EQ:()=>EQ,INT:()=>INT,ANOM:()=>ANOM,PERS:()=>PERS._dump(),USERS:()=>USERS,GEO:()=>EQV._dump(),PL:()=>PLN._dump(),OTS:()=>OTM._dump(),RCFG:()=>RND._dump(),HIST:()=>RND._hist(),OUT:()=>OUT._dump(),SET:()=>SET,LMRA:()=>LMRA,PROF:()=>PROF,LOG:()=>LOG,me:()=>me,toast,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}});
-  whoSel();go('home',null,false);verCheck();DB.live({isMine:SYNC.isMine,onChange:liveEvt,onStatus:(st,err)=>{LIVEST=st;const d=$('#livedot');if(d){d.style.color=st==='SUBSCRIBED'?'var(--ok)':'var(--bad)';d.title='Mise à jour en direct : '+(st==='SUBSCRIBED'?'connectée':st+(err?' · '+(err.message||err):''))}if(st!=='SUBSCRIBED'&&st!=='CLOSED')toast('Direct indisponible : '+st+(err?' · '+(err.message||err):''))}});if(X.offline)toast('Hors réseau : données enregistrées sur cet appareil le '+new Date(X.savedAt).toLocaleString('fr-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'. Vos saisies seront envoyées au retour du réseau.')}
+  whoSel();go('home',null,false);verCheck();if(window.RND&&RND.migrate&&RND.migrate())SYNC.run();DB.live({isMine:SYNC.isMine,onChange:liveEvt,onStatus:(st,err)=>{LIVEST=st;const d=$('#livedot');if(d){d.style.color=st==='SUBSCRIBED'?'var(--ok)':'var(--bad)';d.title='Mise à jour en direct : '+(st==='SUBSCRIBED'?'connectée':st+(err?' · '+(err.message||err):''))}if(st!=='SUBSCRIBED'&&st!=='CLOSED')toast('Direct indisponible : '+st+(err?' · '+(err.message||err):''))}});if(X.offline)toast('Hors réseau : données enregistrées sur cet appareil le '+new Date(X.savedAt).toLocaleString('fr-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'. Vos saisies seront envoyées au retour du réseau.')}
 /* B3.7 : à la première ouverture d'une nouvelle version, l'admin peut télécharger une sauvegarde complète */
-const NEWS={'B3.7':['Protection des données : les réglages ne sont jamais écrasés par une mise à jour (fusion)','Garde-fou : une suppression de plus de 5 lignes d\'un coup demande une confirmation','Sauvegarde proposée à chaque nouvelle version','Organigramme : disposition horizontale / verticale (tout, par niveau, par carte)']};
+const NEWS={'B3.8':['Ronde du matin : titre « équipe 6:30 - 14:30 », 5 lignes d\'appels de même hauteur, champ « Nom » retiré, « 14 h » devient « Infos transmises à la personne du soir »','Rondes : cadres réalignés ; liste Technicien selon la règle des personnes inactives','Paramètres › Rondes : boutons JSON / V30 retirés, seuils « auto » à valider en un clic'],'B3.7':['Protection des données : les réglages ne sont jamais écrasés par une mise à jour (fusion)','Garde-fou : une suppression de plus de 5 lignes d\'un coup demande une confirmation','Sauvegarde proposée à chaque nouvelle version','Organigramme : disposition horizontale / verticale (tout, par niveau, par carte)']};
 function verCheck(){let old=null;const v=(window.GMAO_CONFIG||{}).version||'';try{old=localStorage.getItem('gmao-version-vue')}catch(e){}
   const ok=()=>{try{localStorage.setItem('gmao-version-vue',v)}catch(e){}};
   if(!old||old===v){ok();return}

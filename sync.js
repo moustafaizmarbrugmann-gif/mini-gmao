@@ -76,6 +76,9 @@ window.SYNC = (() => {
     paint();
   }
   let MV = 0, LG = 0;
+  /* garde-fou anti-suppression : au-delà de BULK lignes supprimées d'un coup dans une même table, confirmation obligatoire */
+  const BULK = 5, BLK = []; let allowBulk = false;
+  const LBL = { lieux: 'Lieux', techniques: 'Techniques', equipements: 'Équipements', interventions: 'Interventions', personnes: 'Personnes', rondes: 'Rondes', outils: 'Outils', anomalies: 'Anomalies', ordres_travail: 'Ordres de travail', plans: 'Plans', sous_traitants: 'Sous-traitants', equipes: 'Équipes', fichiers: 'Photos et fichiers', consommables: 'Consommables' };
   function later() { clearTimeout(timer); timer = setTimeout(run, 700); }
 
   /* ---------- file d'attente ---------- */
@@ -100,14 +103,25 @@ window.SYNC = (() => {
         for (const [kk, v] of cur) { const s = JSON.stringify(v.r); if (!old.has(kk) || v.o._new) ins.push([kk, v, s]); else if (old.get(kk) !== s) { queue({ t: d.t, kind: 'update', key: d.key, val: kk, row: v.r, omit: (d.newOmit || []).filter(c => c !== d.key) }); old.set(kk, s); } }
         if (d.order) ins.sort((a, b) => d.order(a[1].o) - d.order(b[1].o));
         for (const [kk, v, s] of ins) { queue({ t: d.t, kind: 'insert', key: d.key, val: kk, row: v.r, omit: d.newOmit || [], wasNew: !!v.o._new }); delete v.o._new; old.set(kk, s); }
-        if (!d.noDelete) for (const kk of [...old.keys()]) if (!cur.has(kk)) { queue({ t: d.t, kind: 'delete', key: d.key, val: kk }); old.delete(kk); }
+        if (!d.noDelete) { const dels = [...old.keys()].filter(kk => !cur.has(kk));
+          /* garde-fou : une disparition massive de lignes n'est envoyée qu'après confirmation */
+          if (dels.length > BULK && !allowBulk) BLK.push({ d, dels, old });
+          else for (const kk of dels) { queue({ t: d.t, kind: 'delete', key: d.key, val: kk }); old.delete(kk); } }
         snap[d.t] = old;
       }
+      let reload = false;
+      if (BLK.length) { const b = BLK.splice(0);
+        const txt = b.map(x => `• ${x.dels.length} ligne(s) dans « ${LBL[x.d.t] || x.d.t} »`).join('\n');
+        if (confirm(`Attention : cet enregistrement supprimerait\n${txt}\n\nOK = je confirme ces suppressions.\nAnnuler = rien n'est supprimé et les données sont rechargées depuis la base.`))
+          b.forEach(x => x.dels.forEach(kk => { queue({ t: x.d.t, kind: 'delete', key: x.d.key, val: kk }); x.old.delete(kk); }));
+        else { reload = true; st.err.unshift({ t: 'garde-fou', msg: 'suppression massive bloquée', at: new Date().toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }) }); } }
+      allowBulk = false;
       const M = G.OUT().MVT || []; if (M.length > MV) { queue({ t: 'mouvements_stock', kind: 'append', rows: M.slice(0, M.length - MV).reverse().map(m => ({ ref: m.ref, quantite: m.q, reste: m.reste ?? null, par: pid(m.qui), origine: nz(m.src), intervention_id: iid(m.intId) })) }); MV = M.length; }
       const L = G.LOG(); if (L.length > LG) { const me = G.me(); queue({ t: 'journal', kind: 'append', quiet: true, rows: L.slice(0, L.length - LG).reverse().map(l => ({ qui: me?.id, action: l.a, detail: l.d == null ? null : String(l.d) })) }); LG = L.length; }
       await saveOB();
       const adopted = await flushOB();
       if (adopted) G.refresh();
+      if (reload) { G.toast('Suppression bloquée : rechargement des données…'); setTimeout(() => location.reload(), 1500); }
     } catch (e) { console.error(e); }
     busy = false; paint();
     if (again) later();
@@ -153,6 +167,13 @@ window.SYNC = (() => {
     else if (op.kind === 'insert') { mark(`${op.t}:${op.row[op.key]}`); if (op.t === 'equipements') mark(`equipements:n:${op.row.nom}`); }
     else mark(`${op.t}:${op.val}`);
   }
+  /* paramétrage : fusion avec la valeur en base (les réglages inconnus de cette version sont conservés) */
+  async function mergePar(r) {
+    const isO = v => v && typeof v === 'object' && !Array.isArray(v);
+    if (!isO(r.valeur)) return;
+    const { data, error } = await sb().from('parametres').select('valeur').eq('cle', r.cle); if (NET(error)) return 'net';
+    const v = data && data[0] && data[0].valeur; if (isO(v)) r.valeur = { ...v, ...r.valeur };
+  }
   async function send(op) {
     markOp(op);
     try {
@@ -169,6 +190,7 @@ window.SYNC = (() => {
       }
       if (op.kind === 'update') {
         const r = { ...op.row }; (op.omit || []).forEach(c => delete r[c]);
+        if (op.t === 'parametres' && await mergePar(r) === 'net') return 'net';
         const { data, error } = await q().update(r).eq(op.key, op.val).select(op.key); if (NET(error)) return 'net';
         if (error) handle(error, op.t); else if (!data.length) handle({ message: 'refusé par vos droits' }, op.t); return 'ok';
       }
@@ -177,6 +199,7 @@ window.SYNC = (() => {
       let { data, error } = await q().insert(r).select().single(); if (NET(error)) return 'net';
       if (error && /duplicate key/i.test(error.message)) {
         const u = { ...r, [op.key]: op.row[op.key] }; if (!op.wasNew) Object.assign(u, op.row);
+        if (op.t === 'parametres' && await mergePar(u) === 'net') return 'net';
         ({ error } = await q().upsert(u, { onConflict: op.key })); if (NET(error)) return 'net'; if (error) handle(error, op.t); return 'ok';
       }
       if (error) { handle(error, op.t); return 'ok'; }
@@ -210,5 +233,5 @@ window.SYNC = (() => {
   }
   async function idle() { for (let n = 0; n < 300 && (busy || flushing); n++) await new Promise(r => setTimeout(r, 100)); }
   function resnap() { for (const d of T) { const m = current(d); snap[d.t] = new Map([...m].map(([kk, v]) => [kk, JSON.stringify(v.r)])); } MV = (G.OUT().MVT || []).length; }
-  return { isMine, idle, resnap, attach, run, flush: run, replayStored, pending: () => OB.length, state: () => st, clearErr: () => { st.err = []; paint(); } };
+  return { allowBulk: () => { allowBulk = true; }, isMine, idle, resnap, attach, run, flush: run, replayStored, pending: () => OB.length, state: () => st, clearErr: () => { st.err = []; paint(); } };
 })();

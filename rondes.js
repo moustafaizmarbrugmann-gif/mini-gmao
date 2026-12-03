@@ -147,6 +147,11 @@ window.RND = (() => {
     bindForm(k);
   }
   function stamp(d, key) { if (!d.ts[key]) { d.ts[key] = now(); const t = document.querySelector(`[data-ts="${CSS.escape(key)}"]`); if (t) t.textContent = 'encodé ' + d.ts[key]; } d.at = C.fr(C.iso(new Date())) + ' ' + now(); }
+  /* appels : la ligne grandit avec le texte « Problème et solution », toutes ses cases à la même hauteur */
+  function fitRow(tr) {
+    if (!tr) return; const ta = tr.querySelector('textarea'), els = tr.querySelectorAll('input,textarea'); if (!ta) return;
+    ta.style.height = '44px'; const h = Math.max(44, ta.scrollHeight + 2); els.forEach(e => e.style.height = h + 'px');
+  }
   function bindForm(k) {
     const f = F(k), d = D(k), M = $('#main'), prev = d.edit ? lastOf(k, HIST.find(h => h.id === d.edit)) : lastOf(k);
     const FX = Object.fromEntries(flat(f).map(x => [x.key, x]));
@@ -155,9 +160,9 @@ window.RND = (() => {
       if (t.dataset.rk) { const key = t.dataset.rk; d.vals[key] = t.type === 'checkbox' ? (t.checked ? 'Oui' : '') : t.value; stamp(d, key); const hp = M.querySelector(`[data-hp="${CSS.escape(key)}"]`); if (hp && FX[key]) hp.innerHTML = hint(f, d, FX[key], prev);
         const x = FX[key]; if (ev.type === 'change' && x && (x.min != null || x.max != null || x.ref || flat(f).some(y => y.ref === key))) rer(); return; }
       if (t.dataset.rr) { const j = +t.dataset.rr, c = t.dataset.c; d.rows[j][c] = t.value; if (!d.ts[j + '.' + c]) d.ts[j + '.' + c] = now(); if (ev.type === 'change' && (c === 'sel_kg' || f.columns.find(x => x.key === c && (x.min != null || x.max != null)))) rer(); return; }
-      if (t.dataset.ap) { const [s, j, ck] = t.dataset.ap.split('|'); d.appels[s][+j][ck] = t.value; return; }
+      if (t.dataset.ap) { const [s, j, ck] = t.dataset.ap.split('|'); d.appels[s][+j][ck] = t.value; if (t.tagName === 'TEXTAREA') fitRow(t.closest('tr')); return; }
     };
-    M.oninput = onv;
+    M.oninput = onv; M.querySelectorAll('.rcalls tbody tr').forEach(fitRow);
     M.onchange = ev => { const t = ev.target; onv(ev);
       if (t.id === 'rf_type') { return C.go('ronde', t.value, false); }
       if (t.id === 'rf_date') d.date = t.value; if (t.id === 'rf_tech') d.tech = t.value; if (t.id === 'rf_note') d.note = t.value;

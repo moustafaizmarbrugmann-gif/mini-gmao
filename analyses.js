@@ -65,9 +65,10 @@ window.ANA = (() => {
   }
   /* rondes manquantes selon la fréquence écrite sur la ronde */
   function missing(fk, [t0, t1]) { /* à partir de la première ronde enregistrée */
-    const f = R().F(fk), q = String(f?.freq || '').toLowerCase(), HH = R()._hist().filter(h => h.form === fk), done = new Set(HH.map(h => h.date)), out = [], end = Math.min(t1, new Date(C.TODAY).setHours(23, 59, 59, 0));
+    const f = R().F(fk), q = [f?.periode, f?.freq, f?.nom].filter(Boolean).join(' ').toLowerCase(), HH = R()._hist().filter(h => h.form === fk), done = new Set(HH.map(h => h.date)), out = [], end = Math.min(t1, new Date(C.TODAY).setHours(23, 59, 59, 0));
     if (!HH.length) return out; const first = new Date(HH.map(h => h.date).sort()[0] + 'T00:00').getTime(); t0 = Math.max(t0, first);
-    if (/quotid|journ/.test(q)) for (let t = new Date(t0).setHours(0, 0, 0, 0); t <= end; t += DAY) { const d = new Date(t), w = d.getDay(); if (w && w < 6 && !done.has(iso(d))) out.push([t, t + DAY]); }
+    /* périodicité : samedi / hebdomadaire d'abord, sinon quotidienne (lundi-vendredi) pour les rondes d'équipe */
+    if (/quotid|journ|équipe|equipe|matin|soir/.test(q) && !/samedi|hebdo|semaine/.test(q)) for (let t = new Date(t0).setHours(0, 0, 0, 0); t <= end; t += DAY) { const d = new Date(t), w = d.getDay(); if (w && w < 6 && !done.has(iso(d))) out.push([t, t + DAY]); }
     else if (/hebdo|samedi|semaine/.test(q)) { const m = new Date(t0); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); for (let t = m.getTime(); t <= end; t += 7 * DAY) { let ok = false; for (let k = 0; k < 7; k++) if (done.has(iso(new Date(t + k * DAY)))) ok = true; if (!ok && t + 7 * DAY <= end + DAY) out.push([Math.max(t, t0), t + 7 * DAY]); } }
     return out;
   }

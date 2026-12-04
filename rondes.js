@@ -61,7 +61,7 @@ window.RND = (() => {
     return out;
   }
   const F = k => CFG.forms[k];
-  const flat = f => f.layout === 'table' ? [] : f.sections.flatMap(s => s.mode === 'matrice' ? [...s.cols.flatMap(c => s.rows.map(r => ({ ...r, key: c.key + '_' + r.key, label: c.label + ' – ' + r.label, sec: s }))), ...s.fields.map(x => ({ ...x, sec: s }))] : s.mode === 'appels' ? [] : s.fields.map(x => ({ ...x, sec: s })));
+  const flat = f => f.layout === 'table' ? [] : f.sections.flatMap(s => s.mode === 'matrice' ? [...s.cols.flatMap(c => s.rows.map(r => ({ ...r, ...(c.type ? { type: c.type, options: c.options || [], min: null, max: null } : {}), key: c.key + '_' + r.key, label: c.label + ' – ' + r.label, sec: s }))), ...s.fields.map(x => ({ ...x, sec: s }))] : s.mode === 'appels' ? [] : s.fields.map(x => ({ ...x, sec: s })));
   const lastOf = (k, before) => HIST.filter(h => h.form === k && h !== before).at(-1);
 
   /* ---------- brouillon ---------- */
@@ -133,7 +133,7 @@ window.RND = (() => {
         const closed = st.closed[k][s.id], keys = s.mode === 'matrice' ? [...s.cols.flatMap(c => s.rows.map(r => c.key + '_' + r.key)), ...s.fields.map(x => x.key)] : s.mode === 'appels' ? [] : s.fields.map(x => x.key);
         const nf = s.mode === 'appels' ? (d.appels[s.id] || []).filter(a => a.probleme_solution || a.bon).length : keys.filter(x => filled(d.vals[x])).length, tot = s.mode === 'appels' ? (d.appels[s.id] || []).length : keys.length;
         let inner = '';
-        if (s.mode === 'matrice') inner = `<div class="scroll"><table class="rmat"><thead><tr><th></th><th class="mut">Cible</th>${s.cols.map(c => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr><th>${esc(r.label)}</th><td class="mut">${esc(r.cible || (r.min != null || r.max != null ? `${r.min ?? ''}–${r.max ?? ''}` : ''))}</td>${s.cols.map(c => { const key = c.key + '_' + r.key; return `<td class="${bad.has(key) ? 'rbad' : ''}">${input({ ...r, key, label: c.label + ' ' + r.label }, d.vals[key], ed, `data-rk="${esc(key)}"`)}<div class="rts" data-ts="${esc(key)}">${d.ts[key] ? esc(d.ts[key]) : ''}</div></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>${s.fields.length ? `<div class="rgrid" style="margin-top:10px">${s.fields.map(x => box(f, d, x, prev, ed, bad)).join('')}</div>` : ''}`;
+        if (s.mode === 'matrice') inner = `<div class="scroll"><table class="rmat"><thead><tr><th></th><th class="mut">${esc(s.cibleLabel || 'Cible')}</th>${s.cols.map(c => `<th${c.type === 'checkbox' ? ' style="width:96px"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr><th>${esc(r.label)}</th><td class="mut">${esc(r.cible || (r.min != null || r.max != null ? `${r.min ?? ''}–${r.max ?? ''}` : ''))}</td>${s.cols.map(c => { const key = c.key + '_' + r.key; return `<td class="${bad.has(key) ? 'rbad' : ''}">${input({ ...r, ...(c.type ? { type: c.type, options: c.options || [], min: null, max: null } : {}), key, label: c.label + ' ' + r.label }, d.vals[key], ed, `data-rk="${esc(key)}"`)}<div class="rts" data-ts="${esc(key)}">${d.ts[key] ? esc(d.ts[key]) : ''}</div></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>${s.fields.length ? `<div class="rgrid" style="margin-top:10px">${s.fields.map(x => box(f, d, x, prev, ed, bad)).join('')}</div>` : ''}`;
         else if (s.mode === 'appels') inner = `<div class="scroll"><table class="rtab rcalls"><thead><tr>${CALLC.map(([, l]) => `<th>${l}</th>`).join('')}<th></th></tr></thead><tbody>${(d.appels[s.id] || []).map((a, j) => `<tr>${CALLC.map(([ck, , t]) => `<td>${t === 'textarea' ? `<textarea rows="1" data-ap="${s.id}|${j}|${ck}" ${ed ? '' : 'disabled'}>${esc(a[ck] || '')}</textarea>` : t === 'bat' ? `<input list="rd_bat" data-ap="${s.id}|${j}|${ck}" value="${esc(a[ck] || '')}" ${ed ? '' : 'disabled'}>` : `<input type="${t}" data-ap="${s.id}|${j}|${ck}" value="${esc(a[ck] || '')}" ${ed ? '' : 'disabled'}>`}</td>`).join('')}<td>${a.int ? `<span class="tag s-real">${esc(a.int)}</span>` : ed && (a.probleme_solution || '').trim() ? `<button class="btn sec s" data-ac="${s.id}|${j}">→ Correctif</button>` : ''}</td></tr>`).join('')}</tbody></table></div><datalist id="rd_bat">${C.bats().map(b => `<option value="${esc(b)}">`).join('')}</datalist>${ed ? `<button class="btn sec s" data-ra="addcall" data-s="${s.id}" style="margin-top:8px">+ Ajouter une ligne</button>` : ''}`;
         else inner = `<div class="rgrid">${s.fields.map(x => box(f, d, x, prev, ed, bad)).join('')}</div>`;
         return `<section class="rsec ${closed ? 'closed' : ''}"><button class="rsh" data-sec="${s.id}" aria-expanded="${!closed}"><span class="rst"><b>${esc(s.title)}</b><span class="mut">${esc([s.subtitle, s.lieu ? 'Local ' + C.locCode(s.lieu) : ''].filter(Boolean).join(' · '))}</span></span><span class="tag ${nf && nf === tot ? 's-real' : nf ? 's-cours' : 's-plan'}">${nf} / ${tot}</span><span class="chev">${closed ? '▸' : '▾'}</span></button>
@@ -330,8 +330,73 @@ window.RND = (() => {
   }
 
   const render = p => !p ? renderList() : F(p) ? renderForm(p) : renderOne(p);
+
+  /* B3.10 : Ronde du soir, Ronde du samedi et GTC/QOP construites d'après les fiches papier.
+     Appliqué une seule fois, et uniquement aux rondes encore vides (structure de départ V30). */
+  const isEmptyForm = g => g && g.layout !== 'table' && (g.sections || []).length === 2 && g.sections[0].title === 'Informations générales' && g.sections[0].subtitle === 'Structure de départ à adapter';
+  const Fd = (key, label, type = 'text', o = {}) => ({ cmp: '', key, max: o.max ?? null, min: o.min ?? null, ref: '', type, unit: o.unit || '', wide: !!o.wide, label, sauto: o.min != null || o.max != null, options: o.opts || (type === 'select' ? ['Oui', 'Non'] : []), placeholder: o.ph || '' });
+  const Rw = (key, label, type, o = {}) => ({ ph: o.ph || '', key, max: o.max ?? null, min: o.min ?? null, type, unit: o.unit || '', cible: o.cible || '', label, sauto: o.min != null || o.max != null, options: o.opts || [] });
+  const Sec = (title, mode, x = {}) => ({ eq: null, id: '', lieu: x.lieu || null, mode, title, fields: x.fields || [], warning: x.warning || '', subtitle: x.subtitle || '', ...(x.cols ? { cols: x.cols, rows: x.rows } : {}), ...(x.lignes ? { lignes: x.lignes } : {}), ...(x.cibleLabel ? { cibleLabel: x.cibleLabel } : {}) });
+  function newForms(M) {
+    const cl = o => JSON.parse(JSON.stringify(o));
+    /* section de la Ronde du matin qui contient le champ (ou la colonne) donné : on reprend sa version actuelle */
+    const fromM = (key, edit) => { const sc = (M && M.sections || []).find(sc => (sc.fields || []).some(x => x.key === key) || (sc.cols || []).some(c => c.key === key) || (sc.mode === key)); if (!sc) return null; const c = cl(sc); if (edit) edit(c); return c; };
+    const head = team => fromM('heure_controle', c => { c.subtitle = 'C.H.U. Brugmann site Victor Horta – Centrale d’énergie – ' + team; c.fields = c.fields.filter(x => x.key !== 'nom_rondeur'); });
+    const YN = ['Oui', 'Non'], KEY = { opts: ['Auto', 'Off', 'On'] }, BAT = { opts: ['Vert', 'Rouge'] }, OKN = { opts: ['OK', 'NOK'] };
+    const ye = Sec('Bâtiment YE – groupes électrogènes', 'champs', { subtitle: 'Clé sur auto (off / on : pas OK) · batteries : vert OK, rouge pas OK', fields: [
+      Fd('ye_d1_cle', 'D1 – clé', 'select', KEY), Fd('ye_d1_heures', 'D1 – heures de service', 'number', { unit: 'h' }), Fd('ye_d1_batt1', 'D1 – batterie 1', 'select', BAT), Fd('ye_d1_batt2', 'D1 – batterie 2', 'select', BAT),
+      Fd('ye_d2_cle', 'D2 – clé', 'select', KEY), Fd('ye_d2_heures', 'D2 – heures de service', 'number', { unit: 'h' }), Fd('ye_d2_batt1', 'D2 – batterie 1', 'select', BAT), Fd('ye_d2_batt2', 'D2 – batterie 2', 'select', BAT),
+      Fd('ye_mazout', 'Réservoir mazout', 'number', { unit: 'L' })] });
+    const gaz = (p, bat, o2min, rack) => Sec('Gaz médicaux – le long du bât. ' + bat, 'champs', { fields: [
+      Fd(p + '_en_service', 'Batterie en service', 'select', { opts: ['Gauche', 'Droite'] }), Fd(p + '_remplace', 'Remplacé', 'checkbox'),
+      Fd(p + '_n2o_gauche', 'N2O batterie gauche', 'number', { unit: 'bar', min: 12, max: 60, ph: '[min 12 bar - max 60 bar]' }), Fd(p + '_n2o_droite', 'N2O batterie droite', 'number', { unit: 'bar', min: 12, max: 60, ph: '[min 12 bar - max 60 bar]' }),
+      Fd(p + '_n2o_reserve', 'N2O réserve', 'number', { unit: 'bar', min: 50, max: 60, ph: '[min 50 bar - max 60 bar]' }), Fd(p + '_pression_reseau', 'Pression du réseau', 'number', { unit: 'bar', min: 3.5, ph: '[min 3,5 bar]' }),
+      Fd(p + '_bouteille_ref', 'Nouvelle bouteille – réf.', 'text', { ph: 'N2O PQ3' }), Fd(p + '_bouteille_exp', 'Nouvelle bouteille – expiration', 'text'), Fd(p + '_etancheite', 'Étanchéité OK', 'select'),
+      Fd(p + '_stock_plein', 'Stock plein', 'number', { unit: 'bouteilles', min: 3, ph: '[>2]' }),
+      Fd(p + '_o2_contenu', 'O2 contenu du réservoir', 'number', { unit: '%', min: o2min, ph: `[min ${o2min}%]` }), Fd(p + '_o2_depart', 'O2 pression départ réseau', 'number', { unit: 'bar', min: 8, ph: '[min 8 bar]' }),
+      ...(rack ? [Fd(p + '_o2_rack', 'O2 pression rack de réserve', 'number', { unit: 'bar', min: 150, ph: '[min 150 bar]' }), Fd(p + '_glace', 'Glace éliminée sur l’échangeur', 'select'), Fd(p + '_changement_echangeur', 'Changement d’échangeur', 'select')] : [])] });
+    const labo = Sec('LABO V+2', 'champs', { fields: [
+      Fd('labo_adou_dh', 'Adoucisseur', 'number', { unit: '°dH', max: 0, ph: '[0°dH]' }), Fd('labo_adou_sacs', 'Adoucisseur – remplissage sacs', 'number', { unit: 'sacs' }), Fd('labo_adou_niveau', 'Adoucisseur – niveau', 'number', { unit: '%', min: 80, ph: '[>80%]' }), Fd('labo_testomat', 'Testomat', 'select', OKN),
+      Fd('labo_osmoseur', 'Osmoseur', 'number', { unit: 'µS/cm', max: 50, ph: '[<50µS/cm]' }), Fd('labo_bache', 'Niveau bâche', 'number', { unit: '%' }), Fd('labo_edi', 'EDI', 'select', OKN),
+      Fd('labo_naoh_cond', 'Après NaOH', 'number', { unit: 'µS/cm', max: 5, ph: '[<5µS/cm]' }), Fd('labo_naoh_niveau', 'Niveau NaOH', 'number', { unit: '%', min: 20, ph: '[>20%] → remplir et diluer' })] });
+    const appels = () => fromM('appels') || Sec('Appels / problèmes / solutions', 'appels', { lignes: 5, subtitle: 'Lister tous les appels – ajouter une ligne si nécessaire' });
+    const fin = (key, label) => { const c = fromM('signature_en_ordre') || Sec('Remarques finales', 'champs', { fields: [Fd('remarques_finales', 'Remarques : alarmes Desigo, fuites, problèmes, actions, commandes', 'textarea', { wide: true }), Fd('signature_en_ordre', 'Signature - en ordre', 'select')] });
+      c.fields = c.fields.filter(x => !/^controle_\d+h$/.test(x.key)); c.fields.push(Fd(key, label, 'select')); return c; };
+    const chauf = () => fromM('cogen_marche'), chaud = () => fromM('chaudiere1'), vase = () => fromM('vase_exp_remplissage');
+    const P = [['p1', 'P1 · Sortie adoucisseurs Quadruplex'], ['p2', 'P2 · Sortie adoucisseurs Osmoseur'], ['p3', 'P3 · Collecteur eau adoucie'], ['p4', 'P4 · Collecteur eau chaude'], ['p5', 'P5 · Cuve tampon eau osmosée'], ['p6', 'P6 · Sortie mixbed eau osmosée'], ['p7', 'P7 · Collecteur 1 eau osmosée'], ['p8', 'P8 · Collecteur 2 eau osmosée'], ['p9', 'P9 · Pression']].map(([key, label]) => ({ key, label }));
+    const steri = Sec('STERILI LT-2C', 'champs', { fields: [
+      Fd('st_adou1_dh', 'ADOU1 (ECS / machines)', 'number', { unit: '°dH', max: 0, ph: '[0°dH]' }), Fd('st_adou1_sacs', 'ADOU1 – remplissage sacs', 'number', { unit: 'sacs' }), Fd('st_adou1_niveau', 'ADOU1 – niveau', 'number', { unit: '%', min: 80, ph: '[>80%]' }),
+      Fd('st_adou2_dh', 'ADOU2 (osmose)', 'number', { unit: '°dH', max: 0, ph: '[0°dH]' }), Fd('st_adou2_sacs', 'ADOU2 – remplissage sacs', 'number', { unit: 'sacs' }), Fd('st_adou2_niveau', 'ADOU2 – niveau', 'number', { unit: '%', min: 80, ph: '[>80%]' }),
+      Fd('st_bache_verte', 'Niveau bâche verte', 'number', { unit: '%' }), Fd('st_osmoseur', 'Osmoseur : test', 'number', { unit: 'µS/cm', max: 5, ph: '[<5µS/cm] → permuter mixbed, mettre affiche + commander' })] });
+    const steriP = Sec('STERILI LT-2C – points de test', 'matrice', { cols: P, rows: [Rw('cond', 'Conductivité', 'number', { unit: 'µS/cm', cible: 'µS/cm' }), Rw('durete', 'Dureté', 'number', { unit: '°dH', cible: '°dH' })] });
+    const z14 = fromM('traitement_dh', c => { c.mode = 'champs'; delete c.cols; delete c.rows; });
+    const soir = { nom: 'Ronde du soir', freq: 'équipe 13:30 - 21:30', source: '', sections: [head('Équipe 13:30 - 21:30'), chauf(), chaud(), vase(), ye, gaz('gk', 'K', 25, true), gaz('gc', 'C', 60, false), steri, steriP, cl(labo), appels(), fin('controle_22h', 'Infos transmises à l’équipe du matin')] };
+    const sam = { nom: 'Ronde du samedi', freq: 'équipe 07:00 - 15:00', source: '', sections: [head('Équipe samedi 07:00 - 15:00'), chauf(), fromM('det_gaz_ch1'), chaud(), vase(), fromM('det_gaz_local_compteur'), fromM('0zc_fuite_eau'), fromM('1zc_fuite_eau'), z14, fromM('adoucisseur_ecs_adou1'), fromM('compresseurs_pression'), cl(ye), gaz('gk', 'K', 25, true), gaz('gc', 'C', 60, false), cl(labo), appels(), fin('controle_14h', 'Infos transmises à l’équipe suivante')] };
+    const VC = [{ key: 'v', label: 'V', type: 'checkbox' }, { key: 'rem', label: 'Remarque – action', type: 'text' }];
+    const it = (key, bat, page, crit) => Rw(key, (bat ? bat + ' · ' : '') + page, 'checkbox', { cible: crit });
+    const gtc = { nom: 'Ronde GTC et QOP', freq: 'matin 06:30 - 14:00', source: '', sections: [
+      Sec('Contrôle prioritaire GTC', 'matrice', { subtitle: 'Cocher V quand la page GTC est vérifiée · criticité = délai d’intervention', cibleLabel: 'Criticité', cols: VC, rows: [
+        it('z_prod_chaud', 'Z', 'Prod chaud Chaudières / Cogen', '3h'), it('z_transport', 'Z', 'Transport : pompes Z', '3h'), it('z_air_med', 'Z', 'Air comprimé médical', '2h'), it('x_salle_it', 'X', 'Salle IT', '1h'),
+        it('x_coll_eg', 'X', 'Collecteur eau glacée X', '1h'), it('x_prod_eg', 'X', 'Prod eau glacée X (+ free-chilling)', '2h'), it('k_gaz_med', 'K', 'Gaz médicaux K/C', '1h'), it('e_rmn2', 'E', 'Coll froid RMN circ7 RMN2', '2h'),
+        it('e_rmn1', 'E', 'Coll froid RMN circ10 RMN1', '2h'), it('eaeb_c11', 'EAEB', 'Coll froid EB circ11 vers E', '2h'), it('eaeb_scanner', 'EAEB', 'Coll froid EB circ10 scanner', '2h'), it('eaeb_c5', 'EAEB', 'Coll froid EB C5 bât V, C4 UPS', '2h'),
+        it('eaeb_mf', 'EAEB', 'MF1 et 2 EB', '2h'), it('elem_mf1el', 'ELEM', 'MF1EL', '2h'), it('elem_gpge', 'ELEM', 'GPGE10.4', '4h'), it('ed_fluides', 'ED', 'Fluides méd. + chambre froide', '4h'),
+        it('eg_mf', 'EG', 'MF EG', '4h'), it('ej_vaccum', 'EJ', 'Vacuum centrale EJ-2', '1h'), it('j_gp_pharma', 'J', 'GP Pharma', '4h'), it('px_com', 'PX', 'Com PX', '')] }),
+      Sec('En cas de microcoupure, en plus en priorité', 'matrice', { subtitle: 'À remplir uniquement après une microcoupure', cibleLabel: 'Criticité', cols: VC, rows: [
+        it('mc_tgbt', 'EN', 'Tous les TGBT OK ? (sur place), en particulier HV, Y', ''), it('mc_cogen', 'Z', 'Redémarrage cogen', ''), it('mc_brand', 'ED', 'Brand (booster on → reset PC pompier)', ''), it('mc_gp0ed', 'ED', 'GP 0ED arrêt ou pas → PC pompier', ''),
+        it('mc_pv', 'Elec', 'Compteurs panneaux PV', ''), it('mc_froid', '', 'Froid', ''), it('mc_chaud', '', 'Chaud', ''), it('mc_ventil', '', 'Ventil', ''), it('mc_ecs', '', 'ECS', '')] }),
+      Sec('Remarques', 'champs', { fields: [Fd('gtc_remarques', 'Remarques – actions', 'textarea', { wide: true })] })] };
+    const fix = g => { g.sections = g.sections.filter(Boolean).map((sc, i) => ({ ...sc, id: 's' + (i + 1) })); return g; };
+    return { ronde_soir: fix(soir), ronde_samedi: fix(sam), ronde_gtc_qop: fix(gtc) };
+  }
+  function migrate310() {
+    if (C.lvl('param') < 2) return false; const N = newForms(CFG.forms.ronde_matin); let n = 0;
+    Object.keys(N).forEach(k => { const g = CFG.forms[k]; if (!isEmptyForm(g) || g._m310) return; Object.assign(g, N[k], { layout: 'fiche', _m310: true }); n++; C.log('Rondes', `${g.nom} : structure créée d’après la fiche papier (B3.10)`); });
+    return n > 0;
+  }
+
   /* B3.8 : ajustements de la Ronde du matin, appliqués une seule fois (structure uniquement : l'historique n'est pas touché) */
-  function migrate() {
+  function migrate() { const a = migrate38(), b = migrate310(); return a || b; }
+  function migrate38() {
     const f = CFG.forms.ronde_matin; if (!f || f._m38 || C.lvl('param') < 2 || f.layout === 'table') return false;
     f.source = ''; f.freq = 'équipe 6:30 - 14:30';
     (f.sections || []).forEach(sc => {

@@ -194,6 +194,7 @@ nav.nav button.subn{min-height:36px;font-size:14px;padding:6px 14px 6px 48px;col
 .rmeta input[type=date]{height:auto;min-height:44px}
 .rcalls input[type=time]{min-height:44px}
 input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left;min-height:1.2em}
+.rmat td .rck{justify-content:center;gap:8px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -210,25 +211,25 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
   <main id="main"><p class="mut">Chargement des données…</p></main>
 </div>
 <div id="modal"></div>
-<script src="jspdf.umd.min.js?v=b39-1"></script>
-<script src="supabase.js?v=b39-1"></script>
-<script src="config.js?v=b39-1"></script>
-<script src="db.js?v=b39-1"></script>
-<script src="sync.js?v=b39-1"></script>
-<script src="outillage.js?v=b39-1"></script>
-<script src="planning.js?v=b39-1"></script>
-<script src="equip.js?v=b39-1"></script>
-<script src="plans.js?v=b39-1"></script>
-<script src="personnes.js?v=b39-1"></script>
-<script src="ot.js?v=b39-1"></script>
-<script src="rondes.js?v=b39-1"></script>
-<script src="rapport.js?v=b39-1"></script>
-<script src="soustraitants.js?v=b39-1"></script>
-<script src="equipes.js?v=b39-1"></script>
-<script src="chart.umd.min.js?v=b39-1"></script>
-<script src="analyses.js?v=b39-1"></script>
-<script src="organigramme.js?v=b39-1"></script>
-<script src="grille.js?v=b39-1"></script>
+<script src="jspdf.umd.min.js?v=b310-1"></script>
+<script src="supabase.js?v=b310-1"></script>
+<script src="config.js?v=b310-1"></script>
+<script src="db.js?v=b310-1"></script>
+<script src="sync.js?v=b310-1"></script>
+<script src="outillage.js?v=b310-1"></script>
+<script src="planning.js?v=b310-1"></script>
+<script src="equip.js?v=b310-1"></script>
+<script src="plans.js?v=b310-1"></script>
+<script src="personnes.js?v=b310-1"></script>
+<script src="ot.js?v=b310-1"></script>
+<script src="rondes.js?v=b310-1"></script>
+<script src="rapport.js?v=b310-1"></script>
+<script src="soustraitants.js?v=b310-1"></script>
+<script src="equipes.js?v=b310-1"></script>
+<script src="chart.umd.min.js?v=b310-1"></script>
+<script src="analyses.js?v=b310-2"></script>
+<script src="organigramme.js?v=b310-1"></script>
+<script src="grille.js?v=b310-1"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -670,7 +671,7 @@ function start(X,again){if(!again)D={rem:[]};if(window.ORG)ORG.init({$,esc,iso,T
   SYNC.attach({VUES:()=>ANA._dump(),TEAMS:()=>TEAMS._dump(),STD:()=>STM._dump(),EQ:()=>EQ,INT:()=>INT,ANOM:()=>ANOM,PERS:()=>PERS._dump(),USERS:()=>USERS,GEO:()=>EQV._dump(),PL:()=>PLN._dump(),OTS:()=>OTM._dump(),RCFG:()=>RND._dump(),HIST:()=>RND._hist(),OUT:()=>OUT._dump(),SET:()=>SET,LMRA:()=>LMRA,PROF:()=>PROF,LOG:()=>LOG,me:()=>me,toast,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}});
   whoSel();go('home',null,false);verCheck();if(window.RND&&RND.migrate&&RND.migrate())SYNC.run();DB.live({isMine:SYNC.isMine,onChange:liveEvt,onStatus:(st,err)=>{LIVEST=st;const d=$('#livedot');if(d){d.style.color=st==='SUBSCRIBED'?'var(--ok)':'var(--bad)';d.title='Mise à jour en direct : '+(st==='SUBSCRIBED'?'connectée':st+(err?' · '+(err.message||err):''))}if(st!=='SUBSCRIBED'&&st!=='CLOSED')toast('Direct indisponible : '+st+(err?' · '+(err.message||err):''))}});if(X.offline)toast('Hors réseau : données enregistrées sur cet appareil le '+new Date(X.savedAt).toLocaleString('fr-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'. Vos saisies seront envoyées au retour du réseau.')}
 /* B3.7 : à la première ouverture d'une nouvelle version, l'admin peut télécharger une sauvegarde complète */
-const NEWS={'B3.9':['Rondes : champs date et heure qui restent dans leur cadre sur téléphone et tablette','Appels : « Problème et solution » plus large, la ligne grandit avec le texte et toutes ses cases gardent la même hauteur'],'B3.8':['Ronde du matin : titre « équipe 6:30 - 14:30 », 5 lignes d\'appels de même hauteur, champ « Nom » retiré, « 14 h » devient « Infos transmises à la personne du soir »','Rondes : cadres réalignés ; liste Technicien selon la règle des personnes inactives','Paramètres › Rondes : boutons JSON / V30 retirés, seuils « auto » à valider en un clic'],'B3.7':['Protection des données : les réglages ne sont jamais écrasés par une mise à jour (fusion)','Garde-fou : une suppression de plus de 5 lignes d\'un coup demande une confirmation','Sauvegarde proposée à chaque nouvelle version','Organigramme : disposition horizontale / verticale (tout, par niveau, par carte)']};
+const NEWS={'B3.10':['Nouvelles rondes d\'après les fiches papier : Ronde du soir (13:30 - 21:30), Ronde du samedi (07:00 - 15:00) et Contrôle prioritaire GTC (06:30 - 14:00)','Mêmes mesures que la Ronde du matin : les courbes des Analyses peuvent les combiner'],'B3.9':['Rondes : champs date et heure qui restent dans leur cadre sur téléphone et tablette','Appels : « Problème et solution » plus large, la ligne grandit avec le texte et toutes ses cases gardent la même hauteur'],'B3.8':['Ronde du matin : titre « équipe 6:30 - 14:30 », 5 lignes d\'appels de même hauteur, champ « Nom » retiré, « 14 h » devient « Infos transmises à la personne du soir »','Rondes : cadres réalignés ; liste Technicien selon la règle des personnes inactives','Paramètres › Rondes : boutons JSON / V30 retirés, seuils « auto » à valider en un clic'],'B3.7':['Protection des données : les réglages ne sont jamais écrasés par une mise à jour (fusion)','Garde-fou : une suppression de plus de 5 lignes d\'un coup demande une confirmation','Sauvegarde proposée à chaque nouvelle version','Organigramme : disposition horizontale / verticale (tout, par niveau, par carte)']};
 function verCheck(){let old=null;const v=(window.GMAO_CONFIG||{}).version||'';try{old=localStorage.getItem('gmao-version-vue')}catch(e){}
   const ok=()=>{try{localStorage.setItem('gmao-version-vue',v)}catch(e){}};
   if(!old||old===v){ok();return}

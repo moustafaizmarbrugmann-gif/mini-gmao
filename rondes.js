@@ -61,7 +61,10 @@ window.RND = (() => {
     return out;
   }
   const F = k => CFG.forms[k];
-  const flat = f => f.layout === 'table' ? [] : f.sections.flatMap(s => s.mode === 'matrice' ? [...s.cols.flatMap(c => s.rows.map(r => ({ ...r, ...(c.type ? { type: c.type, options: c.options || [], min: null, max: null } : {}), key: c.key + '_' + r.key, label: c.label + ' – ' + r.label, sec: s }))), ...s.fields.map(x => ({ ...x, sec: s }))] : s.mode === 'appels' ? [] : s.fields.map(x => ({ ...x, sec: s })));
+  /* matrice : une colonne peut imposer son type, ses options, son unité et son seuil ; une case peut être « non applicable » */
+  const cov = (r, c) => c.type || c.min != null || c.max != null || c.unit ? { type: c.type || r.type, options: c.options || (c.type ? [] : r.options) || [], min: c.min ?? null, max: c.max ?? null, unit: c.unit ?? r.unit } : {};
+  const na = (r, c) => (r.skip || []).includes(c.key);
+  const flat = f => f.layout === 'table' ? [] : f.sections.flatMap(s => s.mode === 'matrice' ? [...s.cols.flatMap(c => s.rows.filter(r => !na(r, c)).map(r => ({ ...r, ...cov(r, c), key: c.key + '_' + r.key, label: c.label + ' – ' + r.label, sec: s }))), ...s.fields.map(x => ({ ...x, sec: s }))] : s.mode === 'appels' ? [] : s.fields.map(x => ({ ...x, sec: s })));
   const lastOf = (k, before) => HIST.filter(h => h.form === k && h !== before).at(-1);
 
   /* ---------- brouillon ---------- */
@@ -130,10 +133,10 @@ window.RND = (() => {
         ${salt ? `<div class="card"><h3>Sortie de stock automatique à l'enregistrement</h3><div class="formula" id="rsel">sacs = ⌈ Σ sel ajouté (kg) ÷ 25 kg ⌉ = ⌈ ${fmt(kg)} ÷ 25 ⌉ = <b>${sacs} sac${sacs > 1 ? 's' : ''}</b><br>Stock « ${esc(stock?.nom || 'Sel adoucisseur')} » : ${stock?.qte ?? '?'} − ${sacs} = <b>${stock ? stock.qte - sacs : '?'}</b> ${stock && stock.qte - sacs <= stock.min ? `<b style="color:var(--bad)">≤ seuil ${stock.min} : à commander</b>` : ''}</div></div>` : ''}`;
     } else {
       body = f.sections.map(s => {
-        const closed = st.closed[k][s.id], keys = s.mode === 'matrice' ? [...s.cols.flatMap(c => s.rows.map(r => c.key + '_' + r.key)), ...s.fields.map(x => x.key)] : s.mode === 'appels' ? [] : s.fields.map(x => x.key);
+        const closed = st.closed[k][s.id], keys = s.mode === 'matrice' ? [...s.cols.flatMap(c => s.rows.filter(r => !na(r, c)).map(r => c.key + '_' + r.key)), ...s.fields.map(x => x.key)] : s.mode === 'appels' ? [] : s.fields.map(x => x.key);
         const nf = s.mode === 'appels' ? (d.appels[s.id] || []).filter(a => a.probleme_solution || a.bon).length : keys.filter(x => filled(d.vals[x])).length, tot = s.mode === 'appels' ? (d.appels[s.id] || []).length : keys.length;
         let inner = '';
-        if (s.mode === 'matrice') inner = `<div class="scroll"><table class="rmat"><thead><tr><th></th><th class="mut">${esc(s.cibleLabel || 'Cible')}</th>${s.cols.map(c => `<th${c.type === 'checkbox' ? ' style="width:96px"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr><th>${esc(r.label)}</th><td class="mut">${esc(r.cible || (r.min != null || r.max != null ? `${r.min ?? ''}–${r.max ?? ''}` : ''))}</td>${s.cols.map(c => { const key = c.key + '_' + r.key; return `<td class="${bad.has(key) ? 'rbad' : ''}">${input({ ...r, ...(c.type ? { type: c.type, options: c.options || [], min: null, max: null } : {}), key, label: c.label + ' ' + r.label }, d.vals[key], ed, `data-rk="${esc(key)}"`)}<div class="rts" data-ts="${esc(key)}">${d.ts[key] ? esc(d.ts[key]) : ''}</div></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>${s.fields.length ? `<div class="rgrid" style="margin-top:10px">${s.fields.map(x => box(f, d, x, prev, ed, bad)).join('')}</div>` : ''}`;
+        if (s.mode === 'matrice') inner = `<div class="scroll"><table class="rmat"><thead><tr><th></th><th class="mut">${esc(s.cibleLabel || 'Cible')}</th>${s.cols.map(c => `<th${c.type === 'checkbox' ? ' style="width:96px"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr><th>${esc(r.label)}</th><td class="mut">${esc(r.cible || (r.min != null || r.max != null ? `${r.min ?? ''}–${r.max ?? ''}` : ''))}</td>${s.cols.map(c => { const key = c.key + '_' + r.key; if (na(r, c)) return '<td class="rna" title="Non applicable">—</td>'; return `<td class="${bad.has(key) ? 'rbad' : ''}">${input({ ...r, ...cov(r, c), key, label: c.label + ' ' + r.label }, d.vals[key], ed, `data-rk="${esc(key)}"`)}<div class="rts" data-ts="${esc(key)}">${d.ts[key] ? esc(d.ts[key]) : ''}</div></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>${s.fields.length ? `<div class="rgrid" style="margin-top:10px">${s.fields.map(x => box(f, d, x, prev, ed, bad)).join('')}</div>` : ''}`;
         else if (s.mode === 'appels') inner = `<div class="scroll"><table class="rtab rcalls"><thead><tr>${CALLC.map(([, l]) => `<th>${l}</th>`).join('')}<th></th></tr></thead><tbody>${(d.appels[s.id] || []).map((a, j) => `<tr>${CALLC.map(([ck, , t]) => `<td>${t === 'textarea' ? `<textarea rows="1" data-ap="${s.id}|${j}|${ck}" ${ed ? '' : 'disabled'}>${esc(a[ck] || '')}</textarea>` : t === 'bat' ? `<input list="rd_bat" data-ap="${s.id}|${j}|${ck}" value="${esc(a[ck] || '')}" ${ed ? '' : 'disabled'}>` : `<input type="${t}" data-ap="${s.id}|${j}|${ck}" value="${esc(a[ck] || '')}" ${ed ? '' : 'disabled'}>`}</td>`).join('')}<td>${a.int ? `<span class="tag s-real">${esc(a.int)}</span>` : ed && (a.probleme_solution || '').trim() ? `<button class="btn sec s" data-ac="${s.id}|${j}">→ Correctif</button>` : ''}</td></tr>`).join('')}</tbody></table></div><datalist id="rd_bat">${C.bats().map(b => `<option value="${esc(b)}">`).join('')}</datalist>${ed ? `<button class="btn sec s" data-ra="addcall" data-s="${s.id}" style="margin-top:8px">+ Ajouter une ligne</button>` : ''}`;
         else inner = `<div class="rgrid">${s.fields.map(x => box(f, d, x, prev, ed, bad)).join('')}</div>`;
         return `<section class="rsec ${closed ? 'closed' : ''}"><button class="rsh" data-sec="${s.id}" aria-expanded="${!closed}"><span class="rst"><b>${esc(s.title)}</b><span class="mut">${esc([s.subtitle, s.lieu ? 'Local ' + C.locCode(s.lieu) : ''].filter(Boolean).join(' · '))}</span></span><span class="tag ${nf && nf === tot ? 's-real' : nf ? 's-cours' : 's-plan'}">${nf} / ${tot}</span><span class="chev">${closed ? '▸' : '▾'}</span></button>
@@ -156,10 +159,12 @@ window.RND = (() => {
     const f = F(k), d = D(k), M = $('#main'), prev = d.edit ? lastOf(k, HIST.find(h => h.id === d.edit)) : lastOf(k);
     const FX = Object.fromEntries(flat(f).map(x => [x.key, x]));
     const rer = () => { const y = scrollY, a = document.activeElement, sel = a && (a.dataset.rk ? `[data-rk="${a.dataset.rk}"]` : a.dataset.rr ? `[data-rr="${a.dataset.rr}"][data-c="${a.dataset.c}"]` : null); renderForm(k); scrollTo(0, y); if (sel) { const n = M.querySelector(sel); n?.focus(); try { n?.setSelectionRange(99, 99); } catch (e) { } } };
+    /* re-rendu différé après une saisie : un appui direct sur « Enregistrer » n'est plus perdu */
+    const rerSoon = () => { clearTimeout(st.rt); st.rt = setTimeout(() => { const ty = document.querySelector('#rf_type'); if (ty && ty.value === k && document.contains(M)) rer(); }, 300); };
     const onv = ev => { const t = ev.target;
       if (t.dataset.rk) { const key = t.dataset.rk; d.vals[key] = t.type === 'checkbox' ? (t.checked ? 'Oui' : '') : t.value; stamp(d, key); const hp = M.querySelector(`[data-hp="${CSS.escape(key)}"]`); if (hp && FX[key]) hp.innerHTML = hint(f, d, FX[key], prev);
-        const x = FX[key]; if (ev.type === 'change' && x && (x.min != null || x.max != null || x.ref || flat(f).some(y => y.ref === key))) rer(); return; }
-      if (t.dataset.rr) { const j = +t.dataset.rr, c = t.dataset.c; d.rows[j][c] = t.value; if (!d.ts[j + '.' + c]) d.ts[j + '.' + c] = now(); if (ev.type === 'change' && (c === 'sel_kg' || f.columns.find(x => x.key === c && (x.min != null || x.max != null)))) rer(); return; }
+        const x = FX[key]; if (ev.type === 'change' && x && (x.min != null || x.max != null || x.ref || flat(f).some(y => y.ref === key))) rerSoon(); return; }
+      if (t.dataset.rr) { const j = +t.dataset.rr, c = t.dataset.c; d.rows[j][c] = t.value; if (!d.ts[j + '.' + c]) d.ts[j + '.' + c] = now(); if (ev.type === 'change' && (c === 'sel_kg' || f.columns.find(x => x.key === c && (x.min != null || x.max != null)))) rerSoon(); return; }
       if (t.dataset.ap) { const [s, j, ck] = t.dataset.ap.split('|'); d.appels[s][+j][ck] = t.value; if (t.tagName === 'TEXTAREA') fitRow(t.closest('tr')); return; }
     };
     M.oninput = onv; M.querySelectorAll('.rcalls tbody tr').forEach(fitRow);
@@ -167,7 +172,7 @@ window.RND = (() => {
       if (t.id === 'rf_type') { return C.go('ronde', t.value, false); }
       if (t.id === 'rf_date') d.date = t.value; if (t.id === 'rf_tech') d.tech = t.value; if (t.id === 'rf_note') d.note = t.value;
       if (t.dataset.req) { const e = C.EQ().find(x => t.value.startsWith(C.eqCode(x))); d.eq[t.dataset.req] = e ? e.id : null; if (t.value && !e) C.toast('Équipement introuvable : choisissez dans la liste'); }
-      if (t.dataset.ap && t.dataset.ap.endsWith('probleme_solution')) rer();
+      if (t.dataset.ap && t.dataset.ap.endsWith('probleme_solution')) rerSoon();
     };
     M.onclick = ev => { const b = ev.target.closest('[data-sec],[data-ra],[data-rsave],[data-ac]'); if (!b) return;
       if (b.dataset.sec) { st.closed[k][b.dataset.sec] = !st.closed[k][b.dataset.sec]; const sec = b.closest('.rsec'); sec.classList.toggle('closed'); b.querySelector('.chev').textContent = sec.classList.contains('closed') ? '▸' : '▾'; b.setAttribute('aria-expanded', !sec.classList.contains('closed')); return; }
@@ -395,7 +400,32 @@ window.RND = (() => {
   }
 
   /* B3.8 : ajustements de la Ronde du matin, appliqués une seule fois (structure uniquement : l'historique n'est pas touché) */
-  function migrate() { const a = migrate38(), b = migrate310(); return a || b; }
+
+  /* B3.11 : la ronde GTC et QOP est séparée en « Ronde GTC » et « Ronde QOP » (feuille des salles du quartier opératoire) */
+  function qopForm() {
+    const T = { type: 'number', unit: '°C' }, N = (key, label, o = {}) => ({ key, label, ...o });
+    const room = (key, label, ge, skip) => Rw(key, label, 'number', { cible: ge, ...(skip ? {} : {}) });
+    const R1 = [['a', 'A · Vasculaire', 'GP/GE 1'], ['b', 'B · Spoedgevallen', 'GP/GE 2'], ['c', 'C · Cardiologie', 'GP/GE 3'], ['d', 'D · Orthopédie', 'GP/GE 4'], ['e', 'E · Plastische Heelkunde', 'GP/GE 5', ['test']], ['g', 'G · Spijsstelsel', 'GP/GE 7', ['hmi', 'test']], ['i', 'I · Urologie', 'GP/GE 9', ['hmi', 'test']], ['reveil', 'Réveil', 'GP/GE 10', ['press', 'hmi', 'statut', 'test']]]
+      .map(([k, l, g, sk]) => ({ ...room(k, l, g), sauto: false, ...(sk ? { skip: sk } : {}) }));
+    const R2 = [['j', 'J · One day', 'GP/GE 28'], ['k', 'K · One day', 'GP/GE 29'], ['l', 'L · One day', 'GP/GE 11']].map(([k, l, g]) => ({ ...room(k, l, g), sauto: false }));
+    const C1 = [N('tp_mes', 'T° pulsion mesurée', { ...T, min: 17, max: 21 }), N('tp_cons', 'T° pulsion consigne', T), N('vit', 'Vitesse', { type: 'number', unit: 'm/s' }),
+      N('press', 'Surpression / dépression', { type: 'select', options: ['Surpression', 'Dépression'] }), N('hmi', 'HMI / GTC', { type: 'select', options: ['HMI', 'GTC'] }),
+      N('statut', 'Statut actuel', { type: 'combo', options: ['Ready', 'Stand by', 'Stop', 'Com'] }), N('test', 'Test écran à distance', { type: 'select', options: ['OK', 'NOK'] }), N('com', 'Commentaires', { type: 'text' })];
+    const C2 = [N('tp_mes', 'T° pulsion mesurée', { ...T, min: 17, max: 21 }), N('vit', 'Vitesse ou ΔP', { type: 'number', unit: 'm/s ou Pa' }), N('te_mes', 'T° extraction mesurée', { ...T, min: 17, max: 21 }), N('te_cons', 'T° extraction consigne', T),
+      N('pot', 'Position potentiomètre', { type: 'number', unit: '-3/+3', min: -3, max: 3 }), N('inter', 'Position interrupteur salle QOP', { type: 'text' }), N('com', 'Commentaires', { type: 'text' })];
+    const g = { nom: 'Ronde QOP', freq: 'matin 06:30 - 14:00', source: '', layout: 'fiche', edit: 'none', editN: 1, _m311: true, sections: [
+      Sec('Salles d’opération', 'matrice', { cols: C1, rows: R1, cibleLabel: 'GP/GE', subtitle: 'Consigne pulsion : entre 17 °C et 21 °C', warning: 'En cas de souci technique, la Régie contacte le bloc opératoire via le desk, joignable 24h/24 au 72336 ou 72337.' }),
+      Sec('One day', 'matrice', { cols: C2, rows: R2, cibleLabel: 'GP/GE', subtitle: 'Consigne extraction : entre 17 °C et 21 °C' }),
+      Sec('Remarques', 'champs', { fields: [Fd('qop_remarques', 'Remarques – actions', 'textarea', { wide: true })] })] };
+    g.sections.forEach((sc, i) => sc.id = 's' + (i + 1)); return g;
+  }
+  function migrate311() {
+    if (C.lvl('param') < 2) return false; let ch = false;
+    const gtc = CFG.forms.ronde_gtc_qop; if (gtc && gtc.nom === 'Ronde GTC et QOP') { gtc.nom = 'Ronde GTC'; ch = true; C.log('Rondes', 'Ronde GTC et QOP renommée « Ronde GTC » (B3.11)'); }
+    if (!CFG.forms.ronde_qop) { CFG.forms.ronde_qop = qopForm(); const i = CFG.order.indexOf('ronde_gtc_qop'); if (i >= 0) CFG.order.splice(i + 1, 0, 'ronde_qop'); else CFG.order.push('ronde_qop'); ch = true; C.log('Rondes', 'Ronde QOP créée d’après la feuille papier (B3.11)'); }
+    return ch;
+  }
+  function migrate() { const a = migrate38(), b = migrate310(), c = migrate311(); return a || b || c; }
   function migrate38() {
     const f = CFG.forms.ronde_matin; if (!f || f._m38 || C.lvl('param') < 2 || f.layout === 'table') return false;
     f.source = ''; f.freq = 'équipe 6:30 - 14:30';

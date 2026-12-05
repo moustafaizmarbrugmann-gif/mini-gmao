@@ -3,7 +3,7 @@
    appels, seuils, historique, export / import CSV, et paramétrage complet dans Paramètres › Rondes. */
 window.RND = (() => {
   let C, $, esc;
-  const HIST = []; let seq = 0; const draft = {}; const st = { f: '', cur: '', closed: {}, af: '', aopen: {} };
+  const HIST = []; let seq = 0; const draft = {}; const st = { f: '', cur: '', closed: {}, af: '', aopen: {}, h: { f: '', d1: '', d2: '', q: '', p: 0 }, e: { mode: 'mois', y: 0, m: 0, f: '', t: '' } };
   let CFG = { order: [], forms: {} }, ORIG = null;
   const TYPES = { text: 'Texte', number: 'Nombre', select: 'Liste', combo: 'Liste + saisie libre', checkbox: 'Case à cocher', textarea: 'Texte long', time: 'Heure', date: 'Date' };
   const EDIT = { none: 'Non (responsable uniquement)', day: 'Le jour même', friday: "Jusqu'au vendredi suivant", days: 'Pendant N jours' };
@@ -65,7 +65,7 @@ window.RND = (() => {
   const cov = (r, c) => c.type || c.min != null || c.max != null || c.unit ? { type: c.type || r.type, options: c.options || (c.type ? [] : r.options) || [], min: c.min ?? null, max: c.max ?? null, unit: c.unit ?? r.unit } : {};
   const na = (r, c) => (r.skip || []).includes(c.key);
   const flat = f => f.layout === 'table' ? [] : f.sections.flatMap(s => s.mode === 'matrice' ? [...s.cols.flatMap(c => s.rows.filter(r => !na(r, c)).map(r => ({ ...r, ...cov(r, c), key: c.key + '_' + r.key, label: c.label + ' – ' + r.label, sec: s }))), ...s.fields.map(x => ({ ...x, sec: s }))] : s.mode === 'appels' ? [] : s.fields.map(x => ({ ...x, sec: s })));
-  const lastOf = (k, before) => HIST.filter(h => h.form === k && h !== before).at(-1);
+  const lastOf = (k, before) => HIST.filter(h => h.form === k && h !== before && h.etat !== 'En cours' && h.etat !== 'Annulée').at(-1);
 
   /* ---------- brouillon ---------- */
   function D(k) {
@@ -88,15 +88,106 @@ window.RND = (() => {
 
   /* ---------- liste + historique + données ---------- */
   function renderList() {
-    const ed = C.lvl('ronde') >= 2, H = HIST.filter(h => !st.f || h.form === st.f).slice().reverse();
-    $('#main').innerHTML = `<div class="row"><h1 style="flex:1">Rondes</h1>${window.ANA ? '' : ''}${C.lvl('param') >= 1 ? '<button class="btn sec" data-rgo="param">⚙ Paramétrer les rondes</button>' : ''}</div><p class="mut">Reprise de l'outil Rondes techniques V30 : brouillon par ronde, heure d'encodage de chaque champ, sections repliables, seuils, export CSV. La structure des rondes se modifie dans Paramètres › Rondes.</p>
-    <div class="list">${CFG.order.filter(k => F(k)).map(k => { const f = F(k), n = f.layout === 'table' ? f.rows.length + ' lignes × ' + f.columns.length + ' colonnes' : f.sections.length + ' sections · ' + flat(f).length + ' champs', l = lastOf(k), d = draft[k];
-      return `<button class="item" data-ronde="${esc(k)}"><div class="cat">${f.layout === 'table' ? 'TAB' : 'R'}</div><div><div class="t">${esc(f.nom)}</div><div class="mut">${n}${f.freq ? ' · ' + esc(f.freq) : ''}${l ? ` · dernière : ${C.fr(l.date)} ${esc(l.heure)} (${esc(l.par)})` : ''}</div></div>${d ? '<span class="tag s-cours">brouillon</span>' : '<span></span>'}</button>`; }).join('')}</div>
-    <div class="card"><div class="row"><h2 style="flex:1;margin:0">Données · historique</h2><select id="rh_f" aria-label="Filtrer par ronde"><option value="">Toutes les rondes</option>${CFG.order.map(k => `<option value="${k}" ${k === st.f ? 'selected' : ''}>${esc(F(k)?.nom || k)}</option>`).join('')}</select><button class="btn sec" data-rcsv ${H.length ? '' : 'disabled'}>⬇ Export CSV (${H.length})</button>${ed ? '<label class="btn sec">⬆ Importer CSV V30<input type="file" accept=".csv,text/csv" id="rh_imp" hidden multiple></label>' : ''}</div>
-    <div id="rmsg"></div><div class="list" style="margin-top:10px">${H.map(h => `<button class="item" data-ronde="${esc(h.id)}"><div class="cat">${F(h.form)?.layout === 'table' ? 'TAB' : 'R'}</div><div><div class="t">${esc(F(h.form)?.nom || h.form)} · ${C.fr(h.date)} ${esc(h.heure)}</div><div class="mut">${esc(h.ref)} · ${esc(h.par)} · ${h.nf} / ${h.total} valeurs${h.note ? ' · ' + esc(h.note) : ''}${h.src ? ' · importée' : ''}${h.sel ? ' · ' + h.sel.sacs + ' sacs de sel' : ''}</div></div>${h.alerts.length ? `<span class="tag s-retard">${h.alerts.length} hors seuil</span>` : '<span class="tag s-real">OK</span>'}</button>`).join('') || '<p class="mut">Aucune ronde enregistrée. Vous pouvez importer les CSV exportés par l\'outil V30.</p>'}</div></div>`;
+    autoFinish();
+    const ed = C.lvl('ronde') >= 2, today = C.iso(C.TODAY);
+    $('#main').innerHTML = `<div class="row"><h1 style="flex:1">Rondes</h1>${C.lvl('param') >= 1 ? '<button class="btn sec" data-rgo="param">⚙ Paramétrer les rondes</button>' : ''}</div>
+    <div class="list">${CFG.order.filter(k => F(k)).map(k => { const f = F(k), n = f.layout === 'table' ? f.rows.length + ' lignes × ' + f.columns.length + ' colonnes' : f.sections.length + ' sections · ' + flat(f).length + ' champs', l = lastOf(k), r = runAny(k), rs = r ? stateOf(r) : null, dn = doneOf(k, today);
+      return `<button class="item" data-ronde="${esc(k)}"><div class="cat">${f.layout === 'table' ? 'TAB' : 'R'}</div><div><div class="t">${esc(f.nom)}</div><div class="mut">${n}${f.freq ? ' · ' + esc(f.freq) : ''}${l ? ` · dernière : ${C.fr(l.date)} ${esc(l.heure)} (${esc(l.par)})` : ''}</div></div>${rs === 'En cours' ? '<span class="tag s-cours">en cours</span>' : rs === 'En pause' ? '<span class="tag s-att">en pause</span>' : dn ? '<span class="tag s-real">faite aujourd\'hui</span>' : '<span></span>'}</button>`; }).join('')}</div>
+    <div class="card"><div class="row" style="flex-wrap:wrap;gap:8px"><h2 style="flex:1;margin:0">Données · historique</h2>${ed ? '<button class="btn sec" data-rx="tpl">⬇ Modèle Excel</button><label class="btn sec">⬆ Importer Excel<input type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" id="rh_x" hidden></label>' : ''}<button class="btn sec" data-rcsv>⬇ Export CSV</button></div>
+    <div class="filters" style="margin-top:10px"><select id="rh_f" aria-label="Filtrer par ronde"><option value="">Toutes les rondes</option>${CFG.order.filter(F).map(k => `<option value="${k}" ${k === st.h.f ? 'selected' : ''}>${esc(F(k).nom)}</option>`).join('')}</select><input type="date" id="rh_d1" value="${esc(st.h.d1)}" aria-label="Du" title="Du"><input type="date" id="rh_d2" value="${esc(st.h.d2)}" aria-label="Au" title="Au"><input id="rh_q" type="search" value="${esc(st.h.q)}" placeholder="Mot-clé : technicien, note, référence, valeur…" aria-label="Recherche par mot-clé"></div>
+    <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><span class="mut">Période :</span>${[['7', '7 jours'], ['30', '30 jours'], ['mois', 'Ce mois'], ['an', 'Cette année'], ['tout', 'Tout']].map(([v, l]) => `<button class="btn sec s" data-rper="${v}">${l}</button>`).join('')}</div>
+    <div id="rh_list"></div></div>`;
+    drawHist(); if (window.ANA) ANA.tabs('rel');
     const M = $('#main');
-    M.onchange = ev => { const t = ev.target; if (t.id === 'rh_f') { st.f = t.value; renderList(); } if (t.id === 'rh_imp') importCsv([...t.files]); };
-    M.onclick = ev => { if (ev.target.closest('[data-rgo]')) { C.go('param', { tab: 'Rondes' }); } if (ev.target.closest('[data-rcsv]')) dl(csvOf(H.slice().reverse()), `rondes_${st.f || 'toutes'}_${C.iso(C.TODAY)}.csv`); };
+    M.onchange = ev => { const t = ev.target; if (t.id === 'rh_f') st.h.f = t.value; if (t.id === 'rh_d1') st.h.d1 = t.value; if (t.id === 'rh_d2') st.h.d2 = t.value; if (/^rh_[fd]/.test(t.id)) { st.h.p = 0; drawHist(); } if (t.id === 'rh_x' && t.files[0]) { importXlsx(t.files[0]); t.value = ''; } };
+    M.oninput = ev => { if (ev.target.id === 'rh_q') { st.h.q = ev.target.value; st.h.p = 0; clearTimeout(st.qt); st.qt = setTimeout(drawHist, 200); } };
+    M.onclick = ev => { if (ev.target.closest('[data-rgo]')) return C.go('param', { tab: 'Rondes' });
+      if (ev.target.closest('[data-rcsv]')) { const L = histFiltered(); if (!L.length) return C.toast('Aucune ronde à exporter'); return dl(csvOf(L.slice().reverse()), `rondes_${st.h.f || 'toutes'}_${C.iso(C.TODAY)}.csv`); }
+      const pg = ev.target.closest('[data-rpg]'); if (pg) { st.h.p = +pg.dataset.rpg; drawHist(); return $('#rh_list').scrollIntoView({ block: 'start' }); }
+      const pr = ev.target.closest('[data-rper]'); if (pr) { const v = pr.dataset.rper, t = new Date(C.TODAY), d = new Date(t);
+        if (v === 'tout') { st.h.d1 = st.h.d2 = ''; } else { if (v === '7' || v === '30') d.setDate(d.getDate() - (+v - 1)); if (v === 'mois') d.setDate(1); if (v === 'an') { d.setMonth(0); d.setDate(1); } st.h.d1 = C.iso(d); st.h.d2 = C.iso(t); }
+        $('#rh_d1').value = st.h.d1; $('#rh_d2').value = st.h.d2; st.h.p = 0; return drawHist(); }
+      if (ev.target.closest('[data-rx="tpl"]')) return template(); };
+  }
+  /* historique : filtres (ronde, période, mot-clé) et pages de 10 */
+  function histFiltered() {
+    const { f, d1, d2 } = st.h, q = st.h.q.trim().toLowerCase();
+    return HIST.filter(h => h.etat !== 'Annulée' && (!f || h.form === f) && (!d1 || h.date >= d1) && (!d2 || h.date <= d2) && (!q || [h.ref, h.par, h.note, F(h.form)?.nom, h.src, C.fr(h.date), ...Object.values(h.vals || {}), ...Object.values(h.appels || {}).flat().map(a => a && a.probleme_solution)].filter(Boolean).join(' ').toLowerCase().includes(q)))
+      .sort((a, b) => (b.date + (b.heure || '')).localeCompare(a.date + (a.heure || '')));
+  }
+  function drawHist() {
+    const box = $('#rh_list'); if (!box) return; const L = histFiltered(), n = L.length, P = 10, pages = Math.max(1, Math.ceil(n / P)); st.h.p = Math.max(0, Math.min(st.h.p, pages - 1)); const p = st.h.p, V = L.slice(p * P, p * P + P);
+    const nums = [...new Set([0, p - 2, p - 1, p, p + 1, p + 2, pages - 1])].filter(x => x >= 0 && x < pages).sort((a, b) => a - b);
+    const pager = pages > 1 ? `<div class="row" style="justify-content:center;gap:6px;margin-top:12px;flex-wrap:wrap"><button class="btn sec s" data-rpg="${p - 1}" ${p ? '' : 'disabled'} aria-label="Page précédente">◀</button>${nums.map((x, i) => `${i && x - nums[i - 1] > 1 ? '<span class="mut">…</span>' : ''}<button class="btn ${x === p ? '' : 'sec'} s" data-rpg="${x}" ${x === p ? 'aria-current="page"' : ''}>${x + 1}</button>`).join('')}<button class="btn sec s" data-rpg="${p + 1}" ${p < pages - 1 ? '' : 'disabled'} aria-label="Page suivante">▶</button></div>` : '';
+    box.innerHTML = `<p class="mut" style="margin:10px 0 6px">${n} ronde${n > 1 ? 's' : ''}${n ? ` · ${p * P + 1} à ${Math.min(n, (p + 1) * P)}` : ''}${pages > 1 ? ` · page ${p + 1} / ${pages}` : ''}</p><div class="list">${V.map(h => { const rs = stateOf(h);
+      return `<button class="item" data-ronde="${esc(h.etat === 'En cours' ? h.form : h.id)}"><div class="cat">${F(h.form)?.layout === 'table' ? 'TAB' : 'R'}</div><div><div class="t">${esc(F(h.form)?.nom || h.form)} · ${C.fr(h.date)} ${esc(h.heure)}</div><div class="mut">${esc(h.ref || '…')} · ${esc(h.par)} · ${h.nf} / ${h.total} valeurs${h.note ? ' · ' + esc(h.note) : ''}${h.src ? ' · ' + esc(h.src) : ''}${h.sel ? ' · ' + h.sel.sacs + ' sacs de sel' : ''}</div></div>${rs === 'En cours' ? '<span class="tag s-cours">en cours</span>' : rs === 'En pause' ? '<span class="tag s-att">en pause</span>' : h.alerts.length ? `<span class="tag s-retard">${h.alerts.length} hors seuil</span>` : '<span class="tag s-real">OK</span>'}</button>`; }).join('') || '<p class="mut">Aucune ronde ne correspond aux filtres.</p>'}</div>${pager}`;
+  }
+
+  /* ---------- démarrer / pause / reprendre / terminer : la ronde est une intervention de maintenance ---------- */
+  const intOf = h => h && h.int ? (C.INT() || []).find(i => i.id === h.int) : null;
+  /* état d'une ronde : celui de son intervention (une pause ou une fin depuis l'écran Interventions s'applique à la ronde) */
+  function stateOf(h) {
+    if (!h) return null; if (h.etat === 'Annulée') return 'Annulée'; if (h.etat !== 'En cours') return 'Terminée';
+    const i = intOf(h); if (!i) return 'En cours'; const e = (i.etat && i.etat[0]) || '';
+    if (/^Réalis|^Clôtur/.test(e)) return 'Terminée'; if (/^Annul/.test(e)) return 'Annulée';
+    const s = i.sessions && i.sessions.at(-1); return s && !s.fin ? 'En cours' : 'En pause';
+  }
+  const runAny = k => HIST.filter(h => h.form === k && h.etat === 'En cours').sort((a, b) => a.date.localeCompare(b.date))[0];
+  const doneOf = (k, date) => HIST.find(h => h.form === k && h.date === date && h.etat !== 'En cours' && h.etat !== 'Annulée');
+  const spent = i => (i.sessions || []).reduce((t, x) => t + ((x.fin || Date.now()) - x.deb), 0);
+  const hm = ms => { const m = Math.max(0, Math.round(ms / 6e4)); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
+  const dt = v => { if (!v) return '—'; const d = new Date(v); return isNaN(d) ? '—' : d.toLocaleDateString('fr-BE', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }); };
+  const uuid = () => crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+  /* équipement « Ronde » propre à chaque type de ronde : il porte l'historique de ses interventions */
+  function eqRonde(f) {
+    const nom = 'Ronde · ' + f.nom; let e = C.EQ().find(x => x.cat === 'Ronde' && x.nom === nom);
+    if (!e) { const lieu = (f.sections || []).find(x => x.lieu)?.lieu ?? null; e = C.addEqRaw({ nom, cat: 'Ronde', statut: 'Actif', lieu }); C.log('Équipement créé', nom); }
+    return e;
+  }
+  function fromRec(k, h) {
+    const f = F(k); draft[k] = { date: h.date, tech: h.par, note: h.note || '', vals: { ...(h.vals || {}) }, ts: { ...(h.ts || {}) }, rows: (h.rows && h.rows.length ? h.rows : (f.layout === 'table' ? f.rows : [])).map(r => ({ ...r })), appels: JSON.parse(JSON.stringify(h.appels || {})), eq: { ...(h.eq || {}) }, edit: null, at: null, run: h.id };
+    if (f.layout !== 'table') f.sections.filter(x => x.mode === 'appels').forEach(x => { const a = draft[k].appels[x.id] = draft[k].appels[x.id] || []; while (a.length < (x.lignes || 3)) a.push({}); });
+  }
+  /* la ronde en cours reçoit chaque saisie : elle est enregistrée sur le serveur et peut être reprise d'un autre appareil */
+  function push(k) { const d = draft[k]; if (!d || !d.run) return; const h = HIST.find(x => x.id === d.run); if (!h) return; const s0 = snap(k, {}); Object.assign(h, { date: d.date, par: d.tech, note: d.note, vals: s0.vals, ts: s0.ts, rows: s0.rows, appels: s0.appels, eq: s0.eq, nf: s0.nf, total: s0.total }); }
+  function attachRun(k) {
+    const d0 = draft[k]; if (d0 && d0.edit) return null;
+    let h = d0 && d0.run && HIST.find(x => x.id === d0.run && x.etat === 'En cours');
+    if (!h) { if (d0 && d0.run) delete draft[k]; h = runAny(k); if (h) fromRec(k, h); }
+    if (!h) return null; const s0 = stateOf(h);
+    if (s0 === 'Terminée') { finalize(h, true); return null; }
+    if (s0 === 'Annulée') { h.etat = 'Annulée'; delete draft[k]; C.log('Ronde annulée', `${h.ref} · intervention annulée`); return null; }
+    return h;
+  }
+  function autoFinish() { HIST.filter(h => h.etat === 'En cours').forEach(h => { const s0 = stateOf(h); if (s0 === 'Terminée') finalize(h, true); else if (s0 === 'Annulée') { h.etat = 'Annulée'; if (draft[h.form] && draft[h.form].run === h.id) delete draft[h.form]; } }); }
+  function start(k) {
+    const f = F(k), d = D(k);
+    if (C.lvl('ronde') < 2) return C.toast('Accès en lecture seule aux rondes');
+    const ex = HIST.find(h => h.form === k && h.date === d.date && h.etat === 'En cours'); if (ex) { fromRec(k, ex); return renderForm(k); }
+    const dn = doneOf(k, d.date); if (dn) return confirmBox(`${f.nom} du ${C.fr(d.date)} est déjà faite`, `${dn.ref || 'Ronde'} par ${dn.par}. Une seule ronde par jour : vous pouvez la consulter et la corriger.`, () => C.go('ronde', dn.id), 'Ouvrir la ronde', 'btn');
+    const e = eqRonde(f), t = now();
+    const i = C.addInt({ type: 'Préventif', sous: 'Ronde', eq: e, titre: `${f.nom} du ${C.fr(d.date)}`, lieu: '', plan: d.date, t1: d.tech, cin: t, prio: 'Normale', sessions: [{ deb: Date.now(), qui: [d.tech] }], etat: ['En cours', 's-cours'] });
+    seq++; const s0 = snap(k, {});
+    const h = { id: uuid(), _new: true, ref: `RD-${d.date.slice(0, 4)}-${String(seq).padStart(5, '0')}`, ...s0, heure: t, alerts: [], etat: 'En cours', int: i.id, debut: new Date().toISOString(), fin: null };
+    HIST.push(h); d.run = h.id;
+    C.log('Ronde démarrée', `${f.nom} du ${C.fr(d.date)} · ${C.intCode(i)}`); C.toast(`Ronde démarrée · intervention ${C.intCode(i)}`); renderForm(k);
+  }
+  /* fin de ronde : anomalies pour les valeurs hors seuil, intervention réalisée */
+  function finalize(h, auto, k) {
+    if (!h) return; const f = F(h.form); if (!f) return; if (k) push(k);
+    h.etat = 'Terminée'; h.fin = h.fin || new Date().toISOString(); if (!h.heure) h.heure = now();
+    const al = f.layout === 'table' ? check(f, { __rows: h.rows }) : check(f, h.vals);
+    al.forEach(a => { if (h.alerts.some(x => x.key === a.key)) return; const eid = a.sec ? ((h.eq || {})[a.sec.id] ?? a.sec.eq) : null; const e = C.EQ().find(x => x.id == eid) || null; const an = C.addAnom({ eq: e, txt: `Ronde ${f.nom} : ${a.txt}`, src: h.ref }); h.alerts.push({ key: a.key, txt: a.txt, an: an.id }); });
+    if (f.columns?.some(c => c.key === 'sel_kg') && !h.sel) { const kg = h.rows.reduce((t, r) => t + (num(r.sel_kg) || 0), 0), sacs = Math.ceil(kg / 25); if (sacs) { C.OUT.take('SEL-25', sacs, { qui: h.par, src: 'Ronde ' + h.ref }); h.sel = { kg, sacs }; C.log('Sortie de stock', `${sacs} sacs de sel (${fmt(kg)} kg) · ${h.ref}`); } }
+    const i = intOf(h);
+    if (i && !auto) { const x = i.sessions.at(-1); if (x && !x.fin) x.fin = Date.now(); if (!/^Réalis|^Clôtur/.test((i.etat && i.etat[0]) || '')) { i.etat = ['Réalisée', 's-real']; i.real = C.iso(C.TODAY); } }
+    C.log('Ronde terminée', `${h.ref} · ${f.nom} · ${h.nf}/${h.total}${h.alerts.length ? ' · ' + h.alerts.length + ' hors seuil' : ''}${auto ? ' · terminée depuis l\'intervention' : ''}`);
+    if (draft[h.form] && draft[h.form].run === h.id) delete draft[h.form];
+    if (!auto) { C.toast(`${h.ref} terminée${i ? ' · ' + C.intCode(i) + ' réalisée' : ''}${h.alerts.length ? ' · ' + h.alerts.length + ' anomalie(s)' : ''}`); C.go('ronde', h.id, false); }
+  }
+  function runBar(h, rs, ed0) {
+    const i = intOf(h);
+    return `<div class="rrun"><span class="tag ${rs === 'En cours' ? 's-cours' : 's-att'}">${rs === 'En cours' ? '● En cours' : '⏸ En pause'}</span><span class="mut">démarrée le ${dt(h.debut)} par ${esc(h.par)}${i ? ` · intervention <button class="lnk" data-int="${esc(i.id)}">${esc(C.intCode(i))}</button> · temps passé = Σ des sessions = <b>${hm(spent(i))}</b>` : ''}</span><span class="sp"></span>${ed0 ? (rs === 'En cours' ? '<button class="btn sec" data-ra="pause">⏸ Pause</button>' : '<button class="btn" data-ra="resume">▶ Reprendre</button>') : ''}</div>${rs === 'En pause' ? '<p class="mut" style="margin:6px 0 0">Ronde en pause : la saisie est bloquée jusqu\'à la reprise.</p>' : ''}`;
   }
 
   /* ---------- encodage ---------- */
@@ -113,17 +204,18 @@ window.RND = (() => {
     return `<div class="rf${x.wide ? ' rf-w' : ''}${bad.has(x.key) ? ' rf-bad' : ''}"><div class="rf-l"><label>${esc(x.label)}</label>${x.unit ? `<span class="unit">${esc(x.unit)}</span>` : ''}</div>${input(x, d.vals[x.key], ed, `data-rk="${esc(x.key)}"`)}<div class="rf-f"><span data-hp="${esc(x.key)}">${hint(f, d, x, prev)}</span><span class="rts" data-ts="${esc(x.key)}">${d.ts[x.key] ? 'encodé ' + esc(d.ts[x.key]) : ''}</span></div></div>`;
   }
   function renderForm(k) {
-    const f = F(k), d = D(k), prev = d.edit ? lastOf(k, HIST.find(h => h.id === d.edit)) : lastOf(k), ed = C.lvl('ronde') >= 2;
+    const f = F(k), run = attachRun(k), rs = run ? stateOf(run) : null, d = D(k), prev = d.edit ? lastOf(k, HIST.find(h => h.id === d.edit)) : lastOf(k, run), ed0 = C.lvl('ronde') >= 2, ed = ed0 && (!!d.edit || rs === 'En cours'), edH = ed0 && !run;
     st.cur = k; st.closed[k] = st.closed[k] || {};
     const al = f.layout === 'table' ? check(f, { __rows: d.rows }) : check(f, d.vals), bad = new Set(al.map(a => a.key));
     const people = C.people(); const eqDl = `<datalist id="rd_eq">${C.EQ().filter(e => e.statut !== 'Démonté').map(e => `<option value="${esc(C.eqCode(e) + ' · ' + e.nom)}">`).join('')}</datalist>`;
     const eqLab = i => { const e = C.EQ().find(x => x.id == i); return e ? C.eqCode(e) + ' · ' + e.nom : ''; };
     const head = `<div class="card rhead"><div class="rmeta"><div class="field"><label for="rf_type">Type de ronde</label><select id="rf_type">${CFG.order.filter(F).map(x => `<option value="${x}" ${x === k ? 'selected' : ''}>${esc(F(x).nom)}</option>`).join('')}</select></div>
-      <div class="field"><label for="rf_date">Date de ronde</label><input id="rf_date" type="date" value="${esc(d.date)}" ${ed ? '' : 'disabled'}></div>
-      <div class="field"><label for="rf_tech">Technicien</label><select id="rf_tech" ${ed ? '' : 'disabled'}>${window.PERS && PERS.sortNames ? PERS.sortNames([...new Set([d.tech, ...PERS.all().map(p => p.aff)])].filter(Boolean), [d.tech]).map(p => PERS.nameOpt(p, d.tech)).join('') : [...new Set([d.tech, ...people])].filter(Boolean).map(p => `<option ${p === d.tech ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
-      <div class="field" style="grid-column:1/-1"><label for="rf_note">Note facultative</label><input id="rf_note" value="${esc(d.note)}" placeholder="Ex : ronde normale, contrôle complémentaire…" ${ed ? '' : 'disabled'}></div></div>
-      <div class="row" style="margin-top:10px">${ed ? '<button class="btn sec" data-ra="new">Nouvelle ronde</button><button class="btn sec" data-ra="clear">Effacer brouillon</button>' : ''}${f.layout !== 'table' ? '<button class="btn sec" data-ra="fold">Tout replier</button><button class="btn sec" data-ra="unfold">Tout déplier</button>' : ''}<button class="btn sec" data-ra="csv">⬇ CSV</button></div>
-      <p class="mut" style="margin:8px 0 0">${d.edit ? 'Modification de ' + esc(HIST.find(h => h.id === d.edit)?.ref) + ' · ' : ''}${d.at ? 'Brouillon conservé : ' + esc(d.at) : 'Le brouillon est conservé pour chaque ronde : vous pouvez changer de ronde et revenir.'}${prev ? ` · valeurs précédentes : ${C.fr(prev.date)} ${esc(prev.heure)} (${esc(prev.par)})` : ''}</p></div>`;
+      <div class="field"><label for="rf_date">Date de ronde</label><input id="rf_date" type="date" value="${esc(d.date)}" ${edH || d.edit ? '' : 'disabled'}></div>
+      <div class="field"><label for="rf_tech">Technicien</label><select id="rf_tech" ${edH || d.edit ? '' : 'disabled'}>${window.PERS && PERS.sortNames ? PERS.sortNames([...new Set([d.tech, ...PERS.all().map(p => p.aff)])].filter(Boolean), [d.tech]).map(p => PERS.nameOpt(p, d.tech)).join('') : [...new Set([d.tech, ...people])].filter(Boolean).map(p => `<option ${p === d.tech ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
+      <div class="field" style="grid-column:1/-1"><label for="rf_note">Note facultative</label><input id="rf_note" value="${esc(d.note)}" placeholder="Ex : ronde normale, contrôle complémentaire…" ${ed0 ? '' : 'disabled'}></div></div>
+      ${d.edit ? '' : run ? runBar(run, rs, ed0) : ed0 ? `<div class="rstart"><button class="btn big" data-ra="start">▶ Démarrer la ronde</button><span class="mut">La saisie s'ouvre au démarrage. Une intervention de maintenance est créée et vous est attribuée${Object.keys(d.vals).length > 1 ? ' ; les valeurs déjà notées dans ce brouillon sont reprises' : ''}.</span></div>` : ''}
+      <div class="row" style="margin-top:10px">${ed0 && !run && !d.edit && Object.keys(d.vals).length > 1 ? '<button class="btn sec" data-ra="clear">Effacer brouillon</button>' : ''}${f.layout !== 'table' ? '<button class="btn sec" data-ra="fold">Tout replier</button><button class="btn sec" data-ra="unfold">Tout déplier</button>' : ''}<button class="btn sec" data-ra="csv">⬇ CSV</button></div>
+      <p class="mut" style="margin:8px 0 0">${d.edit ? 'Modification de ' + esc(HIST.find(h => h.id === d.edit)?.ref) + ' · ' : run ? 'Chaque saisie est enregistrée : la ronde peut être reprise depuis un autre appareil.' : ''}${prev ? ` · valeurs précédentes : ${C.fr(prev.date)} ${esc(prev.heure)} (${esc(prev.par)})` : ''}</p></div>`;
     let body;
     if (f.layout === 'table') {
       const lastLine = r => { for (let j = HIST.length - 1; j >= 0; j--) { const h = HIST[j]; if (h.form !== k) continue; const x = h.rows.find(y => y.lieu === r.lieu && y.nom === r.nom && f.columns.some(c => filled(y[c.key]) && !c.fixe)); if (x) return h.date; } return null; };
@@ -141,12 +233,12 @@ window.RND = (() => {
         else inner = `<div class="rgrid">${s.fields.map(x => box(f, d, x, prev, ed, bad)).join('')}</div>`;
         return `<section class="rsec ${closed ? 'closed' : ''}"><button class="rsh" data-sec="${s.id}" aria-expanded="${!closed}"><span class="rst"><b>${esc(s.title)}</b><span class="mut">${esc([s.subtitle, s.lieu ? 'Local ' + C.locCode(s.lieu) : ''].filter(Boolean).join(' · '))}</span></span><span class="tag ${nf && nf === tot ? 's-real' : nf ? 's-cours' : 's-plan'}">${nf} / ${tot}</span><span class="chev">${closed ? '▸' : '▾'}</span></button>
           <div class="rsb">${s.warning ? `<div class="alert w">${esc(s.warning)}</div>` : ''}${s.lieu || s.eq || d.eq[s.id] ? '' : ''}${s.lieu ? `<div class="field" style="max-width:520px"><label>Équipement lié (facultatif)</label><input list="rd_eq" data-req="${s.id}" value="${esc(eqLab(d.eq[s.id] ?? s.eq))}" placeholder="Tapez EQ-… ou un nom" ${ed ? '' : 'disabled'}></div>` : ''}${inner}
-          ${al.filter(a => a.sec === s).map(a => `<div class="alert bad">Hors seuil : ${esc(a.txt)}. Une anomalie « À traiter » sera créée à l'enregistrement.</div>`).join('')}</div></section>`;
+          ${al.filter(a => a.sec === s).map(a => `<div class="alert bad">Hors seuil : ${esc(a.txt)}. Une anomalie « À traiter » sera créée à la fin de la ronde.</div>`).join('')}</div></section>`;
       }).join('');
     }
     $('#main').innerHTML = `<button class="back" data-back>← Rondes</button><div class="rhero"><div><h1 style="margin:0">${esc(f.nom)}</h1><div>${esc([f.source, f.freq].filter(Boolean).join(' · '))}</div></div></div>${eqDl}${head}${body}
       ${f.layout === 'table' && al.length ? al.map(a => `<div class="alert bad">Hors seuil : ${esc(a.txt)}</div>`).join('') : ''}
-      ${ed ? `<div class="rfoot"><button class="btn big" data-rsave>${d.edit ? 'Enregistrer les modifications' : 'Enregistrer la ronde'}</button><span class="mut">${(() => { const fl = flat(f); const n = f.layout === 'table' ? d.rows.reduce((s, r) => s + f.columns.filter(c => filled(r[c.key])).length, 0) : fl.filter(x => filled(d.vals[x.key])).length; const t = f.layout === 'table' ? d.rows.length * f.columns.length : fl.length; return `${n} / ${t} valeurs`; })()}</span></div>` : '<p class="mut">Lecture seule.</p>'}`;
+      ${ed0 && (d.edit || run) ? `<div class="rfoot">${d.edit ? '<button class="btn big" data-rsave>Enregistrer les modifications</button>' : '<button class="btn big" data-ra="finish">✓ Terminer la ronde</button>'}<span class="mut">${(() => { const fl = flat(f); const n = f.layout === 'table' ? d.rows.reduce((s, r) => s + f.columns.filter(c => filled(r[c.key])).length, 0) : fl.filter(x => filled(d.vals[x.key])).length; const t = f.layout === 'table' ? d.rows.length * f.columns.length : fl.length; return `${n} / ${t} valeurs`; })()}</span></div>` : ed0 ? '' : '<p class="mut">Lecture seule.</p>'}`;
     bindForm(k);
   }
   function stamp(d, key) { if (!d.ts[key]) { d.ts[key] = now(); const t = document.querySelector(`[data-ts="${CSS.escape(key)}"]`); if (t) t.textContent = 'encodé ' + d.ts[key]; } d.at = C.fr(C.iso(new Date())) + ' ' + now(); }
@@ -162,21 +254,28 @@ window.RND = (() => {
     /* re-rendu différé après une saisie : un appui direct sur « Enregistrer » n'est plus perdu */
     const rerSoon = () => { clearTimeout(st.rt); st.rt = setTimeout(() => { const ty = document.querySelector('#rf_type'); if (ty && ty.value === k && document.contains(M)) rer(); }, 300); };
     const onv = ev => { const t = ev.target;
-      if (t.dataset.rk) { const key = t.dataset.rk; d.vals[key] = t.type === 'checkbox' ? (t.checked ? 'Oui' : '') : t.value; stamp(d, key); const hp = M.querySelector(`[data-hp="${CSS.escape(key)}"]`); if (hp && FX[key]) hp.innerHTML = hint(f, d, FX[key], prev);
+      if (t.dataset.rk) { const key = t.dataset.rk; d.vals[key] = t.type === 'checkbox' ? (t.checked ? 'Oui' : '') : t.value; stamp(d, key); push(k); const hp = M.querySelector(`[data-hp="${CSS.escape(key)}"]`); if (hp && FX[key]) hp.innerHTML = hint(f, d, FX[key], prev);
         const x = FX[key]; if (ev.type === 'change' && x && (x.min != null || x.max != null || x.ref || flat(f).some(y => y.ref === key))) rerSoon(); return; }
-      if (t.dataset.rr) { const j = +t.dataset.rr, c = t.dataset.c; d.rows[j][c] = t.value; if (!d.ts[j + '.' + c]) d.ts[j + '.' + c] = now(); if (ev.type === 'change' && (c === 'sel_kg' || f.columns.find(x => x.key === c && (x.min != null || x.max != null)))) rerSoon(); return; }
-      if (t.dataset.ap) { const [s, j, ck] = t.dataset.ap.split('|'); d.appels[s][+j][ck] = t.value; if (t.tagName === 'TEXTAREA') fitRow(t.closest('tr')); return; }
+      if (t.dataset.rr) { const j = +t.dataset.rr, c = t.dataset.c; d.rows[j][c] = t.value; if (!d.ts[j + '.' + c]) d.ts[j + '.' + c] = now(); push(k); if (ev.type === 'change' && (c === 'sel_kg' || f.columns.find(x => x.key === c && (x.min != null || x.max != null)))) rerSoon(); return; }
+      if (t.dataset.ap) { const [s, j, ck] = t.dataset.ap.split('|'); d.appels[s][+j][ck] = t.value; push(k); if (t.tagName === 'TEXTAREA') fitRow(t.closest('tr')); return; }
     };
     M.oninput = onv; M.querySelectorAll('.rcalls tbody tr').forEach(fitRow);
     M.onchange = ev => { const t = ev.target; onv(ev);
       if (t.id === 'rf_type') { return C.go('ronde', t.value, false); }
-      if (t.id === 'rf_date') d.date = t.value; if (t.id === 'rf_tech') d.tech = t.value; if (t.id === 'rf_note') d.note = t.value;
+      if (t.id === 'rf_date') d.date = t.value; if (t.id === 'rf_tech') d.tech = t.value; if (t.id === 'rf_note') d.note = t.value; if (/^rf_(date|tech|note)$/.test(t.id)) push(k);
       if (t.dataset.req) { const e = C.EQ().find(x => t.value.startsWith(C.eqCode(x))); d.eq[t.dataset.req] = e ? e.id : null; if (t.value && !e) C.toast('Équipement introuvable : choisissez dans la liste'); }
       if (t.dataset.ap && t.dataset.ap.endsWith('probleme_solution')) rerSoon();
     };
     M.onclick = ev => { const b = ev.target.closest('[data-sec],[data-ra],[data-rsave],[data-ac]'); if (!b) return;
       if (b.dataset.sec) { st.closed[k][b.dataset.sec] = !st.closed[k][b.dataset.sec]; const sec = b.closest('.rsec'); sec.classList.toggle('closed'); b.querySelector('.chev').textContent = sec.classList.contains('closed') ? '▸' : '▾'; b.setAttribute('aria-expanded', !sec.classList.contains('closed')); return; }
       const a = b.dataset.ra;
+      if (a === 'start') return start(k);
+      if (a === 'pause' || a === 'resume') { const h = HIST.find(x => x.id === d.run), i = intOf(h); if (!i) return;
+        if (a === 'pause') { const x = i.sessions.at(-1); if (x && !x.fin) x.fin = Date.now(); C.log('Ronde en pause', `${h.ref} · ${C.intCode(i)}`); C.toast('Ronde en pause'); }
+        else { i.sessions.push({ deb: Date.now(), qui: [C.me()] }); i.etat = ['En cours', 's-cours']; C.log('Ronde reprise', `${h.ref} · ${C.intCode(i)}`); C.toast('Ronde reprise'); }
+        push(k); return renderForm(k); }
+      if (a === 'finish') { const h = HIST.find(x => x.id === d.run); if (!h) return; push(k); const i = intOf(h), msg = `${i ? `L'intervention ${C.intCode(i)} passera à « Réalisée ». ` : ''}Les valeurs hors seuil créeront des anomalies.`;
+        return confirmBox('Terminer la ronde ?', h.nf < h.total ? `${h.nf} valeur(s) sur ${h.total} renseignée(s). ${msg}` : msg, () => finalize(h, false, k), 'Terminer', 'btn'); }
       if (a === 'fold' || a === 'unfold') { f.sections.forEach(s => st.closed[k][s.id] = a === 'fold'); return rer(); }
       if (a === 'csv') return dl(csvOf([snap(k, { ref: 'brouillon', heure: now() })]), `${slug(f.nom)}_${d.date}_${slug(d.tech)}.csv`);
       if (a === 'addrow') { d.rows.push({ nom: '', lieu: null }); return rer(); }
@@ -186,7 +285,7 @@ window.RND = (() => {
       if ('rsave' in b.dataset) save(k);
     };
   }
-  function confirmBox(t, p, ok) { $('#modal').innerHTML = `<div class="modal"><div class="sheet"><h2>${esc(t)}</h2><p>${esc(p)}</p><div class="row" style="margin-top:14px"><button class="btn sec" data-x>Annuler</button><span class="sp"></span><button class="btn r" data-y>Confirmer</button></div></div></div>`; $('#modal').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; $('#modal').innerHTML = ''; if ('y' in b.dataset) ok(); }; }
+  function confirmBox(t, p, ok, lab, cls) { $('#modal').innerHTML = `<div class="modal"><div class="sheet"><h2>${esc(t)}</h2><p>${esc(p)}</p><div class="row" style="margin-top:14px"><button class="btn sec" data-x>Annuler</button><span class="sp"></span><button class="${cls || 'btn r'}" data-y>${esc(lab || 'Confirmer')}</button></div></div></div>`; $('#modal').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; $('#modal').innerHTML = ''; if ('y' in b.dataset) ok(); }; }
   function snap(k, extra) {
     const f = F(k), d = D(k), fl = flat(f);
     const total = f.layout === 'table' ? d.rows.length * f.columns.length : fl.length;
@@ -209,6 +308,8 @@ window.RND = (() => {
   /* ---------- consultation ---------- */
   function renderOne(id) {
     const h = HIST.find(x => x.id === id); if (!h) return renderList(); const f = F(h.form); if (!f) return renderList();
+    if (h.etat === 'En cours') { autoFinish(); if (h.etat === 'En cours') return C.go('ronde', h.form, false); }
+    const ih = intOf(h), AN = C.ANOM ? C.ANOM() : [];
     const prev = HIST.slice(0, HIST.indexOf(h)).filter(x => x.form === h.form).at(-1);
     const lim = editUntil(f, h), ed = C.lvl('ronde') >= 3 || (C.lvl('ronde') >= 2 && lim && C.iso(C.TODAY) <= lim);
     const eqLab = i => { const e = C.EQ().find(x => x.id == i); return e ? C.eqCode(e) + ' · ' + e.nom : ''; };
@@ -218,12 +319,159 @@ window.RND = (() => {
     if (f.layout === 'table') body = `<div class="card scroll"><table class="rtab"><thead><tr><th>Installation</th><th>Local</th>${f.columns.map(c => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${h.rows.map(r => `<tr><td>${esc(r.nom || '')}</td><td>${esc(C.locCode(r.lieu) || r._loc || '')}</td>${f.columns.map(c => `<td>${esc(fv(r[c.key]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${h.sel ? `<div class="formula">Sel : ⌈ ${fmt(h.sel.kg)} kg ÷ 25 ⌉ = <b>${h.sel.sacs} sacs</b> sortis du stock</div>` : ''}`;
     else body = f.sections.map(s => { const fl = flat(f).filter(x => x.sec === s); const L = fl.map(line).join(''); const ap = (h.appels?.[s.id] || []).filter(a => a.probleme_solution || a.bon);
       if (!L && !ap.length && !h.eq[s.id]) return ''; return `<div class="card"><h2>${esc(s.title)}</h2>${h.eq[s.id] ? `<p class="mut">Équipement : <button class="lnk" data-eq="${h.eq[s.id]}">${esc(eqLab(h.eq[s.id]))}</button></p>` : ''}${L ? `<table class="otb"><tbody>${L}</tbody></table>` : ''}${ap.map(a => `<div class="item" style="cursor:default"><div class="cat">${esc(a.heure || '—')}</div><div><div class="t">${esc(a.probleme_solution || '')}</div><div class="mut">${[a.bon && 'Bon ' + a.bon, a.tel && 'tél. ' + a.tel, a.batiment, a.int].filter(Boolean).map(esc).join(' · ')}</div></div><span></span></div>`).join('')}</div>`; }).join('');
-    $('#main').innerHTML = `<button class="back" data-back>← Rondes</button><h1>${esc(f.nom)}</h1><p class="mut"><b>${esc(h.ref)}</b> · ${C.fr(h.date)} ${esc(h.heure)} · ${esc(h.par)} · ${h.nf} / ${h.total} valeurs${h.note ? ' · ' + esc(h.note) : ''}${h.modif ? ` · modifiée par ${esc(h.modif.par)} à ${esc(h.modif.at)}` : ''}${h.src ? ' · importée de ' + esc(h.src) : ''}</p>
-      ${h.alerts.map(a => `<div class="alert bad">Hors seuil : ${esc(a.txt)}${a.an ? ' → anomalie ' + esc(a.an) : ''}</div>`).join('')}
-      <div class="row">${ed ? `<button class="btn sec" data-redit>Modifier</button>` : ''}<button class="btn sec" data-rcsv1>⬇ CSV</button>${C.lvl('ronde') < 3 && lim && ed ? `<span class="mut">modifiable jusqu'au ${C.fr(lim)}</span>` : ''}</div>
+    $('#main').innerHTML = `<button class="back" data-back>← Rondes</button><h1>${esc(f.nom)}</h1><p class="mut"><b>${esc(h.ref)}</b> · ${C.fr(h.date)} ${esc(h.heure)} · ${esc(h.par)} · ${h.nf} / ${h.total} valeurs${h.note ? ' · ' + esc(h.note) : ''}${h.modif ? ` · modifiée par ${esc(h.modif.par)} à ${esc(h.modif.at)}` : ''}${h.src ? ' · importée de ' + esc(h.src) : ''}</p>${h.debut ? `<p class="mut">Début ${dt(h.debut)} · fin ${dt(h.fin)}${h.fin ? ` · durée = fin − début = <b>${hm(new Date(h.fin) - new Date(h.debut))}</b>` : ''}${ih ? ` · intervention <button class="lnk" data-int="${esc(ih.id)}">${esc(C.intCode(ih))}</button> (${esc((ih.etat && ih.etat[0]) || '—')})${ih.sessions?.length ? ` · temps passé = Σ sessions = ${hm(spent(ih))}` : ''}` : ''}</p>` : ''}
+      ${h.alerts.map(a => { const an = a.an ? AN.find(x => x.id === a.an) : null, cor = an && an.cor; return `<div class="alert bad ralert"><span>Hors seuil : ${esc(a.txt)}${a.an ? ' → anomalie ' + esc(a.an) : ''}${cor ? ' → correctif ' + esc(cor) : ''}</span>${!cor && C.lvl('int') >= 2 ? (an ? `<button class="btn sec s" data-corfrom="${esc(an.id)}">+ Intervention corrective</button>` : `<button class="btn sec s" data-rcor="${esc(a.key)}">+ Intervention corrective</button>`) : ''}</div>`; }).join('')}
+      <div class="row">${ed ? `<button class="btn sec" data-redit>Modifier</button>` : ''}<button class="btn sec" data-rprint>🖨 Imprimer le relevé</button><button class="btn sec" data-rcsv1>⬇ CSV</button>${C.lvl('ronde') < 3 && lim && ed ? `<span class="mut">modifiable jusqu'au ${C.fr(lim)}</span>` : ''}</div>
       ${lim ? `<div class="formula">Modification par les techniciens (${esc(EDIT[f.edit])}) : ${C.fr(h.date)} + ${Math.round((new Date(lim) - new Date(h.date)) / 864e5)} j = <b>${C.fr(lim)}</b></div>` : C.lvl('ronde') < 3 ? '<p class="mut">Cette ronde ne peut être corrigée que par un responsable (règle définie dans Paramètres › Rondes).</p>' : ''}${body}`;
     $('#main').onclick = ev => { if (ev.target.closest('[data-rcsv1]')) return dl(csvOf([h]), `${h.ref}.csv`);
+      if (ev.target.closest('[data-rprint]')) return printSheet(h);
+      const rc = ev.target.closest('[data-rcor]'); if (rc) { const a = h.alerts.find(x => x.key === rc.dataset.rcor), x = flat(f).find(y => y.key === rc.dataset.rcor), sec = x && x.sec; const eid = sec ? ((h.eq || {})[sec.id] ?? sec.eq) : null; return C.newCor(eid ?? eqRonde(f).id, `Ronde ${f.nom} du ${C.fr(h.date)} : ${a ? a.txt : ''}`, null); }
       if (ev.target.closest('[data-redit]')) { draft[h.form] = { date: h.date, tech: h.par, note: h.note || '', vals: { ...h.vals }, ts: { ...(h.ts || {}) }, rows: h.rows.map(r => ({ ...r })), appels: JSON.parse(JSON.stringify(h.appels || {})), eq: { ...h.eq }, edit: h.id, at: null }; C.go('ronde', h.form); } };
+  }
+
+  /* ---------- impression du relevé : la fiche remplie, au format A4 ---------- */
+  function printSheet(h) {
+    const f = F(h.form), bad = new Set(h.alerts.map(a => a.key)), ih = intOf(h);
+    const cell = x => { const v = h.vals[x.key], b = bad.has(x.key); return `<td class="${b ? 'bad' : ''}"><div class="l">${esc(x.label)}${x.unit ? ' <i>' + esc(x.unit) + '</i>' : ''}</div><div class="v">${filled(v) ? esc(v === 'Oui' && x.type === 'checkbox' ? '☑' : fv(v)) : '&nbsp;'}</div></td>`; };
+    const grid = L => { const R = []; for (let i = 0; i < L.length; i += 4) R.push(L.slice(i, i + 4)); return `<table class="g">${R.map(r => `<tr>${r.map(cell).join('')}${'<td class="e"></td>'.repeat(4 - r.length)}</tr>`).join('')}</table>`; };
+    let body = '';
+    if (f.layout === 'table') body = `<table class="m"><tr><th>Installation</th><th>Local</th>${f.columns.map(c => `<th>${esc(c.label)}${c.unit ? ' (' + esc(c.unit) + ')' : ''}</th>`).join('')}</tr>${h.rows.map((r, j) => `<tr><td>${esc(r.nom || '')}</td><td>${esc(C.locCode(r.lieu) || '')}</td>${f.columns.map(c => `<td class="${bad.has(c.key + '#' + j) ? 'bad' : ''}">${esc(fv(r[c.key]))}</td>`).join('')}</tr>`).join('')}</table>`;
+    else body = f.sections.map(x => {
+      let inner = '';
+      if (x.mode === 'matrice') inner = `<table class="m"><tr><th></th><th>${esc(x.cibleLabel || 'Cible')}</th>${x.cols.map(c => `<th>${esc(c.label)}</th>`).join('')}</tr>${x.rows.map(r => `<tr><th>${esc(r.label)}</th><td class="c">${esc(r.cible || '')}</td>${x.cols.map(c => { const key = c.key + '_' + r.key; if (na(r, c)) return '<td class="na"></td>'; const v = h.vals[key]; return `<td class="${bad.has(key) ? 'bad' : ''}">${filled(v) ? esc(v === 'Oui' && (c.type || r.type) === 'checkbox' ? '☑' : fv(v)) : ''}</td>`; }).join('')}</tr>`).join('')}</table>${x.fields.length ? grid(x.fields) : ''}`;
+      else if (x.mode === 'appels') { const A = (h.appels?.[x.id] || []).filter(a => a && (a.probleme_solution || a.bon || a.heure)); inner = `<table class="m"><tr>${CALLC.map(([, l]) => `<th>${l}</th>`).join('')}</tr>${(A.length ? A : [{}, {}, {}]).map(a => `<tr>${CALLC.map(([ck]) => `<td>${esc(a[ck] || '')}</td>`).join('')}</tr>`).join('')}</table>`; }
+      else inner = grid(x.fields);
+      return `<section><h2>${esc(x.title)}${x.subtitle ? ' <small>' + esc(x.subtitle) + '</small>' : ''}${x.lieu ? ' <small>· local ' + esc(C.locCode(x.lieu)) + '</small>' : ''}</h2>${inner}</section>`; }).join('');
+    const w = window.open('', '_blank'); if (!w) return C.toast('Autorisez les fenêtres pour imprimer');
+    w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(h.ref)} · ${esc(f.nom)}</title><style>
+@page{size:A4;margin:11mm}*{box-sizing:border-box}body{font:9.5pt/1.3 Arial,Helvetica,sans-serif;color:#111;margin:0}
+header{border:2px solid #111;display:grid;grid-template-columns:1fr auto;margin-bottom:8px}header .t{padding:6px 10px;border-right:2px solid #111}header h1{margin:0;font-size:16pt}header .s{font-size:9pt;color:#333}
+header table{border-collapse:collapse;font-size:9pt}header td{border-bottom:1px solid #111;padding:3px 8px}header tr:last-child td{border-bottom:0}
+section{break-inside:avoid;margin-top:7px}h2{font-size:10.5pt;margin:0;padding:3px 6px;background:#e8ecef;border:1px solid #111;border-bottom:0}h2 small{font-weight:400;color:#444}
+table.g,table.m{width:100%;border-collapse:collapse;table-layout:fixed}table.g td,table.m td,table.m th{border:1px solid #111;padding:3px 5px;vertical-align:top}
+table.g td{width:25%;height:34px}.l{font-size:7.5pt;color:#444}.l i{font-style:normal;color:#666}.v{font-size:10.5pt;font-weight:700;margin-top:2px}
+table.m th{background:#f3f5f6;font-size:8pt;text-align:left}table.m td{height:20px}.c{color:#555;font-size:8pt}td.na{background:repeating-linear-gradient(45deg,#ddd 0 2px,#fff 2px 6px)}td.e{border:0!important}
+.bad{color:#b00020;background:#fdecee}.bad .v{color:#b00020}.al{margin-top:8px;border:1px solid #b00020;padding:5px 8px;color:#b00020}
+footer{margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:12px}footer div{border:1px solid #111;height:46px;padding:3px 6px;font-size:8pt;color:#444}
+@media screen{body{max-width:200mm;margin:10px auto}.np{text-align:center;margin:8px}}@media print{.np{display:none}}
+</style></head><body><div class="np"><button onclick="print()">Imprimer</button></div>
+<header><div class="t"><h1>${esc(f.nom)}</h1><div class="s">${esc([f.source, f.freq].filter(Boolean).join(' · '))}</div></div><table><tr><td>Réf.</td><td><b>${esc(h.ref)}</b></td></tr><tr><td>Date</td><td><b>${C.fr(h.date)}</b> ${esc(h.heure || '')}</td></tr><tr><td>Technicien</td><td><b>${esc(h.par || '')}</b></td></tr><tr><td>Début / fin</td><td>${h.debut ? dt(h.debut) + ' → ' + dt(h.fin) : '—'}</td></tr>${ih ? `<tr><td>Intervention</td><td>${esc(C.intCode(ih))}</td></tr>` : ''}</table></header>
+${h.note ? `<p><b>Note :</b> ${esc(h.note)}</p>` : ''}${body}
+${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})</b><br>${h.alerts.map(a => '• ' + esc(a.txt)).join('<br>')}</div>` : ''}
+<footer><div>Signature du technicien</div><div>Visa du responsable</div></footer>
+<script>setTimeout(function(){print()},400)<\/script></body></html>`);
+    w.document.close();
+  }
+
+  /* ---------- état des rondes : tableau ronde × jour (ou × semaine) ---------- */
+  /* périodicité : samedi, hebdomadaire, sinon du lundi au vendredi */
+  function plan(f) { const q = [f.periode, f.freq, f.nom].filter(Boolean).join(' ').toLowerCase(); return /samedi/.test(q) ? 'sam' : /hebdo|semaine/.test(q) ? 'sem' : 'jours'; }
+  const isoD = d => C.iso(d), addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  const monday = d => { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+  function expected(p, d) { const g = d.getDay(); return p === 'sam' ? g === 6 : p === 'sem' ? g === 5 : g >= 1 && g <= 5; }
+  /* délai : une ronde doit être clôturée avant que la suivante ne soit due */
+  function nextDue(p, d) { let x = addD(d, 1); for (let n = 0; n < 14 && !expected(p, x); n++) x = addD(x, 1); return x; }
+  const WEEK = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 864e5 + 1) / 7); };
+  function cellState(k, p, d, tech) {
+    const today = new Date(C.TODAY); today.setHours(0, 0, 0, 0); const ds = isoD(d), due = nextDue(p, d);
+    const rec = HIST.filter(h => h.form === k && h.date === ds && h.etat !== 'Annulée').sort((a, b) => (a.etat === 'En cours') - (b.etat === 'En cours'))[0];
+    if (rec) { if (tech && rec.par !== tech) return { c: 'autre', rec };
+      const s0 = stateOf(rec), late = today >= due;
+      if (s0 === 'En cours' || s0 === 'En pause') return { c: late ? 'nc' : s0 === 'En cours' ? 'cours' : 'pause', rec };
+      const fin = rec.fin ? new Date(rec.fin) : null; return { c: fin && fin >= due ? 'tard' : 'ok', rec }; }
+    if (!expected(p, d)) return { c: 'np' };
+    if (d > today) return { c: 'avenir' }; if (today >= due) return { c: 'ko' }; return { c: 'afaire' };
+  }
+  const CEL = { ok: ['●', 'Terminée à temps'], tard: ['◐', 'Terminée en retard'], cours: ['▶', 'En cours'], pause: ['⏸', 'En pause'], nc: ['!', 'Non clôturée à temps'], ko: ['✕', 'Pas faite'], afaire: ['○', 'À faire'], avenir: ['', 'À venir'], np: ['·', 'Non prévue'], autre: ['–', 'Faite par un autre technicien'] };
+  function renderEtat() {
+    autoFinish();
+    const e = st.e, T = new Date(C.TODAY); if (!e.y) { e.y = T.getFullYear(); e.m = T.getMonth(); }
+    const forms = CFG.order.filter(k => F(k) && (!e.f || k === e.f)), MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    const techs = [...new Set(HIST.map(h => h.par).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+    const years = [...new Set([T.getFullYear(), ...HIST.map(h => +h.date.slice(0, 4))])].sort();
+    let head = '', rows = '';
+    const today = new Date(T); today.setHours(0, 0, 0, 0);
+    if (e.mode === 'mois') {
+      const n = new Date(e.y, e.m + 1, 0).getDate(), days = [...Array(n)].map((_, i) => new Date(e.y, e.m, i + 1));
+      head = `<tr><th class="rn">Ronde</th>${days.map(d => `<th class="${d.getDay() % 6 === 0 ? 'we' : ''} ${isoD(d) === isoD(today) ? 'td' : ''}"><span>${'DLMMJVS'[d.getDay()]}</span>${d.getDate()}</th>`).join('')}<th>Taux</th></tr>`;
+      rows = forms.map(k => { const f = F(k), p = plan(f); let ok = 0, due = 0;
+        const tds = days.map(d => { const c = cellState(k, p, d, e.t); if (expected(p, d) && d <= today && c.c !== 'afaire' && c.c !== 'autre') { due++; if (c.c === 'ok' || c.c === 'tard') ok++; } else if (c.c === 'ok' || c.c === 'tard') { ok++; due++; }
+          const tgt = c.rec ? (c.rec.etat === 'En cours' ? k : c.rec.id) : (['ko', 'afaire'].includes(c.c) ? k + '|' + isoD(d) : '');
+          return `<td><button class="ec ec-${c.c}" ${tgt ? `data-ec="${esc(tgt)}"` : 'tabindex="-1"'} title="${esc(f.nom)} · ${C.fr(isoD(d))} · ${CEL[c.c][1]}${c.rec ? ' · ' + esc(c.rec.par || '') : ''}">${CEL[c.c][0]}</button></td>`; }).join('');
+        return `<tr><th class="rn">${esc(f.nom)}</th>${tds}<td class="tx">${due ? `${ok}/${due} = <b>${fmt(ok / due * 100)} %</b>` : '—'}</td></tr>`; }).join('');
+    } else {
+      const w0 = monday(new Date(e.y, 0, 4)), W = []; for (let x = new Date(w0); x.getFullYear() <= e.y && !(x.getFullYear() === e.y + 1 && x.getMonth() === 0 && x.getDate() > 3) && W.length < 53; x = addD(x, 7)) W.push(new Date(x));
+      head = `<tr><th class="rn">Ronde</th>${W.map(w => `<th class="${isoD(monday(today)) === isoD(w) ? 'td' : ''}"><span>S</span>${WEEK(w)}</th>`).join('')}<th>Taux</th></tr>`;
+      rows = forms.map(k => { const f = F(k), p = plan(f); let OK = 0, DUE = 0;
+        const tds = W.map(w => { let ok = 0, due = 0, late = 0, ko = 0, run = 0, fut = 0;
+          for (let i = 0; i < 7; i++) { const d = addD(w, i); const c = cellState(k, p, d, e.t).c; if (c === 'np' || c === 'autre') continue; if (c === 'avenir' || c === 'afaire') { fut++; continue; } due++; if (c === 'ok') ok++; else if (c === 'tard') { ok++; late++; } else if (c === 'ko' || c === 'nc') ko++; else run++; }
+          OK += ok; DUE += due; const cls = !due ? (fut ? 'avenir' : 'np') : ko ? 'ko' : run ? 'cours' : late ? 'tard' : 'ok';
+          return `<td><button class="ec ec-${cls}" data-ew="${isoD(w)}" title="${esc(f.nom)} · semaine ${WEEK(w)} · ${ok}/${due} faite(s)${ko ? ' · ' + ko + ' manquante(s)' : ''}">${due ? ok : ''}</button></td>`; }).join('');
+        return `<tr><th class="rn">${esc(f.nom)}</th>${tds}<td class="tx">${DUE ? `${OK}/${DUE} = <b>${fmt(OK / DUE * 100)} %</b>` : '—'}</td></tr>`; }).join('');
+    }
+    $('#main').innerHTML = `<div class="row"><h1 style="flex:1">Rondes</h1></div>
+      <div class="card"><div class="filters"><div class="tg" role="group" aria-label="Vue"><button data-em="mois" class="${e.mode === 'mois' ? 'on' : ''}">Mois</button><button data-em="an" class="${e.mode === 'an' ? 'on' : ''}">Année</button></div>
+      <select id="et_y" aria-label="Année">${years.map(y => `<option ${y === e.y ? 'selected' : ''}>${y}</option>`).join('')}</select>
+      ${e.mode === 'mois' ? `<select id="et_m" aria-label="Mois">${MOIS.map((m, i) => `<option value="${i}" ${i === e.m ? 'selected' : ''}>${m}</option>`).join('')}</select>` : ''}
+      <select id="et_f" aria-label="Ronde"><option value="">Toutes les rondes</option>${CFG.order.filter(F).map(k => `<option value="${k}" ${k === e.f ? 'selected' : ''}>${esc(F(k).nom)}</option>`).join('')}</select>
+      <select id="et_t" aria-label="Technicien"><option value="">Tous les techniciens</option>${techs.map(t => `<option ${t === e.t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+      ${e.mode === 'mois' ? '<div class="tg" role="group" aria-label="Naviguer"><button data-enav="-1" aria-label="Mois précédent">◀</button><button data-enav="0">Aujourd\'hui</button><button data-enav="1" aria-label="Mois suivant">▶</button></div>' : ''}</div>
+      <h2 style="margin:6px 0 10px">${e.mode === 'mois' ? MOIS[e.m] + ' ' + e.y : 'Année ' + e.y + ' · une colonne par semaine'}</h2>
+      <div class="scroll"><table class="etab">${head}${rows || `<tr><td class="mut">Aucune ronde</td></tr>`}</table></div>
+      <div class="elg">${(e.mode === 'mois' ? ['ok', 'tard', 'cours', 'pause', 'nc', 'ko', 'afaire', 'avenir', 'np'] : ['ok', 'tard', 'cours', 'ko', 'avenir']).map(c => `<span><b class="ec ec-${c}">${e.mode === 'an' && c !== 'avenir' ? '3' : CEL[c][0]}</b>${e.mode === 'an' ? { ok: 'Semaine complète', tard: 'Faites, dont en retard', cours: 'Ronde en cours', ko: 'Au moins une manquante', avenir: 'À venir' }[c] : CEL[c][1]}</span>`).join('')}</div>
+      <div class="formula" style="margin-top:10px">Retard : une ronde est en retard si elle n'est pas clôturée quand la suivante est due (jour ouvrable suivant ; samedi suivant pour la ronde du samedi).<br>Taux = rondes terminées ÷ rondes prévues jusqu'à aujourd'hui. Ex. : 19 terminées ÷ 21 prévues = 90,5 %.${e.mode === 'an' ? '<br>En vue année, le chiffre de la case = nombre de rondes faites dans la semaine.' : ''}</div></div>`;
+    if (window.ANA) ANA.tabs('etat');
+    const M = $('#main');
+    M.onchange = ev => { const t = ev.target; if (t.id === 'et_y') e.y = +t.value; if (t.id === 'et_m') e.m = +t.value; if (t.id === 'et_f') e.f = t.value; if (t.id === 'et_t') e.t = t.value; if (/^et_/.test(t.id)) renderEtat(); };
+    M.onclick = ev => { const b = ev.target.closest('[data-em],[data-enav],[data-ec],[data-ew]'); if (!b) return;
+      if (b.dataset.em) { e.mode = b.dataset.em; return renderEtat(); }
+      if (b.dataset.enav) { const v = +b.dataset.enav; if (!v) { e.y = T.getFullYear(); e.m = T.getMonth(); } else { const x = new Date(e.y, e.m + v, 1); e.y = x.getFullYear(); e.m = x.getMonth(); } return renderEtat(); }
+      if (b.dataset.ew) { const w = new Date(b.dataset.ew); e.mode = 'mois'; e.y = w.getFullYear(); e.m = w.getMonth(); return renderEtat(); }
+      const v = b.dataset.ec; if (v.includes('|')) { const [k, d] = v.split('|'); const dr = D(k); if (!dr.run && !dr.edit) dr.date = d; return C.go('ronde', k); } C.go('ronde', v); };
+  }
+
+  /* ---------- import Excel : un onglet par ronde ---------- */
+  function needXlsx() { return window.XLSX ? Promise.resolve(window.XLSX) : new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = 'xlsx.full.min.js'; sc.onload = () => ok(window.XLSX); sc.onerror = () => ko(new Error('bibliothèque Excel introuvable')); document.head.appendChild(sc); }); }
+  const xfields = f => flat(f);
+  const sheetName = (f, used) => { let n = f.nom.replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31).trim() || 'Ronde'; let m = n, i = 2; while (used.has(m)) m = n.slice(0, 28) + ' ' + i++; used.add(m); return m; };
+  async function template() {
+    let X; try { X = await needXlsx(); } catch (e) { return C.toast('Impossible de charger le module Excel : ' + e.message); }
+    const wb = X.utils.book_new(), used = new Set(['Lisez-moi']);
+    const info = [['Modèle d\'import des rondes · ' + C.fr(C.iso(C.TODAY))], [''], ['• Un onglet par ronde. Ne modifiez pas les 3 premières lignes (ronde, clés, libellés).'], ['• Une ligne par ronde à partir de la ligne 4 : date (AAAA-MM-JJ ou JJ/MM/AAAA), heure, technicien, note, puis les valeurs.'], ['• Nombres avec virgule ou point. Cases à cocher : Oui. Listes : une des valeurs indiquées entre [ ].'], ['• Une seule ronde par jour : une date déjà enregistrée est ignorée.'], ['• Les valeurs hors seuil sont signalées en rouge dans la ronde, sans créer d\'anomalie (historique).']];
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(info), 'Lisez-moi');
+    CFG.order.filter(k => F(k) && F(k).layout !== 'table').forEach(k => { const f = F(k), L = xfields(f);
+      const ws = X.utils.aoa_to_sheet([['__ronde', k, f.nom], ['date', 'heure', 'technicien', 'note', ...L.map(x => x.key)], ['Date', 'Heure', 'Technicien', 'Note', ...L.map(x => `${x.sec.title} › ${x.label}${x.unit ? ' (' + x.unit + ')' : ''}${(x.type === 'select' || x.type === 'combo') && x.options?.length ? ' [' + x.options.join('|') + ']' : x.type === 'checkbox' ? ' [Oui]' : ''}${x.min != null || x.max != null ? ` {${x.min ?? ''}–${x.max ?? ''}}` : ''}`)]]);
+      ws['!cols'] = [{ wch: 12 }, { wch: 8 }, { wch: 16 }, { wch: 24 }, ...L.map(() => ({ wch: 18 }))]; ws['!rows'] = [{ hidden: false }, { hpt: 14 }, { hpt: 48 }];
+      X.utils.book_append_sheet(wb, ws, sheetName(f, used)); });
+    X.writeFile(wb, `modele_import_rondes_${C.iso(C.TODAY)}.xlsx`); C.toast('Modèle Excel téléchargé');
+  }
+  const xdate = v => { if (v == null || v === '') return null; if (v instanceof Date && !isNaN(v)) return C.iso(new Date(v.getFullYear(), v.getMonth(), v.getDate(), 12)); if (typeof v === 'number') { const d = new Date(Math.round((v - 25569) * 864e5)); return C.iso(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12)); }
+    const t = String(v).trim(); let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; m = t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/); if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; return null; };
+  const xtime = v => { if (v == null || v === '') return ''; if (v instanceof Date) return v.toTimeString().slice(0, 5); if (typeof v === 'number') { const m = Math.round((v % 1) * 1440); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); } const m = String(v).match(/(\d{1,2})\s*[h:]\s*(\d{2})/); return m ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
+  const xval = (x, v) => { if (v == null || v === '') return ''; if (typeof v === 'number') return x.type === 'number' ? fmt(v) : String(v); if (v instanceof Date) return x.type === 'time' ? v.toTimeString().slice(0, 5) : C.iso(v); const t = String(v).trim(); if (x.type === 'checkbox') return /^(oui|x|✓|1|vrai|true)$/i.test(t) ? 'Oui' : ''; return t; };
+  async function importXlsx(file) {
+    let X; try { X = await needXlsx(); } catch (e) { return C.toast('Impossible de charger le module Excel : ' + e.message); }
+    let wb; try { wb = X.read(await file.arrayBuffer(), { type: 'array', cellDates: true }); } catch (e) { return C.toast('Fichier illisible : ' + e.message); }
+    const plan0 = [], R = [];
+    wb.SheetNames.forEach(sn => { const A = X.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' }); if (!A.length || A[0][0] !== '__ronde') return;
+      const k = A[0][1], f = F(k); if (!f || f.layout === 'table') { plan0.push({ sn, nom: A[0][2] || k, err: 'ronde inconnue dans l\'appli' }); return; }
+      const keys = A[1] || [], FX = Object.fromEntries(flat(f).map(x => [x.key, x])); const P = { sn, nom: f.nom, n: 0, dup: 0, nodate: 0, al: 0, vals: 0, unk: keys.slice(4).filter(x => x && !FX[x]).length }; const seen = new Set();
+      A.slice(3).forEach(row => { if (!row.some(c => c !== '' && c != null)) return; const date = xdate(row[0]); if (!date) { P.nodate++; return; }
+        if (seen.has(date) || HIST.some(h => h.form === k && h.date === date && h.etat !== 'Annulée')) { P.dup++; return; } seen.add(date);
+        const vals = {}; keys.forEach((key, c) => { if (c < 4 || !FX[key]) return; const v = xval(FX[key], row[c]); if (filled(v)) vals[key] = v; });
+        if (!Object.keys(vals).length) { P.nodate++; return; }
+        const fl = flat(f), alerts = check(f, vals).map(a => ({ key: a.key, txt: a.txt }));
+        R.push({ id: uuid(), _new: true, ref: '', form: k, date, heure: xtime(row[1]) || '—', par: String(row[2] || '').trim(), note: String(row[3] || '').trim(), vals, ts: {}, rows: [], appels: {}, eq: {}, nf: fl.filter(x => filled(vals[x.key])).length, total: fl.length, alerts, src: 'import Excel', etat: 'Terminée' });
+        P.n++; P.vals += Object.keys(vals).length; P.al += alerts.length; });
+      plan0.push(P); });
+    if (!plan0.length) return C.toast('Aucun onglet de ronde reconnu : utilisez le modèle Excel de l\'appli');
+    $('#modal').innerHTML = `<div class="modal"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="xit"><h2 id="xit">Import Excel · aperçu</h2><p class="mut">${esc(file.name)}</p>
+      <div class="scroll"><table class="otb"><thead><tr><th>Onglet</th><th>À importer</th><th>Valeurs</th><th>Hors seuil</th><th>Ignorées</th></tr></thead><tbody>${plan0.map(p => p.err ? `<tr><td>${esc(p.sn)}</td><td colspan="4" class="mut">${esc(p.err)}</td></tr>` : `<tr><td>${esc(p.nom)}</td><td><b>${p.n}</b></td><td>${p.vals}</td><td>${p.al}</td><td class="mut">${p.dup ? p.dup + ' déjà enregistrée(s)' : ''}${p.dup && p.nodate ? ' · ' : ''}${p.nodate ? p.nodate + ' sans date ou vide(s)' : ''}${p.unk ? ' · ' + p.unk + ' colonne(s) inconnue(s)' : ''}</td></tr>`).join('')}</tbody></table></div>
+      <p class="mut">Les rondes importées sont marquées « import Excel ». Les valeurs hors seuil sont signalées dans la ronde, sans créer d'anomalie.</p>
+      <div class="row" style="margin-top:12px"><button class="btn sec" data-x>Annuler</button><span class="sp"></span><button class="btn" data-y ${R.length ? '' : 'disabled'}>Importer ${R.length} ronde${R.length > 1 ? 's' : ''}</button></div></div></div>`;
+    $('#modal').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; $('#modal').innerHTML = ''; if (!('y' in b.dataset)) return;
+      R.forEach(h => { seq++; h.ref = `RD-${h.date.slice(0, 4)}-${String(seq).padStart(5, '0')}`; HIST.push(h); }); HIST.sort((a, b) => (a.date + (a.heure || '')).localeCompare(b.date + (b.heure || '')));
+      C.log('Import Excel rondes', `${R.length} ronde(s) · ${file.name}`); C.toast(`${R.length} ronde(s) importée(s)`); renderList(); };
   }
 
   /* ---------- CSV (même format que l'outil V30) ---------- */
@@ -335,6 +583,7 @@ window.RND = (() => {
   }
 
   const render = p => !p ? renderList() : F(p) ? renderForm(p) : renderOne(p);
+  const byInt = id => HIST.find(h => h.int === id);
 
   /* B3.10 : Ronde du soir, Ronde du samedi et GTC/QOP construites d'après les fiches papier.
      Appliqué une seule fois, et uniquement aux rondes encore vides (structure de départ V30). */
@@ -436,5 +685,5 @@ window.RND = (() => {
     });
     f._m38 = true; C.log('Rondes', 'Ronde du matin : ajustements B3.8 (titre, 5 lignes d\'appels, champ Nom retiré, libellé 14 h)'); return true;
   }
-  return { migrate, flat, num, F, _dump: () => CFG, _hist: () => HIST, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => Object.values(h.eq || {}).some(x => x == e.id)) };
+  return { etat: renderEtat, byInt, stateOf, migrate, flat, num, F, _dump: () => CFG, _hist: () => HIST, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => Object.values(h.eq || {}).some(x => x == e.id)) };
 })();

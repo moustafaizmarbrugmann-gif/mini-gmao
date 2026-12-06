@@ -120,6 +120,8 @@ window.DB = (() => {
       CO: sco.map(c => ({ id: c.id, soc: c.societe_id, contrat: c.contrat_id || '', int: c.intervention_id || '', date: c.date_cout, montant: +c.montant || 0, desc: c.description || '' })) };
     const EQM = Object.fromEntries(EQ.map(e => [e.id, e]));
     const ses = {}; sessions.forEach(x => (ses[x.intervention_id] = ses[x.intervention_id] || []).push({ deb: Date.parse(x.debut), fin: x.fin ? Date.parse(x.fin) : null, qui: (x.presents || []).map(aff).filter(Boolean) }));
+    /* doublons de sessions (deux appareils qui enregistrent en même temps) : une seule par début et personnes, la clôturée de préférence, pour ne pas compter le temps deux fois */
+    Object.keys(ses).forEach(k => { const m = new Map(); ses[k].forEach(x => { const key = x.deb + '|' + x.qui.join(','), o = m.get(key); if (!o || (!o.fin && x.fin) || (o.fin && x.fin && x.fin > o.fin)) m.set(key, x); }); ses[k] = [...m.values()].sort((a, b) => a.deb - b.deb); });
     const mat = {}; materiel.forEach(m => (mat[m.intervention_id] = mat[m.intervention_id] || []).push({ a: m.action, n: m.article, q: +m.quantite, libre: m.libre, m: m.saisie, ref: m.ref }));
     const fic = {}; fichiers.filter(f => f.intervention_id).forEach(f => (fic[f.intervention_id] = fic[f.intervention_id] || []).push(f));
     const rems = {}; anomalies.filter(a => a.intervention_id).forEach(a => (rems[a.intervention_id] = rems[a.intervention_id] || []).push({ t: a.texte, e: a.etat, an: a.ref }));

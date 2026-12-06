@@ -224,6 +224,18 @@ html,body{overscroll-behavior-y:contain}
 .roos{margin-top:6px;padding:6px 8px;border-radius:8px;background:var(--badbg);font-size:13.5px;display:flex;flex-direction:column;gap:4px}.roos b{color:var(--bad)}
 .apaste{display:block;width:100%;margin:6px 0;padding:8px;border:1.5px dashed var(--pri);border-radius:10px;background:var(--pri2);color:var(--pri);font-weight:600;cursor:pointer}
 tr.oosr td{background:var(--ld4)}
+
+/* B3.16 : historique des rondes, cases des tableaux, colonne bâtiment */
+.hhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}.hhead h2{margin:0}
+.hbtn{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.hbtn .btn{white-space:nowrap}
+.hfil{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr);gap:10px;margin-top:12px}
+.hfil label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--mut);min-width:0}
+.hfil select,.hfil input{width:100%;min-width:0;box-sizing:border-box;min-height:44px;font-weight:400;color:var(--ink)}
+.hfil input[type=date]{-webkit-appearance:none;appearance:none;display:block;text-align:left;background:var(--card)}
+@media(max-width:900px){.hbtn{grid-template-columns:1fr 1fr;width:100%}.hfil{grid-template-columns:1fr 1fr}.hfil label:first-child,.hfil .hq{grid-column:1/-1}}
+.rck-t{justify-content:center;width:100%;min-height:40px;padding:0;border:0;background:transparent}
+.rmat td .rck-t input{width:24px;height:24px}
+.rmat .rbat{width:56px;text-align:center;font-weight:700;color:var(--ink)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -240,25 +252,25 @@ tr.oosr td{background:var(--ld4)}
   <main id="main"><p class="mut">Chargement des données…</p></main>
 </div>
 <div id="modal"></div>
-<script src="jspdf.umd.min.js?v=b315-1"></script>
-<script src="supabase.js?v=b315-1"></script>
-<script src="config.js?v=b315-1"></script>
-<script src="db.js?v=b315-1"></script>
-<script src="sync.js?v=b315-1"></script>
-<script src="outillage.js?v=b315-1"></script>
-<script src="planning.js?v=b315-1"></script>
-<script src="equip.js?v=b315-1"></script>
-<script src="plans.js?v=b315-1"></script>
-<script src="personnes.js?v=b315-1"></script>
-<script src="ot.js?v=b315-1"></script>
-<script src="rondes.js?v=b315-1"></script>
-<script src="rapport.js?v=b315-1"></script>
-<script src="soustraitants.js?v=b315-1"></script>
-<script src="equipes.js?v=b315-1"></script>
-<script src="chart.umd.min.js?v=b315-1"></script>
-<script src="analyses.js?v=b315-1"></script>
-<script src="organigramme.js?v=b315-1"></script>
-<script src="grille.js?v=b315-1"></script>
+<script src="jspdf.umd.min.js?v=b316-1"></script>
+<script src="supabase.js?v=b316-1"></script>
+<script src="config.js?v=b316-1"></script>
+<script src="db.js?v=b316-1"></script>
+<script src="sync.js?v=b316-1"></script>
+<script src="outillage.js?v=b316-1"></script>
+<script src="planning.js?v=b316-1"></script>
+<script src="equip.js?v=b316-1"></script>
+<script src="plans.js?v=b316-1"></script>
+<script src="personnes.js?v=b316-1"></script>
+<script src="ot.js?v=b316-1"></script>
+<script src="rondes.js?v=b316-1"></script>
+<script src="rapport.js?v=b316-1"></script>
+<script src="soustraitants.js?v=b316-1"></script>
+<script src="equipes.js?v=b316-1"></script>
+<script src="chart.umd.min.js?v=b316-1"></script>
+<script src="analyses.js?v=b316-1"></script>
+<script src="organigramme.js?v=b316-1"></script>
+<script src="grille.js?v=b316-1"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -710,7 +722,7 @@ function start(X,again){if(!again)D={rem:[]};if(window.ORG)ORG.init({$,esc,iso,T
   SYNC.attach({VUES:()=>ANA._dump(),TEAMS:()=>TEAMS._dump(),STD:()=>STM._dump(),EQ:()=>EQ,INT:()=>INT,ANOM:()=>ANOM,PERS:()=>PERS._dump(),USERS:()=>USERS,GEO:()=>EQV._dump(),PL:()=>PLN._dump(),OTS:()=>OTM._dump(),RCFG:()=>RND._dump(),HIST:()=>RND._hist(),OUT:()=>OUT._dump(),SET:()=>SET,LMRA:()=>LMRA,PROF:()=>PROF,LOG:()=>LOG,me:()=>me,toast,refresh:()=>{if(!document.querySelector('#modal .modal'))go(view,cur,false)}});
   whoSel();{const r0=parseHash(location.hash);try{if(r0&&r0.v!=='home')go(r0.v,r0.p,false);else go('home',null,false)}catch(e){console.warn(e);go('home',null,false)}}verCheck();if(window.RND&&RND.migrate&&RND.migrate())SYNC.run();DB.live({isMine:SYNC.isMine,onChange:liveEvt,onStatus:(st,err)=>{LIVEST=st;const d=$('#livedot');if(d){d.style.color=st==='SUBSCRIBED'?'var(--ok)':'var(--bad)';d.title='Mise à jour en direct : '+(st==='SUBSCRIBED'?'connectée':st+(err?' · '+(err.message||err):''))}if(st!=='SUBSCRIBED'&&st!=='CLOSED')toast('Direct indisponible : '+st+(err?' · '+(err.message||err):''))}});if(X.offline)toast('Hors réseau : données enregistrées sur cet appareil le '+new Date(X.savedAt).toLocaleString('fr-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'. Vos saisies seront envoyées au retour du réseau.')}
 /* B3.7 : à la première ouverture d'une nouvelle version, l'admin peut télécharger une sauvegarde complète */
-const NEWS={'B3.15':['Rondes : consignes « si hors seuil » (message, case à cocher, texte d\'anomalie) réglables par champ ; osmoseur et NaOH pré-remplis','Rondes : reprise par une autre personne, temps par personne','Paramètres › Rondes : copier-coller de sections, aussi d\'une ronde à l\'autre','Navigation : boutons précédent / suivant du navigateur ; glisser vers le bas actualise l\'écran en cours sans revenir à l\'accueil'],'B3.14':['Rondes : impression groupée de toutes les rondes filtrées (jour, semaine, mois…), rangées par type, avec sommaire'],'B3.13':['Ronde : « Faite par » bien visible ; suppression réservée à l\'administrateur','Tableau de bord : rondes du jour et taux réalisé / retard / pas fait selon la période (Jour, Semaine, Mois, Année)','Un équipement « Ronde » pour chaque ronde ; ronde adoucisseur le samedi','Historique : période « Aujourd\'hui »'],'B3.12':['Rondes : démarrer / pause / reprendre / terminer, avec intervention de maintenance automatique','Nouvel onglet « État des rondes » : tableau ronde × jour (ou semaine) avec code couleur et taux','Historique : filtres par ronde, période et mot-clé, pages de 10','Impression du relevé au format de la fiche ; intervention corrective depuis une valeur hors seuil','Import Excel : un onglet par ronde (modèle à télécharger)'],'B3.11':['Ronde GTC et Ronde QOP séparées','Nouvelle Ronde QOP : salles d\'opération et One day, seuils 17-21 °C, cases non applicables grisées'],'B3.10':['Nouvelles rondes d\'après les fiches papier : Ronde du soir (13:30 - 21:30), Ronde du samedi (07:00 - 15:00) et Contrôle prioritaire GTC (06:30 - 14:00)','Mêmes mesures que la Ronde du matin : les courbes des Analyses peuvent les combiner'],'B3.9':['Rondes : champs date et heure qui restent dans leur cadre sur téléphone et tablette','Appels : « Problème et solution » plus large, la ligne grandit avec le texte et toutes ses cases gardent la même hauteur'],'B3.8':['Ronde du matin : titre « équipe 6:30 - 14:30 », 5 lignes d\'appels de même hauteur, champ « Nom » retiré, « 14 h » devient « Infos transmises à la personne du soir »','Rondes : cadres réalignés ; liste Technicien selon la règle des personnes inactives','Paramètres › Rondes : boutons JSON / V30 retirés, seuils « auto » à valider en un clic'],'B3.7':['Protection des données : les réglages ne sont jamais écrasés par une mise à jour (fusion)','Garde-fou : une suppression de plus de 5 lignes d\'un coup demande une confirmation','Sauvegarde proposée à chaque nouvelle version','Organigramme : disposition horizontale / verticale (tout, par niveau, par carte)']};
+const NEWS={'B3.16':['Rondes : « Fiches vierges » à imprimer (toutes les rondes ou celle du filtre) et « Export Excel » de toutes les valeurs (un onglet par ronde, sauvegarde)','Ronde GTC : colonne Bât. ; plus de « Cocher » dans les tableaux ; filtres de l\'historique réalignés','Analyses : types de graphique (courbe, points, bâtons, aire), Pareto des hors seuil, répartitions (tarte / anneau), distribution (moyenne, σ), corrélation (r), mois par mois vs année précédente, durées des rondes'],'B3.15':['Rondes : consignes « si hors seuil » (message, case à cocher, texte d\'anomalie) réglables par champ ; osmoseur et NaOH pré-remplis','Rondes : reprise par une autre personne, temps par personne','Paramètres › Rondes : copier-coller de sections, aussi d\'une ronde à l\'autre','Navigation : boutons précédent / suivant du navigateur ; glisser vers le bas actualise l\'écran en cours sans revenir à l\'accueil'],'B3.14':['Rondes : impression groupée de toutes les rondes filtrées (jour, semaine, mois…), rangées par type, avec sommaire'],'B3.13':['Ronde : « Faite par » bien visible ; suppression réservée à l\'administrateur','Tableau de bord : rondes du jour et taux réalisé / retard / pas fait selon la période (Jour, Semaine, Mois, Année)','Un équipement « Ronde » pour chaque ronde ; ronde adoucisseur le samedi','Historique : période « Aujourd\'hui »'],'B3.12':['Rondes : démarrer / pause / reprendre / terminer, avec intervention de maintenance automatique','Nouvel onglet « État des rondes » : tableau ronde × jour (ou semaine) avec code couleur et taux','Historique : filtres par ronde, période et mot-clé, pages de 10','Impression du relevé au format de la fiche ; intervention corrective depuis une valeur hors seuil','Import Excel : un onglet par ronde (modèle à télécharger)'],'B3.11':['Ronde GTC et Ronde QOP séparées','Nouvelle Ronde QOP : salles d\'opération et One day, seuils 17-21 °C, cases non applicables grisées'],'B3.10':['Nouvelles rondes d\'après les fiches papier : Ronde du soir (13:30 - 21:30), Ronde du samedi (07:00 - 15:00) et Contrôle prioritaire GTC (06:30 - 14:00)','Mêmes mesures que la Ronde du matin : les courbes des Analyses peuvent les combiner'],'B3.9':['Rondes : champs date et heure qui restent dans leur cadre sur téléphone et tablette','Appels : « Problème et solution » plus large, la ligne grandit avec le texte et toutes ses cases gardent la même hauteur'],'B3.8':['Ronde du matin : titre « équipe 6:30 - 14:30 », 5 lignes d\'appels de même hauteur, champ « Nom » retiré, « 14 h » devient « Infos transmises à la personne du soir »','Rondes : cadres réalignés ; liste Technicien selon la règle des personnes inactives','Paramètres › Rondes : boutons JSON / V30 retirés, seuils « auto » à valider en un clic'],'B3.7':['Protection des données : les réglages ne sont jamais écrasés par une mise à jour (fusion)','Garde-fou : une suppression de plus de 5 lignes d\'un coup demande une confirmation','Sauvegarde proposée à chaque nouvelle version','Organigramme : disposition horizontale / verticale (tout, par niveau, par carte)']};
 function verCheck(){let old=null;const v=(window.GMAO_CONFIG||{}).version||'';try{old=localStorage.getItem('gmao-version-vue')}catch(e){}
   const ok=()=>{try{localStorage.setItem('gmao-version-vue',v)}catch(e){}};
   if(!old||old===v){ok();return}

@@ -6,7 +6,7 @@ window.ANA = (() => {
   let C, $, esc, chart = null;
   const VUES = [];
   const COLS = ['#0B57D0', '#c62828', '#1b7f3b', '#b45309', '#6b3fa0', '#00838f', '#ad1457', '#5d4037', '#f9a825', '#283593', '#2e7d32', '#ef6c00'];
-  const st = { series: [], per: '30', d1: '', d2: '', cmp: false, vue: '', pick: { f: '', k: '', r: '' } };
+  const st = { kind: 'courbes', series: [], per: '30', d1: '', d2: '', cmp: false, vue: '', pick: { f: '', k: '', r: '' }, A: { f: '', k: '' }, B: { f: '', k: '' }, rep: 'tech', chart: 'doughnut', year: 0 };
   function init(ctx, vues) { C = ctx; ({ $, esc } = ctx); VUES.length = 0; VUES.push(...(vues || [])); }
   const R = () => window.RND, num = v => R().num(v), DAY = 864e5;
   const iso = d => C.iso(d), fr = d => C.fr(d);
@@ -78,15 +78,17 @@ window.ANA = (() => {
   const myId = () => C.meId(), canPub = () => C.lvl('ronde') >= 3;
   const myVues = () => VUES.filter(v => v.shared || v.owner === myId() || canPub());
   function render() {
+    if (st.kind !== 'courbes') return renderX();
     const forms = (R()._dump().order || []).filter(k => R().F(k)), pf = st.pick.f || forms[0] || '', PP = params(pf), RW = rowsOf(pf), V = myVues();
     $('#main').innerHTML = `<div class="row"><h1 style="flex:1">Rondes</h1></div>
-      <div class="card"><div class="row" style="flex-wrap:wrap;gap:6px"><select id="an_v" style="max-width:260px"><option value="">— Vues enregistrées (${V.length}) —</option>${V.sort((a, b) => (b.shared - a.shared) || a.nom.localeCompare(b.nom, 'fr')).map(v => `<option value="${v.id}" ${v.id === st.vue ? 'selected' : ''}>${v.shared ? '👥 ' : '👤 '}${esc(v.nom)}</option>`).join('')}</select>
+      <div class="card">${kindBar()}<div class="row" style="flex-wrap:wrap;gap:6px"><select id="an_v" style="max-width:260px"><option value="">— Vues enregistrées (${V.length}) —</option>${V.sort((a, b) => (b.shared - a.shared) || a.nom.localeCompare(b.nom, 'fr')).map(v => `<option value="${v.id}" ${v.id === st.vue ? 'selected' : ''}>${v.shared ? '👥 ' : '👤 '}${esc(v.nom)}</option>`).join('')}</select>
         <button class="btn sec s" data-an="save">Enregistrer la vue</button>${st.vue ? `<button class="btn sec s" data-an="del">Supprimer</button>` : ''}<span class="sp"></span><button class="btn sec s" data-an="png">Image</button><button class="btn sec s" data-an="csv">CSV</button></div>
         <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">${[['7', '7 j'], ['30', '30 j'], ['90', '3 mois'], ['365', '12 mois'], ['libre', 'Dates…']].map(([k, l]) => `<button class="btn ${st.per === k ? '' : 'sec'} s" data-anp="${k}">${l}</button>`).join('')}
         ${st.per === 'libre' ? `<input type="date" id="an_d1" value="${st.d1}" style="max-width:160px"> → <input type="date" id="an_d2" value="${st.d2}" style="max-width:160px">` : ''}<label class="row" style="gap:6px;margin-left:8px"><input type="checkbox" id="an_cmp" ${st.cmp ? 'checked' : ''} style="width:18px;height:18px"> comparer à l'année précédente</label></div></div>
       <div class="card"><h3 style="margin:0 0 6px">Courbes (${st.series.length}/12)</h3>
         ${st.series.map((s, i) => `<div class="row" style="gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span class="dot" style="background:${s.c};width:14px;height:14px"></span><span style="flex:1;min-width:180px">${esc(sLabel(s))}${pInfo(s).unit ? ` <span class="unit">${esc(pInfo(s).unit)}</span>` : ''}</span>
           <select data-ans="${i}" data-k="mode" style="max-width:170px">${[['val', 'Valeur relevée'], ['conso', 'Consommation / jour'], ['sumW', 'Total par semaine'], ['sumM', 'Total par mois']].map(([k, l]) => `<option value="${k}" ${s.mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <select data-ans="${i}" data-k="sty" style="max-width:120px" aria-label="Type de graphique">${[['line', 'Courbe'], ['pts', 'Points'], ['bar', 'Bâtons'], ['aire', 'Aire']].map(([k, l]) => `<option value="${k}" ${(s.sty || 'line') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <select data-ans="${i}" data-k="ax" style="max-width:130px"><option value="y" ${s.ax !== 'y1' ? 'selected' : ''}>Axe gauche</option><option value="y1" ${s.ax === 'y1' ? 'selected' : ''}>Axe droit</option></select><button class="btn sec s" data-anx="${i}" aria-label="Retirer">✕</button></div>`).join('') || '<p class="mut">Ajoutez une première courbe ci-dessous.</p>'}
         ${st.series.length < 12 ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><select id="an_f" style="max-width:220px">${forms.map(k => `<option value="${k}" ${k === pf ? 'selected' : ''}>${esc(R().F(k).nom || k)}</option>`).join('')}</select>
           ${RW.length ? `<select id="an_r" style="max-width:180px">${RW.map(r => `<option ${r === st.pick.r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : ''}
@@ -106,7 +108,8 @@ window.ANA = (() => {
       const unit = s.mode === 'conso' ? (info.unit ? info.unit + '/j' : '/j') : info.unit; if (unit) units[s.ax || 'y'].add(unit);
       const col = s.c, bar = s.mode === 'sumW' || s.mode === 'sumM';
       const pc = P.map((p, k) => an.hs.includes(k) ? '#c62828' : an.saut.some(x => x.i === k) ? '#ef6c00' : an.fig.includes(k) ? '#f9a825' : col);
-      DS.push({ label: sLabel(s), data: P, yAxisID: s.ax || 'y', borderColor: col, backgroundColor: bar ? col + '99' : col, type: bar ? 'bar' : 'line', tension: 0.15, borderWidth: 2, spanGaps: true,
+      const sty = s.sty || 'line', asBar = bar || sty === 'bar';
+      DS.push({ label: sLabel(s), data: P, yAxisID: s.ax || 'y', borderColor: col, backgroundColor: asBar ? col + '99' : sty === 'aire' ? col + '33' : col, type: asBar ? 'bar' : 'line', showLine: sty !== 'pts', fill: sty === 'aire' ? 'origin' : false, tension: 0.15, borderWidth: 2, spanGaps: true,
         pointRadius: P.map((p, k) => pc[k] !== col ? 5 : P.length > 120 ? 0 : 2.5), pointBackgroundColor: pc, pointBorderColor: pc, pointStyle: P.map((p, k) => an.saut.some(x => x.i === k) ? 'triangle' : 'circle') });
       if (st.cmp) { const Q = transform(raw(s, 365 * DAY).filter(p => p.x >= t0 && p.x <= t1), s.mode || 'val'); if (Q.length) DS.push({ label: sLabel(s) + ' (année précédente)', data: Q, yAxisID: s.ax || 'y', borderColor: col + '88', backgroundColor: col + '55', borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5, type: bar ? 'bar' : 'line', prev: true }); }
       if ((s.mode || 'val') === 'val' && (info.min != null || info.max != null)) bands.push({ ax: s.ax || 'y', min: info.min, max: info.max, col });
@@ -147,8 +150,109 @@ window.ANA = (() => {
       <p class="mut" style="font-size:12.5px;margin-top:6px">Saut anormal : z = |Δ − moyenne des Δ| ÷ écart-type des Δ, signalé si z > 3 (à partir de 8 variations). Tendance : droite des moindres carrés ; prévision affichée si R² ≥ 0,5. Rondes manquantes selon la fréquence de la ronde (quotidienne = lundi à vendredi).</p>`;
   }
 
+
+  /* ---------- autres analyses : Pareto, répartition, distribution, corrélation, mois par mois, durées ---------- */
+  const KINDS = [['courbes', 'Courbes dans le temps'], ['pareto', 'Pareto hors seuil'], ['repart', 'Répartition'], ['distrib', 'Distribution'], ['correl', 'Corrélation'], ['mois', 'Mois par mois'], ['duree', 'Durées']];
+  const kindBar = () => `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px" role="tablist" aria-label="Type d'analyse">${KINDS.map(([k, l]) => `<button class="btn ${st.kind === k ? '' : 'sec'} s" data-ank="${k}" role="tab" aria-selected="${st.kind === k}">${l}</button>`).join('')}</div>`;
+  const perBar = () => `<div class="row" style="flex-wrap:wrap;gap:6px">${[['7', '7 j'], ['30', '30 j'], ['90', '3 mois'], ['365', '12 mois'], ['libre', 'Dates…']].map(([k, l]) => `<button class="btn ${st.per === k ? '' : 'sec'} s" data-anp="${k}">${l}</button>`).join('')}${st.per === 'libre' ? `<input type="date" id="an_d1" value="${st.d1}" style="max-width:160px"> → <input type="date" id="an_d2" value="${st.d2}" style="max-width:160px">` : ''}</div>`;
+  const inRange = h => { const [t0, t1] = range(), x = new Date(h.date + 'T12:00').getTime(); return x >= t0 && x <= t1; };
+  const HP = () => R()._hist().filter(h => h.etat !== 'Annulée' && h.etat !== 'En cours' && inRange(h));
+  const fiches = () => (R()._dump().order || []).filter(k => R().F(k) && R().F(k).layout !== 'table');
+  function pick(id, sel) {
+    const F0 = fiches(); if (!F0.includes(sel.f)) sel.f = F0[0] || ''; const PP = params(sel.f); if (!PP.some(p => p.key === sel.k)) sel.k = PP[0]?.key || '';
+    return `<select data-anpf="${id}" style="max-width:200px" aria-label="Ronde">${F0.map(k => `<option value="${k}" ${k === sel.f ? 'selected' : ''}>${esc(R().F(k).nom)}</option>`).join('')}</select><select data-anpk="${id}" style="max-width:320px" aria-label="Mesure">${PP.map(p => `<option value="${esc(p.key)}" ${p.key === sel.k ? 'selected' : ''}>${esc(p.label)}${p.unit ? ' (' + esc(p.unit) + ')' : ''}</option>`).join('')}</select>`;
+  }
+  const mean = Y => Y.reduce((a, b) => a + b, 0) / Y.length, sdev = (Y, m) => Y.length > 1 ? Math.sqrt(Y.reduce((a, y) => a + (y - m) ** 2, 0) / (Y.length - 1)) : 0;
+  const pc = (a, b) => b ? fmt(Math.round(a / b * 1000) / 10) + ' %' : '—';
+  const hm = min => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, '0')}`;
+  function renderX() {
+    let ctl = '';
+    if (st.kind === 'repart') ctl = `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px"><select id="an_rep" aria-label="Répartition">${[['tech', 'Rondes par technicien'], ['etat', 'Rondes par état (à temps, en retard, pas faites)'], ['ronde', 'Rondes par type'], ['hs', 'Valeurs hors seuil par ronde']].map(([k, l]) => `<option value="${k}" ${st.rep === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select id="an_ch" aria-label="Graphique">${[['doughnut', 'Anneau'], ['pie', 'Tarte'], ['bar', 'Bâtons']].map(([k, l]) => `<option value="${k}" ${st.chart === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
+    if (st.kind === 'distrib') ctl = `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">${pick('A', st.A)}</div>`;
+    if (st.kind === 'correl') ctl = `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px"><b>X</b> ${pick('A', st.A)}</div><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px"><b>Y</b> ${pick('B', st.B)}</div>`;
+    if (st.kind === 'mois') { const T = new Date(C.TODAY).getFullYear(); if (!st.year) st.year = T; const Ys = [...new Set([T, ...R()._hist().map(h => +h.date.slice(0, 4))])].sort(); ctl = `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">${pick('A', st.A)}<select id="an_yr" aria-label="Année">${Ys.map(y => `<option ${y === st.year ? 'selected' : ''}>${y}</option>`).join('')}</select></div>`; }
+    $('#main').innerHTML = `<div class="row"><h1 style="flex:1">Rondes</h1></div>
+      <div class="card">${kindBar()}${st.kind === 'mois' ? '<p class="mut" style="margin:0">Moyenne de chaque mois de l\'année choisie, comparée au même mois de l\'année précédente.</p>' : perBar()}${ctl}</div>
+      <div class="card"><div style="position:relative;height:${innerWidth < 700 ? 300 : 380}px"><canvas id="an_c"></canvas></div><div id="an_leg" class="mut" style="font-size:12.5px;margin-top:6px"></div></div>
+      <div class="card" id="an_stats"></div>`;
+    tabs('ana'); drawX();
+  }
+  function drawX() {
+    const cv = $('#an_c'); if (!cv) return; if (chart) { chart.destroy(); chart = null; }
+    const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#888', tick = css('--mut'), grid = css('--line'), ink = css('--ink');
+    const base = { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { labels: { color: ink, boxWidth: 14 } } } };
+    const ax = (t, o = {}) => ({ ticks: { color: tick }, grid: { color: grid }, title: { display: !!t, text: t, color: tick }, ...o });
+    const out = $('#an_stats'), leg = $('#an_leg'), H = HP(); let html = '';
+    if (st.kind === 'pareto') {
+      const M = new Map(); let N = 0;
+      H.forEach(h => { const f = R().F(h.form); (h.alerts || []).forEach(a => { const x = f && f.layout !== 'table' ? R().flat(f).find(y => y.key === a.key) : null, lab = x ? x.label : String(a.txt || a.key).split(' = ')[0], id = h.form + '|' + lab; const o = M.get(id) || { lab, ronde: f?.nom || h.form, n: 0 }; o.n++; M.set(id, o); N++; }); });
+      const L = [...M.values()].sort((a, b) => b.n - a.n), T = L.slice(0, 15); let cum = 0; const CU = T.map(o => (cum += o.n, Math.round(cum / N * 1000) / 10));
+      let k80 = 0, c2 = 0; for (const o of L) { c2 += o.n; k80++; if (c2 / N >= 0.8) break; }
+      chart = new Chart(cv, { type: 'bar', data: { labels: T.map(o => o.lab.length > 28 ? o.lab.slice(0, 27) + '…' : o.lab), datasets: [{ label: 'Hors seuil', data: T.map(o => o.n), backgroundColor: '#c62828cc', yAxisID: 'y' }, { label: '% cumulé', data: CU, type: 'line', borderColor: '#0B57D0', backgroundColor: '#0B57D0', yAxisID: 'y1', tension: 0.2, pointRadius: 3 }] },
+        options: { ...base, scales: { x: ax('', { ticks: { color: tick, autoSkip: false, maxRotation: 60 } }), y: ax('Nombre'), y1: ax('% cumulé', { position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false } }) } } });
+      leg.innerHTML = N ? `${N} valeur(s) hors seuil sur la période · <b>${k80} champ(s) font 80 % des alertes</b>` : '';
+      html = N ? `<h3 style="margin:0 0 6px">Champs les plus souvent hors seuil</h3><div class="scroll"><table><thead><tr><th>#</th><th>Champ</th><th>Ronde</th><th>Hors seuil</th><th>%</th><th>% cumulé</th></tr></thead><tbody>${(() => { let c = 0; return L.map((o, i) => (c += o.n, `<tr><td>${i + 1}</td><td>${esc(o.lab)}</td><td>${esc(o.ronde)}</td><td>${o.n}</td><td>${pc(o.n, N)}</td><td>${pc(c, N)}</td></tr>`)).join(''); })()}</tbody></table></div><div class="formula">% = hors seuil du champ ÷ total des hors seuil. Ex. : ${L[0].n} ÷ ${N} = ${pc(L[0].n, N)}. % cumulé = somme des % jusqu'à cette ligne. Principe de Pareto : traiter d'abord les quelques champs qui font 80 % des alertes.</div>` : '<p class="mut">Aucune valeur hors seuil sur la période.</p>';
+    }
+    if (st.kind === 'repart') {
+      let L = [];
+      if (st.rep === 'tech') { const m = new Map(); H.forEach(h => (R().who(h) || '—').split(', ').forEach(p => m.set(p, (m.get(p) || 0) + 1))); L = [...m].sort((a, b) => b[1] - a[1]); }
+      if (st.rep === 'ronde') { const m = new Map(); H.forEach(h => { const n = R().F(h.form)?.nom || h.form; m.set(n, (m.get(n) || 0) + 1); }); L = [...m].sort((a, b) => b[1] - a[1]); }
+      if (st.rep === 'hs') { const m = new Map(); H.forEach(h => { if (!h.alerts.length) return; const n = R().F(h.form)?.nom || h.form; m.set(n, (m.get(n) || 0) + h.alerts.length); }); L = [...m].sort((a, b) => b[1] - a[1]); }
+      if (st.rep === 'etat') { const [t0, t1] = range(), S = R().stats(iso(new Date(t0)), iso(new Date(t1))), T = S.reduce((a, r) => ({ ok: a.ok + r.ok, tard: a.tard + r.tard, ko: a.ko + r.ko, cours: a.cours + r.cours }), { ok: 0, tard: 0, ko: 0, cours: 0 }); L = [['À temps', T.ok], ['En retard', T.tard], ['Pas faites', T.ko], ['En cours', T.cours]].filter(x => x[1]); }
+      const N = L.reduce((a, x) => a + x[1], 0), PAL = st.rep === 'etat' ? ['#1b7f3b', '#b45309', '#c62828', '#1a73e8'] : COLS;
+      chart = new Chart(cv, { type: st.chart, data: { labels: L.map(x => x[0]), datasets: [{ label: 'Nombre', data: L.map(x => x[1]), backgroundColor: L.map((_, i) => PAL[i % PAL.length]), borderColor: css('--card'), borderWidth: 2 }] },
+        options: { ...base, ...(st.chart === 'bar' ? { scales: { x: ax(''), y: ax('Nombre') }, plugins: { legend: { display: false } } } : { plugins: { legend: { position: innerWidth < 700 ? 'bottom' : 'right', labels: { color: ink, boxWidth: 14 } }, tooltip: { callbacks: { label: it => `${it.label} : ${it.raw} (${pc(it.raw, N)})` } } } }) } });
+      leg.innerHTML = N ? `Total : ${N}` : '';
+      html = N ? `<div class="scroll"><table><thead><tr><th></th><th>Nombre</th><th>%</th></tr></thead><tbody>${L.map((x, i) => `<tr><td><span class="dot" style="background:${PAL[i % PAL.length]}"></span> ${esc(x[0])}</td><td>${x[1]}</td><td>${pc(x[1], N)}</td></tr>`).join('')}<tr style="font-weight:700"><td>Total</td><td>${N}</td><td>100 %</td></tr></tbody></table></div><div class="formula">% = nombre ÷ total. Ex. : ${L[0][1]} ÷ ${N} = ${pc(L[0][1], N)}.${st.rep === 'tech' ? ' Une ronde faite à deux compte pour chacun.' : ''}${st.rep === 'etat' ? ' Même calcul que l\'onglet État des rondes.' : ''}</div>` : '<p class="mut">Aucune donnée sur la période.</p>';
+    }
+    if (st.kind === 'distrib') {
+      const info = pInfo({ f: st.A.f, k: st.A.k }), P = raw({ f: st.A.f, k: st.A.k }).filter(p => inRange(p.h)), Y = P.map(p => p.y), n = Y.length;
+      if (n < 3) { leg.innerHTML = ''; out.innerHTML = '<p class="mut">Pas assez de valeurs sur la période (au moins 3).</p>'; return; }
+      const m = mean(Y), sd = sdev(Y, m), S = Y.slice().sort((a, b) => a - b), med = n % 2 ? S[(n - 1) / 2] : (S[n / 2 - 1] + S[n / 2]) / 2, lo = S[0], hi = S[n - 1], k = Math.max(3, Math.ceil(Math.log2(n) + 1)), w = (hi - lo) / k || 1;
+      const B = [...Array(k)].map((_, i) => ({ a: lo + i * w, b: lo + (i + 1) * w, n: 0 })); Y.forEach(y => { const i = Math.min(k - 1, Math.floor((y - lo) / w)); B[i].n++; });
+      const out1 = Y.filter(y => (info.min != null && y < info.min) || (info.max != null && y > info.max)).length;
+      chart = new Chart(cv, { type: 'bar', data: { labels: B.map(b => `${fmt(b.a)} – ${fmt(b.b)}`), datasets: [{ label: 'Nombre de relevés', data: B.map(b => b.n), backgroundColor: B.map(b => (info.min != null && b.b <= info.min) || (info.max != null && b.a >= info.max) ? '#c62828cc' : '#0B57D0cc'), barPercentage: 1, categoryPercentage: 0.95 }] },
+        options: { ...base, plugins: { legend: { display: false } }, scales: { x: ax(info.unit || ''), y: ax('Nombre de relevés') } } });
+      leg.innerHTML = `Barres rouges : classes hors seuil${info.min != null || info.max != null ? ` [${fmt(info.min)} ; ${fmt(info.max)}]` : ''}`;
+      html = `<div class="grid">${[['Relevés', n], ['Moyenne', fmt(m)], ['Écart-type σ', fmt(sd)], ['Médiane', fmt(med)], ['Min', fmt(lo)], ['Max', fmt(hi)], ['Hors seuil', `${out1} (${pc(out1, n)})`]].map(([l, v]) => `<div class="kpi"><b>${v}</b><span>${l}${info.unit && !/Relev|Hors/.test(l) ? ' (' + esc(info.unit) + ')' : ''}</span></div>`).join('')}</div>
+        <div class="formula">Moyenne = Σx ÷ n = ${fmt(Y.reduce((a, b) => a + b, 0))} ÷ ${n} = ${fmt(m)}<br>σ = √(Σ(x − moyenne)² ÷ (n − 1)) = ${fmt(sd)} : 68 % des relevés sont entre ${fmt(m - sd)} et ${fmt(m + sd)} si la distribution est normale.<br>Classes : k = ⌈log₂(n) + 1⌉ = ${k} (règle de Sturges), largeur = (max − min) ÷ k = ${fmt(w)}.</div>`;
+    }
+    if (st.kind === 'correl') {
+      const ix = pInfo({ f: st.A.f, k: st.A.k }), iy = pInfo({ f: st.B.f, k: st.B.k }), MX = new Map(); raw({ f: st.A.f, k: st.A.k }).filter(p => inRange(p.h)).forEach(p => MX.set(p.h.date, p.y));
+      const P = []; raw({ f: st.B.f, k: st.B.k }).filter(p => inRange(p.h)).forEach(p => { if (MX.has(p.h.date)) P.push({ x: MX.get(p.h.date), y: p.y, d: p.h.date }); });
+      const n = P.length; if (n < 3) { leg.innerHTML = ''; out.innerHTML = '<p class="mut">Pas assez de jours où les deux mesures sont relevées (au moins 3).</p>'; return; }
+      const mx = mean(P.map(p => p.x)), my = mean(P.map(p => p.y)), sxy = P.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0), sxx = P.reduce((a, p) => a + (p.x - mx) ** 2, 0), syy = P.reduce((a, p) => a + (p.y - my) ** 2, 0);
+      const r = sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0, b = sxx ? sxy / sxx : 0, a0 = my - b * mx, X0 = Math.min(...P.map(p => p.x)), X1 = Math.max(...P.map(p => p.x)), ar = Math.abs(r);
+      chart = new Chart(cv, { type: 'scatter', data: { datasets: [{ label: 'Jours', data: P, backgroundColor: '#0B57D0aa', pointRadius: 4 }, { label: 'Droite de régression', type: 'line', data: [{ x: X0, y: a0 + b * X0 }, { x: X1, y: a0 + b * X1 }], borderColor: '#c62828', borderWidth: 2, pointRadius: 0 }] },
+        options: { ...base, scales: { x: ax(`${ix.label}${ix.unit ? ' (' + ix.unit + ')' : ''}`, { type: 'linear' }), y: ax(`${iy.label}${iy.unit ? ' (' + iy.unit + ')' : ''}`) }, plugins: { legend: { labels: { color: ink } }, tooltip: { callbacks: { label: it => it.raw.d ? `${fr(it.raw.d)} : X = ${fmt(it.raw.x)}, Y = ${fmt(it.raw.y)}` : '' } } } } });
+      leg.innerHTML = `${n} jour(s) avec les deux mesures`;
+      html = `<div class="grid">${[['Coefficient r', fmt(Math.round(r * 1000) / 1000)], ['R²', fmt(Math.round(r * r * 1000) / 1000)], ['Pente', fmt(b)], ['Jours', n]].map(([l, v]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+        <div class="alert ${ar >= 0.7 ? '' : 'w'}" style="margin-top:8px">${ar >= 0.7 ? 'Lien fort' : ar >= 0.4 ? 'Lien moyen' : 'Lien faible ou inexistant'}${ar >= 0.4 ? (r > 0 ? ' : quand X augmente, Y augmente.' : ' : quand X augmente, Y diminue.') : ' : les deux mesures varient indépendamment.'} En moyenne, Y varie de ${fmt(b)} ${esc(iy.unit)} quand X augmente de 1 ${esc(ix.unit)}.</div>
+        <div class="formula">r = Σ(x − x̄)(y − ȳ) ÷ √(Σ(x − x̄)² × Σ(y − ȳ)²) = ${fmt(sxy)} ÷ √(${fmt(sxx)} × ${fmt(syy)}) = ${fmt(Math.round(r * 1000) / 1000)}<br>Droite : Y = ${fmt(a0)} + ${fmt(b)} × X · |r| ≥ 0,7 : lien fort ; 0,4 à 0,7 : moyen ; < 0,4 : faible. Une corrélation ne prouve pas une cause.</div>`;
+    }
+    if (st.kind === 'mois') {
+      const info = pInfo({ f: st.A.f, k: st.A.k }), P = raw({ f: st.A.f, k: st.A.k }), MO = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+      const avg = y => [...Array(12)].map((_, m) => { const V = P.filter(p => { const d = new Date(p.x); return d.getFullYear() === y && d.getMonth() === m; }).map(p => p.y); return V.length ? { v: mean(V), n: V.length } : null; });
+      const A = avg(st.year), B = avg(st.year - 1);
+      chart = new Chart(cv, { type: 'bar', data: { labels: MO, datasets: [{ label: String(st.year - 1), data: B.map(o => o ? +o.v.toFixed(3) : null), backgroundColor: '#9aa5b1' }, { label: String(st.year), data: A.map(o => o ? +o.v.toFixed(3) : null), backgroundColor: '#0B57D0' }] }, options: { ...base, scales: { x: ax(''), y: ax(info.unit || '') } } });
+      leg.innerHTML = `Moyenne mensuelle de « ${esc(info.label)} »`;
+      html = `<div class="scroll"><table><thead><tr><th>Mois</th><th>${st.year - 1}</th><th>${st.year}</th><th>Écart</th><th>Écart %</th></tr></thead><tbody>${MO.map((m, i) => { const a = A[i], b = B[i]; return `<tr><td>${m}</td><td>${b ? fmt(b.v) + ` <span class="mut">(${b.n})</span>` : '—'}</td><td>${a ? fmt(a.v) + ` <span class="mut">(${a.n})</span>` : '—'}</td><td>${a && b ? fmt(a.v - b.v) : '—'}</td><td>${a && b && b.v ? fmt(Math.round((a.v - b.v) / Math.abs(b.v) * 1000) / 10) + ' %' : '—'}</td></tr>`; }).join('')}</tbody></table></div><div class="formula">Moyenne du mois = somme des relevés du mois ÷ nombre de relevés (entre parenthèses). Écart % = (${st.year} − ${st.year - 1}) ÷ |${st.year - 1}|.</div>`;
+    }
+    if (st.kind === 'duree') {
+      const D = H.filter(h => h.debut && h.fin).map(h => ({ h, min: (new Date(h.fin) - new Date(h.debut)) / 6e4 })).filter(x => x.min > 0 && x.min < 24 * 60);
+      if (!D.length) { leg.innerHTML = ''; out.innerHTML = '<p class="mut">Aucune ronde avec début et fin sur la période. Les durées existent pour les rondes démarrées et terminées dans l\'appli.</p>'; return; }
+      const grp = key => { const m = new Map(); D.forEach(x => key(x).forEach(k => { const o = m.get(k) || []; o.push(x.min); m.set(k, o); })); return [...m].map(([k, V]) => ({ k, n: V.length, m: mean(V), lo: Math.min(...V), hi: Math.max(...V) })).sort((a, b) => b.m - a.m); };
+      const GR = grp(x => [R().F(x.h.form)?.nom || x.h.form]), GT = grp(x => (R().who(x.h) || '—').split(', '));
+      chart = new Chart(cv, { type: 'bar', data: { labels: GR.map(o => o.k), datasets: [{ label: 'Durée moyenne (min)', data: GR.map(o => Math.round(o.m)), backgroundColor: '#0B57D0cc' }] }, options: { ...base, indexAxis: 'y', plugins: { legend: { display: false }, tooltip: { callbacks: { label: it => hm(it.raw) } } }, scales: { x: ax('minutes'), y: ax('') } } });
+      leg.innerHTML = `${D.length} ronde(s) avec début et fin`;
+      const T = L => `<table><thead><tr><th></th><th>Rondes</th><th>Moyenne</th><th>Min</th><th>Max</th></tr></thead><tbody>${L.map(o => `<tr><td>${esc(o.k)}</td><td>${o.n}</td><td><b>${hm(o.m)}</b></td><td>${hm(o.lo)}</td><td>${hm(o.hi)}</td></tr>`).join('')}</tbody></table>`;
+      html = `<h3 style="margin:0 0 6px">Par ronde</h3><div class="scroll">${T(GR)}</div><h3 style="margin:14px 0 6px">Par technicien</h3><div class="scroll">${T(GT)}</div><div class="formula">Durée = fin − début. Moyenne = Σ durées ÷ nombre de rondes. Ex. : ${GR[0].k}, ${GR[0].n} ronde(s), moyenne ${hm(GR[0].m)}. Une ronde faite à deux compte pour chacun dans « Par technicien ».</div>`;
+    }
+    out.innerHTML = html;
+  }
+
   /* ---------- vues ---------- */
-  const defOf = () => ({ series: st.series.map(({ f, k, r, mode, ax, c }) => ({ f, k, r, mode, ax, c })), per: st.per, d1: st.d1, d2: st.d2, cmp: st.cmp });
+  const defOf = () => ({ series: st.series.map(({ f, k, r, mode, ax, c, sty }) => ({ f, k, r, mode, ax, c, sty })), per: st.per, d1: st.d1, d2: st.d2, cmp: st.cmp });
   function saveVue() {
     const cur = VUES.find(v => v.id === st.vue), mine = cur && (cur.owner === myId() || canPub());
     const nom = prompt('Nom de la vue :', cur?.nom || ''); if (!nom) return;
@@ -167,7 +271,8 @@ window.ANA = (() => {
 
   /* ---------- événements ---------- */
   document.addEventListener('click', ev => {
-    if (!C) return; const t = ev.target.closest('[data-anat],[data-an],[data-anp],[data-anx]'); if (!t || t.closest('#modal')) return;
+    if (!C) return; const t = ev.target.closest('[data-anat],[data-an],[data-anp],[data-anx],[data-ank]'); if (!t || t.closest('#modal')) return;
+    if (t.dataset.ank) { st.kind = t.dataset.ank; return render(); }
     if (t.dataset.anat) return C.go(t.dataset.anat === 'ana' ? 'rana' : t.dataset.anat === 'etat' ? 'retat' : 'ronde');
     if (t.dataset.anp) { st.per = t.dataset.anp; if (st.per === 'libre' && !st.d1) { const [a, b] = range(); st.d1 = iso(new Date(a)); st.d2 = iso(new Date(b)); } return render(); }
     if (t.dataset.anx) { st.series.splice(+t.dataset.anx, 1); return render(); }
@@ -187,7 +292,10 @@ window.ANA = (() => {
     if (t.id === 'an_f') { st.pick = { f: t.value, k: '', r: '' }; return render(); }
     if (t.id === 'an_k') { st.pick.k = t.value; return; } if (t.id === 'an_r') { st.pick.r = t.value; return; }
     if (t.id === 'an_cmp') { st.cmp = t.checked; return draw(); }
-    if (t.id === 'an_d1' || t.id === 'an_d2') { st.d1 = $('#an_d1').value; st.d2 = $('#an_d2').value; if (st.d1 && st.d2 && st.d1 <= st.d2) draw(); return; }
+    if (t.dataset.anpf) { const o = st[t.dataset.anpf]; o.f = t.value; o.k = ''; return render(); }
+    if (t.dataset.anpk) { st[t.dataset.anpk].k = t.value; return drawX(); }
+    if (t.id === 'an_rep') { st.rep = t.value; return drawX(); } if (t.id === 'an_ch') { st.chart = t.value; return drawX(); } if (t.id === 'an_yr') { st.year = +t.value; return drawX(); }
+    if (t.id === 'an_d1' || t.id === 'an_d2') { st.d1 = $('#an_d1').value; st.d2 = $('#an_d2').value; if (st.d1 && st.d2 && st.d1 <= st.d2) (st.kind === 'courbes' ? draw() : drawX()); return; }
     if (t.dataset.ans != null) { st.series[+t.dataset.ans][t.dataset.k] = t.value; return draw(); }
   });
   return { init, render, tabs, _dump: () => VUES };

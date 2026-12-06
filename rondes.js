@@ -93,7 +93,7 @@ window.RND = (() => {
     $('#main').innerHTML = `<div class="row"><h1 style="flex:1">Rondes</h1>${C.lvl('param') >= 1 ? '<button class="btn sec" data-rgo="param">⚙ Paramétrer les rondes</button>' : ''}</div>
     <div class="list">${CFG.order.filter(k => F(k)).map(k => { const f = F(k), n = f.layout === 'table' ? f.rows.length + ' lignes × ' + f.columns.length + ' colonnes' : f.sections.length + ' sections · ' + flat(f).length + ' champs', l = lastOf(k), r = runAny(k), rs = r ? stateOf(r) : null, dn = doneOf(k, today);
       return `<button class="item" data-ronde="${esc(k)}"><div class="cat">${f.layout === 'table' ? 'TAB' : 'R'}</div><div><div class="t">${esc(f.nom)}</div><div class="mut">${n}${f.freq ? ' · ' + esc(f.freq) : ''}${l ? ` · dernière : ${C.fr(l.date)} ${esc(l.heure)} (${esc(l.par)})` : ''}</div></div>${rs === 'En cours' ? '<span class="tag s-cours">en cours</span>' : rs === 'En pause' ? '<span class="tag s-att">en pause</span>' : dn ? '<span class="tag s-real">faite aujourd\'hui</span>' : '<span></span>'}</button>`; }).join('')}</div>
-    <div class="card"><div class="row" style="flex-wrap:wrap;gap:8px"><h2 style="flex:1;margin:0">Données · historique</h2>${ed ? '<button class="btn sec" data-rx="tpl">⬇ Modèle Excel</button><label class="btn sec">⬆ Importer Excel<input type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" id="rh_x" hidden></label>' : ''}<button class="btn sec" data-rcsv>⬇ Export CSV</button></div>
+    <div class="card"><div class="row" style="flex-wrap:wrap;gap:8px"><h2 style="flex:1;margin:0">Données · historique</h2>${ed ? '<button class="btn sec" data-rx="tpl">⬇ Modèle Excel</button><label class="btn sec">⬆ Importer Excel<input type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" id="rh_x" hidden></label>' : ''}<button class="btn sec" data-rprintall>🖨 Imprimer la sélection</button><button class="btn sec" data-rcsv>⬇ Export CSV</button></div>
     <div class="filters" style="margin-top:10px"><select id="rh_f" aria-label="Filtrer par ronde"><option value="">Toutes les rondes</option>${CFG.order.filter(F).map(k => `<option value="${k}" ${k === st.h.f ? 'selected' : ''}>${esc(F(k).nom)}</option>`).join('')}</select><input type="date" id="rh_d1" value="${esc(st.h.d1)}" aria-label="Du" title="Du"><input type="date" id="rh_d2" value="${esc(st.h.d2)}" aria-label="Au" title="Au"><input id="rh_q" type="search" value="${esc(st.h.q)}" placeholder="Mot-clé : technicien, note, référence, valeur…" aria-label="Recherche par mot-clé"></div>
     <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><span class="mut">Période :</span>${[['auj', 'Aujourd\'hui'], ['7', '7 jours'], ['30', '30 jours'], ['mois', 'Ce mois'], ['an', 'Cette année'], ['tout', 'Tout']].map(([v, l]) => `<button class="btn sec s" data-rper="${v}">${l}</button>`).join('')}</div>
     <div id="rh_list"></div></div>`;
@@ -102,6 +102,7 @@ window.RND = (() => {
     M.onchange = ev => { const t = ev.target; if (t.id === 'rh_f') st.h.f = t.value; if (t.id === 'rh_d1') st.h.d1 = t.value; if (t.id === 'rh_d2') st.h.d2 = t.value; if (/^rh_[fd]/.test(t.id)) { st.h.p = 0; drawHist(); } if (t.id === 'rh_x' && t.files[0]) { importXlsx(t.files[0]); t.value = ''; } };
     M.oninput = ev => { if (ev.target.id === 'rh_q') { st.h.q = ev.target.value; st.h.p = 0; clearTimeout(st.qt); st.qt = setTimeout(drawHist, 200); } };
     M.onclick = ev => { if (ev.target.closest('[data-rgo]')) return C.go('param', { tab: 'Rondes' });
+      if (ev.target.closest('[data-rprintall]')) return printMany();
       if (ev.target.closest('[data-rcsv]')) { const L = histFiltered(); if (!L.length) return C.toast('Aucune ronde à exporter'); return dl(csvOf(L.slice().reverse()), `rondes_${st.h.f || 'toutes'}_${C.iso(C.TODAY)}.csv`); }
       const pg = ev.target.closest('[data-rpg]'); if (pg) { st.h.p = +pg.dataset.rpg; drawHist(); return $('#rh_list').scrollIntoView({ block: 'start' }); }
       const pr = ev.target.closest('[data-rper]'); if (pr) { const v = pr.dataset.rper, t = new Date(C.TODAY), d = new Date(t);
@@ -333,7 +334,20 @@ window.RND = (() => {
   }
 
   /* ---------- impression du relevé : la fiche remplie, au format A4 ---------- */
-  function printSheet(h) {
+  /* ---------- impression : une ronde, ou toutes les rondes filtrées (une page par ronde, sommaire en tête) ---------- */
+  const PCSS = `
+@page{size:A4;margin:11mm}*{box-sizing:border-box}body{font:9.5pt/1.3 Arial,Helvetica,sans-serif;color:#111;margin:0}
+header{border:2px solid #111;display:grid;grid-template-columns:1fr auto;margin-bottom:8px}header .t{padding:6px 10px;border-right:2px solid #111}header h1{margin:0;font-size:16pt}header .s{font-size:9pt;color:#333}
+header table{border-collapse:collapse;font-size:9pt}header td{border-bottom:1px solid #111;padding:3px 8px}header tr:last-child td{border-bottom:0}
+section{break-inside:avoid;margin-top:7px}h2{font-size:10.5pt;margin:0;padding:3px 6px;background:#e8ecef;border:1px solid #111;border-bottom:0}h2 small{font-weight:400;color:#444}
+table.g,table.m{width:100%;border-collapse:collapse;table-layout:fixed}table.g td,table.m td,table.m th{border:1px solid #111;padding:3px 5px;vertical-align:top}
+table.g td{width:25%;height:34px}.l{font-size:7.5pt;color:#444}.l i{font-style:normal;color:#666}.v{font-size:10.5pt;font-weight:700;margin-top:2px}
+table.m th{background:#f3f5f6;font-size:8pt;text-align:left}table.m td{height:20px}.c{color:#555;font-size:8pt}td.na{background:repeating-linear-gradient(45deg,#ddd 0 2px,#fff 2px 6px)}td.e{border:0!important}
+.bad{color:#b00020;background:#fdecee}.bad .v{color:#b00020}.al{margin-top:8px;border:1px solid #b00020;padding:5px 8px;color:#b00020}
+footer{margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:12px}footer div{border:1px solid #111;height:46px;padding:3px 6px;font-size:8pt;color:#444}
+@media screen{body{max-width:200mm;margin:10px auto}.np{text-align:center;margin:8px}.pg{border-bottom:2px dashed #999;padding-bottom:14px;margin-bottom:14px}}@media print{.np{display:none}}
+.pg{break-after:page}.pg:last-child{break-after:auto}.toc{width:100%;border-collapse:collapse;font-size:9pt}.toc th,.toc td{border:1px solid #111;padding:3px 6px;text-align:left}.toc th{background:#f3f5f6}.toc td.n{text-align:right}h1.c{font-size:18pt;margin:0 0 4px}`;
+  function sheetBody(h) {
     const f = F(h.form), bad = new Set(h.alerts.map(a => a.key)), ih = intOf(h);
     const cell = x => { const v = h.vals[x.key], b = bad.has(x.key); return `<td class="${b ? 'bad' : ''}"><div class="l">${esc(x.label)}${x.unit ? ' <i>' + esc(x.unit) + '</i>' : ''}</div><div class="v">${filled(v) ? esc(v === 'Oui' && x.type === 'checkbox' ? '☑' : fv(v)) : '&nbsp;'}</div></td>`; };
     const grid = L => { const R = []; for (let i = 0; i < L.length; i += 4) R.push(L.slice(i, i + 4)); return `<table class="g">${R.map(r => `<tr>${r.map(cell).join('')}${'<td class="e"></td>'.repeat(4 - r.length)}</tr>`).join('')}</table>`; };
@@ -345,25 +359,33 @@ window.RND = (() => {
       else if (x.mode === 'appels') { const A = (h.appels?.[x.id] || []).filter(a => a && (a.probleme_solution || a.bon || a.heure)); inner = `<table class="m"><tr>${CALLC.map(([, l]) => `<th>${l}</th>`).join('')}</tr>${(A.length ? A : [{}, {}, {}]).map(a => `<tr>${CALLC.map(([ck]) => `<td>${esc(a[ck] || '')}</td>`).join('')}</tr>`).join('')}</table>`; }
       else inner = grid(x.fields);
       return `<section><h2>${esc(x.title)}${x.subtitle ? ' <small>' + esc(x.subtitle) + '</small>' : ''}${x.lieu ? ' <small>· local ' + esc(C.locCode(x.lieu)) + '</small>' : ''}</h2>${inner}</section>`; }).join('');
-    const w = window.open('', '_blank'); if (!w) return C.toast('Autorisez les fenêtres pour imprimer');
-    w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(h.ref)} · ${esc(f.nom)}</title><style>
-@page{size:A4;margin:11mm}*{box-sizing:border-box}body{font:9.5pt/1.3 Arial,Helvetica,sans-serif;color:#111;margin:0}
-header{border:2px solid #111;display:grid;grid-template-columns:1fr auto;margin-bottom:8px}header .t{padding:6px 10px;border-right:2px solid #111}header h1{margin:0;font-size:16pt}header .s{font-size:9pt;color:#333}
-header table{border-collapse:collapse;font-size:9pt}header td{border-bottom:1px solid #111;padding:3px 8px}header tr:last-child td{border-bottom:0}
-section{break-inside:avoid;margin-top:7px}h2{font-size:10.5pt;margin:0;padding:3px 6px;background:#e8ecef;border:1px solid #111;border-bottom:0}h2 small{font-weight:400;color:#444}
-table.g,table.m{width:100%;border-collapse:collapse;table-layout:fixed}table.g td,table.m td,table.m th{border:1px solid #111;padding:3px 5px;vertical-align:top}
-table.g td{width:25%;height:34px}.l{font-size:7.5pt;color:#444}.l i{font-style:normal;color:#666}.v{font-size:10.5pt;font-weight:700;margin-top:2px}
-table.m th{background:#f3f5f6;font-size:8pt;text-align:left}table.m td{height:20px}.c{color:#555;font-size:8pt}td.na{background:repeating-linear-gradient(45deg,#ddd 0 2px,#fff 2px 6px)}td.e{border:0!important}
-.bad{color:#b00020;background:#fdecee}.bad .v{color:#b00020}.al{margin-top:8px;border:1px solid #b00020;padding:5px 8px;color:#b00020}
-footer{margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:12px}footer div{border:1px solid #111;height:46px;padding:3px 6px;font-size:8pt;color:#444}
-@media screen{body{max-width:200mm;margin:10px auto}.np{text-align:center;margin:8px}}@media print{.np{display:none}}
-</style></head><body><div class="np"><button onclick="print()">Imprimer</button></div>
-<header><div class="t"><h1>${esc(f.nom)}</h1><div class="s">${esc([f.source, f.freq].filter(Boolean).join(' · '))}</div></div><table><tr><td>Réf.</td><td><b>${esc(h.ref)}</b></td></tr><tr><td>Date</td><td><b>${C.fr(h.date)}</b> ${esc(h.heure || '')}</td></tr><tr><td>Technicien</td><td><b>${esc(h.par || '')}</b></td></tr><tr><td>Début / fin</td><td>${h.debut ? dt(h.debut) + ' → ' + dt(h.fin) : '—'}</td></tr>${ih ? `<tr><td>Intervention</td><td>${esc(C.intCode(ih))}</td></tr>` : ''}</table></header>
+    return `<div class="pg"><header><div class="t"><h1>${esc(f.nom)}</h1><div class="s">${esc([f.source, f.freq].filter(Boolean).join(' · '))}</div></div><table><tr><td>Réf.</td><td><b>${esc(h.ref)}</b></td></tr><tr><td>Date</td><td><b>${C.fr(h.date)}</b> ${esc(h.heure || '')}</td></tr><tr><td>Technicien</td><td><b>${esc(h.par || '')}</b></td></tr><tr><td>Début / fin</td><td>${h.debut ? dt(h.debut) + ' → ' + dt(h.fin) : '—'}</td></tr>${ih ? `<tr><td>Intervention</td><td>${esc(C.intCode(ih))}</td></tr>` : ''}</table></header>
 ${h.note ? `<p><b>Note :</b> ${esc(h.note)}</p>` : ''}${body}
 ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})</b><br>${h.alerts.map(a => '• ' + esc(a.txt)).join('<br>')}</div>` : ''}
 <footer><div>Signature du technicien</div><div>Visa du responsable</div></footer>
-<script>setTimeout(function(){print()},400)<\/script></body></html>`);
+</div>`;
+  }
+  function printDoc(title, html) {
+    const w = window.open('', '_blank'); if (!w) { C.toast('Autorisez les fenêtres pour imprimer'); return; }
+    w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PCSS}</style></head><body><div class="np"><button onclick="print()">Imprimer / enregistrer en PDF</button></div>${html}<script>setTimeout(function(){print()},500)<\/script></body></html>`);
     w.document.close();
+  }
+  function printSheet(h) { printDoc(`${h.ref} · ${F(h.form)?.nom || ''}`, sheetBody(h)); }
+  /* impression groupée : rondes filtrées, rangées par type de ronde puis par date */
+  function printMany() {
+    const ord = k => { const i = CFG.order.indexOf(k); return i < 0 ? 99 : i; };
+    const L = histFiltered().filter(h => h.etat !== 'En cours' && F(h.form)).sort((a, b) => ord(a.form) - ord(b.form) || (a.date + (a.heure || '')).localeCompare(b.date + (b.heure || '')));
+    if (!L.length) return C.toast('Aucune ronde terminée à imprimer avec ces filtres');
+    const { d1, d2, f, q } = st.h, per = d1 || d2 ? `${d1 ? C.fr(d1) : '…'} → ${d2 ? C.fr(d2) : '…'}` : 'toutes dates', pages = L.length + 1, hs = L.reduce((t, h) => t + h.alerts.length, 0);
+    const go = () => {
+      const byF = {}; L.forEach(h => (byF[h.form] = byF[h.form] || []).push(h));
+      const toc = `<div class="pg"><h1 class="c">Rondes · ${esc(per)}</h1><p>${L.length} ronde(s)${f ? ' · ' + esc(F(f).nom) : ' · tous les types'}${q ? ' · mot-clé « ' + esc(q) + ' »' : ''} · ${hs} valeur(s) hors seuil · imprimé le ${C.fr(C.iso(C.TODAY))}</p>
+        <table class="toc"><tr><th>Ronde</th><th>Nombre</th><th>Hors seuil</th></tr>${Object.keys(byF).map(k => `<tr><td>${esc(F(k).nom)}</td><td class="n">${byF[k].length}</td><td class="n">${byF[k].reduce((t, h) => t + h.alerts.length, 0)}</td></tr>`).join('')}</table><br>
+        <table class="toc"><tr><th>Fiche</th><th>Ronde</th><th>Date</th><th>Technicien</th><th>Réf.</th><th>Valeurs</th><th>Hors seuil</th></tr>${L.map((h, i) => `<tr><td class="n">${i + 1}</td><td>${esc(F(h.form).nom)}</td><td>${C.fr(h.date)} ${esc(h.heure || '')}</td><td>${esc(h.par || '')}</td><td>${esc(h.ref || '')}</td><td class="n">${h.nf} / ${h.total}</td><td class="n" style="${h.alerts.length ? 'color:#b00020;font-weight:700' : ''}">${h.alerts.length || ''}</td></tr>`).join('')}</table></div>`;
+      printDoc(`Rondes ${per}`, toc + L.map(sheetBody).join(''));
+      C.log('Impression rondes', `${L.length} ronde(s) · ${per}`);
+    };
+    confirmBox(`Imprimer ${L.length} ronde${L.length > 1 ? 's' : ''} ?`, `Période : ${per}. Rangées par type de ronde puis par date, une ronde par page, avec un sommaire en tête : au moins ${pages} pages A4 (une ronde longue peut en prendre deux). ${pages > 30 ? 'Conseil : choisissez « Enregistrer en PDF » plutôt que l\'imprimante.' : ''}`, go, 'Imprimer', 'btn');
   }
 
   /* ---------- état des rondes : tableau ronde × jour (ou × semaine) ---------- */

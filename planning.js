@@ -16,7 +16,7 @@ window.PLAN = (() => {
   const monday = d => { const x = new Date(d + 'T00:00'); const k = (x.getDay() + 6) % 7; x.setDate(x.getDate() - k); return iso(x); };
   const lab = (d, o) => new Date(d + 'T00:00').toLocaleDateString('fr-BE', o);
   const fmtH = h => (Math.round(h * 100) / 100).toString().replace('.', ',') + ' h';
-  const can = () => C.lvl('plan') >= 2;
+  const PK = m => 'plan.' + (m === 'semaine' ? 'jour' : m), can = () => C.lvl(PK(st.mode)) >= 2;
   const open = () => C.INT().filter(i => !i.hist && !i.real && !['Réalisée', 'Clôturée', 'Annulée'].includes(i.etat?.[0]));
   const on = (tech, d) => open().filter(i => i.plan === d && (i.t1 === tech || i.t2 === tech) && i.cin != null);
   const backlog = () => open().filter(i => !i.plan || i.plan < iso(TODAY) || i.cin == null)
@@ -55,6 +55,7 @@ window.PLAN = (() => {
       <td class="n"><b>${fmtH(tot)}</b><div class="mut" style="font-size:12px">${dispo ? Math.round(tot / dispo * 100) + ' % de ' + fmtH(dispo) : ''}</div></td></tr>`; }).join('')}</tbody></table></div>`;
   }
   function render() {
+    if (!window.can(PK(st.mode))) { const f = ['jour', 'semaine', 'equipe', 'annuel'].find(m => window.can(PK(m))); if (f) st.mode = f; }
     const mon = monday(st.day), N = st.we ? 7 : 5, week = [...Array(N)].map((_, k) => addD(mon, k));
     const days = st.mode === 'jour' ? [st.day] : week;
     const B = backlog(), cats = [...new Set(open().map(i => i.eq?.cat || 'COR'))], bats = [...new Set(open().map(i => i.eq?.bat).filter(Boolean))].sort();
@@ -62,7 +63,7 @@ window.PLAN = (() => {
     const title = st.mode === 'jour' ? lab(st.day, { weekday: 'long', day: 'numeric', month: 'long' }) : `Semaine ${C.isoWeek(new Date(mon + 'T00:00'))} · ${lab(week[0], { day: '2-digit', month: '2-digit' })} – ${lab(week[N - 1], { day: '2-digit', month: '2-digit' })}`;
     const wkH = st.mode === 'semaine' ? week.reduce((s, d) => s + load(st.tech, d), 0) : 0;
     $('#main').innerHTML = `<h1>Planning</h1>
-    <div class="tabs">${[['jour', 'Jour'], ['semaine', 'Semaine'], ['equipe', 'Équipe'], ['annuel', 'Vue annuelle']].map(([k, l]) => `<button data-pm="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="tabs">${[['jour', 'Jour'], ['semaine', 'Semaine'], ['equipe', 'Équipe'], ['annuel', 'Vue annuelle']].filter(([k]) => window.can(PK(k))).map(([k, l]) => `<button data-pm="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${st.mode === 'annuel' ? '' : `<div class="row" style="margin-top:12px">
       ${(window.TEAMS && TEAMS.all().length) || (window.mineNames && window.mineNames().length) ? `<select id="pteam" class="who" style="max-width:none"><option value="">Toutes les équipes</option>${window.mineNames && window.mineNames().length ? `<option value="__mine" ${st.team === '__mine' ? 'selected' : ''}>Mes collaborateurs (${window.mineNames().length})</option>` : ''}${(window.TEAMS ? TEAMS.all() : []).filter(t => t.actif).map(t => `<option value="${t.id}" ${t.id === st.team ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>` : ''}
       ${st.mode !== 'equipe' ? `<select id="ptech" class="who" style="max-width:none">${TECHS().map(t => `<option ${t === st.tech ? 'selected' : ''}>${esc(t)}</option>`).join('')}${window.PERS?.techPairs ? PERS.techPairs([st.tech]).filter(x => x[0] !== x[1]).map(([n, l]) => `<option value="${esc(n)}" ${n === st.tech ? 'selected' : ''} style="font-style:italic">${esc(l)}</option>`).join('') : ''}</select>` : ''}
@@ -76,7 +77,7 @@ window.PLAN = (() => {
       <div class="pbl">${B.slice(0, 60).map(card).join('')}${B.length > 60 ? `<p class="mut">60 premières sur ${B.length} · affinez les filtres</p>` : ''}</div></aside>
     <section>${st.mode === 'equipe' ? team(week) + '<p class="mut">Déposez une intervention dans une case : elle est placée au premier horaire libre de la journée. Touchez une case pour ouvrir la journée du technicien.</p>' : grid(days)}
     <div class="formula" style="margin-top:12px">Charge = Σ durées planifiées ÷ disponibilité · ex. 4 h + 0,75 h + 1,5 h = 6,25 h ÷ ${fmtH(DISPO)} = 82 % · au-delà de 100 % la case passe en rouge</div></section></div>`}`;
-    if (st.mode === 'annuel') { C.annual(); const h = $('#main h1'); h.insertAdjacentHTML('afterend', `<div class="tabs">${[['jour', 'Jour'], ['semaine', 'Semaine'], ['equipe', 'Équipe'], ['annuel', 'Vue annuelle']].map(([k, l]) => `<button data-pm="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`); $('#main').onclick = ev => { const b = ev.target.closest('[data-pm]'); if (b) { st.mode = b.dataset.pm; render(); } }; $('#main').onpointerdown = null; return; }
+    if (st.mode === 'annuel') { C.annual(); const h = $('#main h1'); h.insertAdjacentHTML('afterend', `<div class="tabs">${[['jour', 'Jour'], ['semaine', 'Semaine'], ['equipe', 'Équipe'], ['annuel', 'Vue annuelle']].filter(([k]) => window.can(PK(k))).map(([k, l]) => `<button data-pm="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`); $('#main').onclick = ev => { const b = ev.target.closest('[data-pm]'); if (b) { st.mode = b.dataset.pm; render(); } }; $('#main').onpointerdown = null; return; }
     bind();
   }
 

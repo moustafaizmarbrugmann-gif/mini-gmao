@@ -89,10 +89,11 @@ window.PERS = (() => {
       if (action !== 'etat' && window.SYNC) await SYNC.flush();
       const r = await DB.compte(action, p.id); if (!$('#pfaccs')) return;
       const btn = (a, t, st) => `<button class="btn sec s" data-acc="${a}" ${st ? `style="${st}"` : ''}>${t}</button>`;
+      const K = k => window.can('param.comptes.' + k);
       let h = !r.existe
-        ? `<div>Pas encore de compte. Un compte sera créé pour <b>${esc(p.email)}</b> avec un mot de passe provisoire.</div><div class="row" style="margin-top:8px">${btn('creer', 'Créer le compte')}</div>`
+        ? `<div>Pas encore de compte. Un compte sera créé pour <b>${esc(p.email)}</b> avec un mot de passe provisoire.</div><div class="row" style="margin-top:8px">${K('creer') ? btn('creer', 'Créer le compte') : ''}</div>`
         : `<div>${r.desactive ? '<span class="tag s-retard">Désactivé</span>' : '<span class="tag s-real">Actif</span>'} ${esc(r.email)} · créé le ${dt(r.cree)} · dernière connexion : ${dt(r.derniere_connexion)}${r.a_changer && !r.desactive ? ' · <i>mot de passe provisoire pas encore changé</i>' : ''}</div>
-           <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">${r.desactive ? btn('reactiver', 'Réactiver') : btn('mdp', 'Nouveau mot de passe') + btn('desactiver', 'Désactiver', 'color:var(--bad)')}</div>`;
+           <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">${r.desactive ? (K('creer') ? btn('reactiver', 'Réactiver') : '') : (K('mdp') ? btn('mdp', 'Nouveau mot de passe') : '') + (K('desact') ? btn('desactiver', 'Désactiver', 'color:var(--bad)') : '')}</div>`;
       if (r.mdp) { h = `<div class="alert" style="margin:6px 0;border:2px solid var(--pri)">Mot de passe provisoire : <b style="font-size:18px;letter-spacing:.5px;user-select:all">${esc(r.mdp)}</b><br><span class="mut">Notez-le et transmettez-le de vive voix : il ne sera plus affiché. ${esc(p.aff)} devra le changer à sa première connexion.</span></div>` + h; C.log('Compte ' + (action === 'creer' ? 'créé' : 'mot de passe réinitialisé'), p.aff); }
       else if (action !== 'etat') { C.log('Compte ' + (action === 'desactiver' ? 'désactivé' : 'réactivé'), p.aff); C.toast(action === 'desactiver' ? 'Compte désactivé' : 'Compte réactivé'); }
       $('#pfaccs').innerHTML = h;
@@ -113,7 +114,7 @@ window.PERS = (() => {
   async function access(p, wasAcc, wasActif) {
     const want = !!p.acces && p.actif !== false, had = wasAcc && wasActif;
     if (want === had && !(want && !wasAcc)) { C.toast('Enregistré'); return; }
-    if (!(C.isAdmin && C.isAdmin() && window.DB?.compte)) { C.toast(want ? 'Enregistré. Un administrateur doit encore créer son compte.' : 'Enregistré'); return; }
+    if (!(window.can(want ? 'param.comptes.creer' : 'param.comptes.desact') && (p.profil !== 'admin' || (C.isAdmin && C.isAdmin())) && window.DB?.compte)) { C.toast(want ? 'Enregistré. Une personne ayant le droit « Comptes de connexion » doit encore créer son compte.' : 'Enregistré'); return; }
     try { if (window.SYNC) { await SYNC.idle(); await SYNC.run(); await SYNC.idle(); }
       const e = await DB.compte('etat', p.id); let r = null;
       if (want) r = !e.existe ? await DB.compte('creer', p.id) : e.desactive ? await DB.compte('reactiver', p.id) : null;
@@ -137,12 +138,13 @@ window.PERS = (() => {
         <p class="mut" style="margin:0">Décoché : personne « passive », utilisable partout mais sans compte. Coché : compte de connexion, mot de passe provisoire, profil et droits.</p>
         <div id="pfaccbox" class="f2" style="margin-top:8px;${v.acces ? '' : 'display:none'}">
         ${f('email', 'Adresse e-mail (identifiant de connexion) *', `<input id="pf_email" type="email" value="${esc(v.email || '')}" placeholder="prenom.nom@…">`)}
+        ${f('ident', 'Identifiant de connexion (alias, facultatif)', `<input id="pf_ident" value="${esc(v.ident || '')}" placeholder="ex. mizmar" autocapitalize="none" spellcheck="false" autocomplete="off">`)}
         ${f('profil', 'Profil d\'accès', `<select id="pf_profil">${Object.entries(C.PROF ? C.PROF() : {}).map(([k2, x]) => `<option value="${k2}" ${k2 === (v.profil || 'tech') ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select>`)}
-        ${!isNew && v.email && C.isAdmin && C.isAdmin() && window.DB?.compte ? `<div id="pfacc" style="grid-column:1/-1;border:1px solid var(--line);border-radius:10px;padding:10px 12px"><b>Compte de connexion</b><div id="pfaccs" class="mut" style="margin-top:4px">Lecture de l'état du compte…</div></div>` : ''}
+        ${!isNew && v.email && window.can('param.comptes') && (v.profil !== 'admin' || (C.isAdmin && C.isAdmin())) && window.DB?.compte ? `<div id="pfacc" style="grid-column:1/-1;border:1px solid var(--line);border-radius:10px;padding:10px 12px"><b>Compte de connexion</b><div id="pfaccs" class="mut" style="margin-top:4px">Lecture de l'état du compte…</div></div>` : ''}
         <div id="ovbox" style="grid-column:1/-1">${!isNew && C.overBlock ? C.overBlock(p.id) : ''}</div></div></div>
       <div><label class="row" style="min-height:44px"><input type="checkbox" id="pf_plan" ${v.plan ? 'checked' : ''} style="width:20px;height:20px"> Planifiable</label><label class="row" style="min-height:44px"><input type="checkbox" id="pf_actif" ${v.actif ? 'checked' : ''} style="width:20px;height:20px"> Active</label></div></div>
       ${!isNew ? `<p class="mut">${nInt(p.aff)} intervention(s) · ${nOut(p)} outil(s) affecté(s). Changer le nom affiché met à jour toutes ses interventions.</p>` : ''}<div id="pfw"></div>
-      <div class="row" style="margin-top:14px"><button class="btn sec" data-x>Annuler</button>${!isNew && C.lvl('param') >= 3 ? '<button class="btn sec" data-del style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" data-y>Enregistrer</button></div></div></div>`;
+      <div class="row" style="margin-top:14px"><button class="btn sec" data-x>Annuler</button>${!isNew && window.can('param.pers.s') ? '<button class="btn sec" data-del style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" data-y>Enregistrer</button></div></div></div>`;
     if ($('#pfaccs')) acc(p, 'etat');
     $('#pf_acces').onchange = ev => { $('#pfaccbox').style.display = ev.target.checked ? '' : 'none'; };
     $('#modal').onclick = ev => { const b = ev.target.closest('button'); if (!b) return;
@@ -163,7 +165,8 @@ window.PERS = (() => {
         if (!isNew && window.ORG && (ORG.wouldCycle(p.id, resp) || ORG.wouldCycle(p.id, respF))) { $('#pfw').innerHTML = '<div class="alert bad">Boucle impossible : ce responsable est déjà sous la responsabilité de cette personne.</div>'; return; }
         if (acces && !g('email')) { $('#pfw').innerHTML = '<div class="alert bad">Un utilisateur doit avoir une adresse e-mail (son identifiant de connexion).</div>'; return; }
         const em = g('email').toLowerCase(); if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { $('#pfw').innerHTML = '<div class="alert bad">Adresse e-mail invalide.</div>'; return; } if (em && P.some(x => x !== p && (x.email || '').toLowerCase() === em)) { $('#pfw').innerHTML = '<div class="alert bad">Cette adresse est déjà utilisée par une autre fiche.</div>'; return; }
-        const o = { acces, resp, respF, fonction: g('fonction'), email: em || null, profil: g('profil') || 'tech', prenom: g('prenom'), nom: g('nom'), statut: g('statut'), langue: g('langue'), metier: g('metier'), equipe: window.TEAMS ? (v.equipe || '') : g('equipe'), col: g('col'), fin: g('fin') || null, alias: g('alias').split(',').map(s => s.trim()).filter(Boolean), plan: $('#pf_plan').checked, actif: $('#pf_actif').checked };
+        const idt = g('ident').toLowerCase(); if (idt && !/^[a-z0-9][a-z0-9._-]{1,39}$/.test(idt)) { $('#pfw').innerHTML = '<div class="alert bad">Identifiant : 2 à 40 caractères, lettres minuscules sans accent, chiffres, point, tiret ou soulignement, sans @ ni espace.</div>'; return; } if (idt && P.some(x => x !== p && (x.ident || '').toLowerCase() === idt)) { $('#pfw').innerHTML = '<div class="alert bad">Cet identifiant est déjà utilisé par une autre fiche.</div>'; return; }
+        const o = { acces, resp, respF, fonction: g('fonction'), email: em || null, ident: idt || '', profil: g('profil') || 'tech', prenom: g('prenom'), nom: g('nom'), statut: g('statut'), langue: g('langue'), metier: g('metier'), equipe: window.TEAMS ? (v.equipe || '') : g('equipe'), col: g('col'), fin: g('fin') || null, alias: g('alias').split(',').map(s => s.trim()).filter(Boolean), plan: $('#pf_plan').checked, actif: $('#pf_actif').checked };
         if (isNew) { const x = { id: nid(), aff, src: 'Saisie', ...o }; if (!x.alias.includes(aff)) x.alias.push(aff); P.push(x); C.log('Personne créée', aff); }
         else { Object.assign(p, o); rename(p, aff); if (!p.alias.includes(p.aff)) p.alias.push(p.aff); C.log('Personne modifiée', p.aff); }
         const tgt = isNew ? P[P.length - 1] : p; if (window.TEAMS) { const tx = TEAMS.savePerson(tgt.id); if (tx != null) tgt.equipe = tx; } const U = C.USERS(); let u = U.find(x => x.id === tgt.id); if (u) { u.role = tgt.profil; u.nom = tgt.aff; u.email = tgt.email; } else if (tgt.email) U.push({ id: tgt.id, nom: tgt.aff, role: tgt.profil, equipe: tgt.equipe || '', metier: tgt.metier || '', actif: tgt.actif, fin: tgt.fin, email: tgt.email, lie: false, over: {} });

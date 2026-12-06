@@ -74,15 +74,15 @@ window.ANA = (() => {
   }
 
   /* ---------- écran ---------- */
-  function tabs(on) { const h = $('#main h1'); if (!h) return; const row = h.closest('.row') || h; row.insertAdjacentHTML('afterend', `<div class="tabs"><button data-anat="rel" class="${on === 'rel' ? 'on' : ''}">Relevés</button><button data-anat="ana" class="${on === 'ana' ? 'on' : ''}">Analyses</button><button data-anat="etat" class="${on === 'etat' ? 'on' : ''}">État des rondes</button></div>`); }
-  const myId = () => C.meId(), canPub = () => C.lvl('ronde') >= 3;
+  function tabs(on) { const h = $('#main h1'); if (!h) return; const row = h.closest('.row') || h; const K = k => !!(window.can && window.can(k)); row.insertAdjacentHTML('afterend', `<div class="tabs">${K('ronde.rel') || K('ronde.hist') ? `<button data-anat="rel" class="${on === 'rel' ? 'on' : ''}">Relevés</button>` : ''}${K('ronde.ana') ? `<button data-anat="ana" class="${on === 'ana' ? 'on' : ''}">Analyses</button>` : ''}${K('ronde.etat') ? `<button data-anat="etat" class="${on === 'etat' ? 'on' : ''}">État des rondes</button>` : ''}</div>`); }
+  const myId = () => C.meId(), canPub = () => !!(window.can && window.can('ronde.ana.pub')), canVue = () => !!(window.can && window.can('ronde.ana.vue'));
   const myVues = () => VUES.filter(v => v.shared || v.owner === myId() || canPub());
   function render() {
     if (st.kind !== 'courbes') return renderX();
     const forms = (R()._dump().order || []).filter(k => R().F(k)), pf = st.pick.f || forms[0] || '', PP = params(pf), RW = rowsOf(pf), V = myVues();
     $('#main').innerHTML = `<div class="row"><h1 style="flex:1">Rondes</h1></div>
       <div class="card">${kindBar()}<div class="row" style="flex-wrap:wrap;gap:6px"><select id="an_v" style="max-width:260px"><option value="">— Vues enregistrées (${V.length}) —</option>${V.sort((a, b) => (b.shared - a.shared) || a.nom.localeCompare(b.nom, 'fr')).map(v => `<option value="${v.id}" ${v.id === st.vue ? 'selected' : ''}>${v.shared ? '👥 ' : '👤 '}${esc(v.nom)}</option>`).join('')}</select>
-        <button class="btn sec s" data-an="save">Enregistrer la vue</button>${st.vue ? `<button class="btn sec s" data-an="del">Supprimer</button>` : ''}<span class="sp"></span><button class="btn sec s" data-an="png">Image</button><button class="btn sec s" data-an="csv">CSV</button></div>
+        ${canVue() ? `<button class="btn sec s" data-an="save">Enregistrer la vue</button>${st.vue ? `<button class="btn sec s" data-an="del">Supprimer</button>` : ''}` : ''}<span class="sp"></span><button class="btn sec s" data-an="png">Image</button><button class="btn sec s" data-an="csv">CSV</button></div>
         <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">${[['7', '7 j'], ['30', '30 j'], ['90', '3 mois'], ['365', '12 mois'], ['libre', 'Dates…']].map(([k, l]) => `<button class="btn ${st.per === k ? '' : 'sec'} s" data-anp="${k}">${l}</button>`).join('')}
         ${st.per === 'libre' ? `<input type="date" id="an_d1" value="${st.d1}" style="max-width:160px"> → <input type="date" id="an_d2" value="${st.d2}" style="max-width:160px">` : ''}<label class="row" style="gap:6px;margin-left:8px"><input type="checkbox" id="an_cmp" ${st.cmp ? 'checked' : ''} style="width:18px;height:18px"> comparer à l'année précédente</label></div></div>
       <div class="card"><h3 style="margin:0 0 6px">Courbes (${st.series.length}/12)</h3>

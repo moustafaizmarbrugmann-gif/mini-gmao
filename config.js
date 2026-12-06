@@ -5,5 +5,5 @@
 window.GMAO_CONFIG = {
   url: 'https://kbwuvoplompxfwrnfidu.supabase.co',
   key: 'sb_publishable_76aBlwKR7oEyFYfmCNQhiw_zNYLhzyy',
-  version: 'B3.16'
+  version: 'B3.17'
 };

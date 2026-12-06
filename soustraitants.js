@@ -21,7 +21,7 @@ window.STM = (() => {
   const eqOfK = kid => C.EQ().filter(e => e.contrat === kid && e.statut !== 'Démonté');
   const eqOfS = sid => C.EQ().filter(e => e.stid === sid && e.statut !== 'Démonté');
   const intOfS = sid => C.INT().filter(i => i.eq && i.eq.stid === sid);
-  const ed = () => C.lvl('st') >= 2, money = () => C.lvl('st') >= 3;
+  const ed = () => C.lvl('st.' + ({ soc: 'soc', ct: 'soc', k: 'k', eq: 'eq', int: 'int', co: 'prix' }[st.tab] || 'soc')) >= 2, money = () => !!window.can('st.prix');
   const days = d => d ? Math.round((new Date(d + 'T12:00') - new Date(T() + 'T12:00')) / 864e5) : null;
   const addM = (d, n) => { if (!d) return null; const x = new Date(d + 'T12:00'); const day = x.getDate(); x.setDate(1); x.setMonth(x.getMonth() + n); const last = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate(); x.setDate(Math.min(day, last)); return C.iso(x); };
   const nb = v => v === '' || v == null ? null : +String(v).replace(',', '.');
@@ -66,8 +66,8 @@ window.STM = (() => {
   /* ---------- fiche société ---------- */
   function fiche(p) {
     const id = typeof p === 'object' && p ? p.id : p; if (p && p.tab) st.tab = p.tab; const s = soc(id); if (!s) return list();
-    const K = kOf(s.id), tabs = [['soc', 'Société'], ['ct', `Contacts (${D.CT.filter(c => c.soc === s.id).length})`], ['k', `Contrats (${K.length})`], ['eq', `Équipements (${eqOfS(s.id).length})`], ['int', 'Interventions et rapports'], ['doc', `Documents (${D.DOC.filter(d => d.soc === s.id).length})`], ['ln', `Liens (${D.LN.filter(l => l.soc === s.id || l.cible === s.id).length})`], ['q', 'Qualité'], ...(money() ? [['co', 'Coûts']] : [])];
-    if (!tabs.some(t => t[0] === st.tab)) st.tab = 'soc';
+    const K = kOf(s.id), tabs = [['soc', 'Société'], ['ct', `Contacts (${D.CT.filter(c => c.soc === s.id).length})`], ['k', `Contrats (${K.length})`], ['eq', `Équipements (${eqOfS(s.id).length})`], ['int', 'Interventions et rapports'], ['doc', `Documents (${D.DOC.filter(d => d.soc === s.id).length})`], ['ln', `Liens (${D.LN.filter(l => l.soc === s.id || l.cible === s.id).length})`], ['q', 'Qualité'], ...(money() ? [['co', 'Coûts']] : [])].filter(t => window.can('st.' + ({ soc: 'soc', ct: 'soc', k: 'k', eq: 'eq', int: 'int', co: 'prix' }[t[0]] || 'soc')));
+    if (!tabs.some(t => t[0] === st.tab)) st.tab = tabs[0]?.[0] || 'soc';
     const body = { soc: tSoc, ct: tCt, k: tK, eq: tEq, int: tInt, doc: tDoc, ln: tLn, q: tQ, co: tCo }[st.tab](s);
     $('#main').innerHTML = `<p><a class="lnk" data-stlist>← Sous-traitance</a></p><h1 style="margin-bottom:2px">${esc(s.nom)}</h1><p class="mut">${esc(s.type)}${s.dom ? ' · ' + esc(s.dom) : ''}${s.actif ? '' : ' · <b>inactive</b>'}</p>
       ${alertBox(alerts(s.id))}<div class="tabs" style="flex-wrap:wrap">${tabs.map(([k, l]) => `<button data-sttab="${k}" class="${k === st.tab ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>${body}`;

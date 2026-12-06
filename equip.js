@@ -51,7 +51,7 @@ window.EQV = (() => {
     const set = st.node && node(T, st.node) ? under(T, st.node) : null;
     const L = C.EQ().filter(e => (!set || set.has(e[key])) && (!st.q || [e.nom, e.local, e.bat, C.eqCode(e), e.marque, e.modele].join(' ').toLowerCase().includes(st.q)) && (!st.s || (st.s === 'NOK' ? C.okOf(e) === 'Nok' : st.s === 'Démonté' || st.s === 'À l\'arrêt' ? e.statut === st.s : C.eqSt(e)[0] === st.s)));
     const ed = C.lvl('eq') >= 2;
-    $('#main').innerHTML = `<div class="row"><h1>Équipements</h1><span class="sp"></span>${C.lvl('anom') >= 1 ? '<button class="btn sec" data-goanom="1">Anomalies</button>' : ''}${ed ? '<button class="btn" data-ea="new">+ Nouvel équipement</button>' : ''}</div>
+    $('#main').innerHTML = `<div class="row"><h1>Équipements</h1><span class="sp"></span>${window.can('int.anom') ? '<button class="btn sec" data-goanom="1">Anomalies</button>' : ''}${window.can('eq.fiche.a') ? '<button class="btn" data-ea="new">+ Nouvel équipement</button>' : ''}</div>
     <div class="tabs">${[['lieu', 'Par lieu'], ['tech', 'Par technique']].map(([k, l]) => `<button data-em="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="eqg"><aside class="card eqt"><details ${innerWidth >= 900 ? 'open' : ''}><summary><b>${st.mode === 'lieu' ? 'Site › bâtiment › étage › local' : 'Technique › sous-technique'}</b></summary>
       <div class="tn${!st.node ? ' on' : ''}"><span class="tt"></span><button class="tl" data-node="">Tout</button><span class="mut">${C.EQ().length}</span></div>
@@ -92,7 +92,7 @@ window.EQV = (() => {
       ${window.STM ? f('stid', 'Entretien par (contrat)', `<select id="ef_stid">${STM.options(v)}</select>`) : ''}
       ${f('consigne', 'Consignes d\'accès / personnes à prévenir', inp('consigne'), true)}</div>
       <p class="mut">Le local manque ? Ajoutez-le dans Paramètres › Arborescences.</p><div id="efw"></div>
-      <div class="row" style="margin-top:14px"><button class="btn sec" data-ex>Annuler</button>${!isNew && C.lvl('eq') >= 3 ? '<button class="btn sec" data-ed style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" data-es>Enregistrer</button></div></div></div>`;
+      <div class="row" style="margin-top:14px"><button class="btn sec" data-ex>Annuler</button>${!isNew && window.can('eq.fiche.s') ? '<button class="btn sec" data-ed style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" data-es>Enregistrer</button></div></div></div>`;
     $('#modal').onclick = ev => {
       const b = ev.target.closest('button'); if (!b) return;
       if ('ex' in b.dataset) $('#modal').innerHTML = '';
@@ -119,7 +119,7 @@ window.EQV = (() => {
 
   /* ---------- interventions ---------- */
   function renderInt(p) {
-    const kind = (p && p.kind) || st.kind || 'Préventif'; st.kind = kind;
+    let kind = (p && p.kind) || st.kind || 'Préventif'; if (!window.can(kind === 'Préventif' ? 'int.prev' : 'int.cor') && window.can(kind === 'Préventif' ? 'int.cor' : 'int.prev')) kind = kind === 'Préventif' ? 'Correctif' : 'Préventif'; st.kind = kind;
     const all = C.INT().filter(i => !i.hist && i.type === kind);
     const T = new Date(C.iso(C.TODAY));
     const S = i => C.stOf(i)[0];
@@ -128,8 +128,8 @@ window.EQV = (() => {
       .sort((a, b) => (a.plan || '9999') < (b.plan || '9999') ? -1 : 1);
     const techs = [...new Set(all.flatMap(i => [i.t1, i.t2]).filter(Boolean))].sort(), bats = [...new Set(all.map(i => i.eq?.bat).filter(Boolean))].sort();
     const cnt = k => all.filter(flt[k]).length;
-    $('#main').innerHTML = `<div class="row"><h1>Interventions</h1><span class="sp"></span>${kind === 'Préventif' && C.lvl('plans') >= 1 ? '<button class="btn sec" data-ia="plans">Plans de travail</button>' : ''}<button class="btn sec" data-ia="ot">Ordres de travail</button>${C.lvl('int') >= 2 ? `<button class="btn" data-ia="new">${kind === 'Correctif' ? '+ Nouvelle demande corrective' : '+ Nouveau préventif'}</button>` : ''}</div>
-    <div class="tabs">${[['Préventif', 'Préventif'], ['Correctif', 'Correctif']].map(([k, l]) => `<button data-ik="${k}" class="${kind === k ? 'on' : ''}">${l} <span class="mut">${C.INT().filter(i => !i.hist && i.type === k && !C.isClosed(i) && !i.real).length}</span></button>`).join('')}</div>
+    $('#main').innerHTML = `<div class="row"><h1>Interventions</h1><span class="sp"></span>${kind === 'Préventif' && window.can('int.plans') ? '<button class="btn sec" data-ia="plans">Plans de travail</button>' : ''}${window.can('plan.ot') ? '<button class="btn sec" data-ia="ot">Ordres de travail</button>' : ''}${window.can(kind === 'Préventif' ? 'int.prev.a' : 'int.cor.a') ? `<button class="btn" data-ia="new">${kind === 'Correctif' ? '+ Nouvelle demande corrective' : '+ Nouveau préventif'}</button>` : ''}</div>
+    <div class="tabs">${[['Préventif', 'Préventif'], ['Correctif', 'Correctif']].filter(([k]) => window.can(k === 'Préventif' ? 'int.prev' : 'int.cor')).map(([k, l]) => `<button data-ik="${k}" class="${kind === k ? 'on' : ''}">${l} <span class="mut">${C.INT().filter(i => !i.hist && i.type === k && !C.isClosed(i) && !i.real).length}</span></button>`).join('')}</div>
     <div class="tabs" style="margin-top:8px">${[['ouvertes', 'Ouvertes'], ['retard', 'En retard'], ['attente', 'En attente'], ['avalider', 'À valider'], ['cloturees', 'Clôturées'], ['annulees', 'Annulées'], ['toutes', 'Toutes']].map(([k, l]) => `<button data-is="${k}" class="${st.ist === k ? 'on' : ''}">${l} · ${cnt(k)}</button>`).join('')}</div>
     <div class="filters"><input id="i_q" placeholder="Rechercher (titre, INT-…, EQ-…, n° BI)" value="${esc(st.iq)}"><select id="i_t"><option value="">Tous techniciens</option>${techs.map(t => `<option ${t === st.itech ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select><select id="i_b"><option value="">Tous bâtiments</option>${bats.map(t => `<option ${t === st.ibat ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>${kind === 'Correctif' ? `<select id="i_p"><option value="">Toutes priorités</option>${PRIO.map(t => `<option ${t === st.iprio ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}</div>
     <p class="mut">${L.length} intervention${L.length > 1 ? 's' : ''}${L.length > 100 ? ' · 100 premières affichées' : ''}</p>

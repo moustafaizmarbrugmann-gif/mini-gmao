@@ -8,7 +8,7 @@ window.OTM = (() => {
   const hOf = i => +(String(i.h || C.PLN.planOf(i)?.duree || 0).replace(',', '.')) || 0;
   const fh = n => (Math.round(n * 100) / 100).toLocaleString('fr-BE') + ' h';
   const done = i => !!i.real || C.isClosed(i);
-  const ed = () => C.lvl('plan') >= 2;
+  const ed = () => C.lvl('plan.ot') >= 2;
   const lieu = i => i.eq ? C.lieuPath(i.eq) : (i.lieu || '');
   const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 1e9 : n; };
   const cmpL = (a, b) => { const x = a.eq || {}, y = b.eq || {}; return String(x.bat || a.lieu || '').localeCompare(String(y.bat || b.lieu || ''), 'fr', { numeric: true }) || num(x.etage) - num(y.etage) || num(x.local) - num(y.local) || String(x.local || '').localeCompare(String(y.local || ''), 'fr', { numeric: true }) || (x.nom || '').localeCompare(y.nom || ''); };

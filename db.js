@@ -66,6 +66,13 @@ window.DB = (() => {
     return null;
   }
   async function login(email, pw) { const { data, error } = await sb.auth.signInWithPassword({ email, password: pw }); if (error) throw error; return data.session; }
+  /* B3.17 : connexion par identifiant (alias) ; la fonction « connexion » chez Supabase vérifie et renvoie la session, sans jamais révéler l'e-mail */
+  async function loginId(ident, pw) {
+    const { data, error } = await sb.functions.invoke('connexion', { body: { identifiant: ident, password: pw } });
+    if (error) { let m = error.message; try { const j = await error.context.json(); if (j?.error) m = j.error; } catch (e) {} if (/Failed to send|fetch/i.test(m)) m = 'Connexion par identifiant indisponible (fonction « connexion » pas encore installée chez Supabase). Utilisez votre e-mail.'; throw new Error(m); }
+    if (!data?.access_token) throw new Error(data?.error || 'Identifiant ou mot de passe incorrect.');
+    const { data: s, error: e2 } = await sb.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token }); if (e2) throw e2; return s.session;
+  }
   async function logout() { await sb.auth.signOut(); }
 
   /* ---------- chargement complet ---------- */
@@ -129,7 +136,7 @@ window.DB = (() => {
       t1: aff(i.t1), t2: aff(i.t2), pres: (i.presents || []).map(aff).filter(Boolean), real: i.date_realisee, etat: etatOf(i.etat), ot: i.ot_id, dupDe: i.copie_de, prev: i.precedente, next: i.suivante, lmra: i.lmra_heure, lmraAns: i.lmra, rep: i.reponses || {}, sig: i.signature, clos: i.cloture, annul: i.annulation, refus: i.refus, att: i.attente, hist: i.historique,
       sessions: ses[i.id] || [], mat: mat[i.id] || [], rems: rems[i.id] || [], photos: (fic[i.id] || []).filter(f => f.type === 'photo').map(f => ({ id: f.id, path: f.chemin, nom: f.nom, taille: f.taille, a: f.legende || '', b: '' })), scans: (fic[i.id] || []).filter(f => f.type !== 'photo').map(f => ({ id: f.id, path: f.chemin, bytes: f.taille, name: f.nom, orig: f.legende || '', size: f.taille ? Math.round(f.taille / 1024) + ' ko' : '', rapport: f.type === 'rapport' })) }));
     const ANOM = anomalies.map(a => ({ id: a.ref, uuid: a.id, eq: a.equipement_id ? EQM[a.equipement_id] || null : null, eqNom: a.equipement_nom, txt: a.texte, etat: a.etat, sig: a.signale, sigApprox: a.signale_approx, res: a.resolu, src: a.source })).sort((a, b) => b.id.localeCompare(a.id));
-    const PERS = personnes.map(p => ({ id: p.id, aff: p.aff, prenom: p.prenom || '', nom: p.nom || '', statut: p.statut, metier: p.metier || '', equipe: p.equipe || '', langue: p.langue, col: p.couleur || '#cfd8e3', plan: p.planifiable, actif: p.actif, fin: p.fin, alias: p.alias || [], user: p.user_id ? p.id : null, src: p.source || '', email: p.email, profil: p.profil, droits: p.droits_part || {}, resp: p.responsable_id || '', respF: p.responsable_fonc_id || '', fonction: p.fonction || '', acces: !!p.acces }));
+    const PERS = personnes.map(p => ({ id: p.id, aff: p.aff, prenom: p.prenom || '', nom: p.nom || '', statut: p.statut, metier: p.metier || '', equipe: p.equipe || '', langue: p.langue, col: p.couleur || '#cfd8e3', plan: p.planifiable, actif: p.actif, fin: p.fin, alias: p.alias || [], ident: p.identifiant || '', user: p.user_id ? p.id : null, src: p.source || '', email: p.email, profil: p.profil, droits: p.droits_part || {}, resp: p.responsable_id || '', respF: p.responsable_fonc_id || '', fonction: p.fonction || '', acces: !!p.acces }));
     const GEO = { LIEUX: lieux.map(l => ({ id: l.id, type: l.type, nom: l.nom, code: l.code || undefined, parent: l.parent })), TECH: techniques.map(t => ({ id: t.id, type: t.type, nom: t.nom, cat: t.cat || undefined, parent: t.parent })) };
     const PL = plans.map(p => ({ id: p.id, nom: p.nom, cat: p.cat, kind: p.type, perio: p.periodicite, duree: p.duree_h ?? '', actif: p.actif, cons: p.consignes || '', rev: p.revision, points: p.points || [] }));
     const RCFG = { order: rcfg.filter(r => r.actif).map(r => r.id), forms: Object.fromEntries(rcfg.map(r => [r.id, r.def])) };
@@ -191,5 +198,5 @@ window.DB = (() => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `mini-gmao-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
     return meta;
   }
-  return { live, rebuild, rawRow, compte, mustChange, changePassword, kv, isNet, applyOp, queueUpload, pumpUploads, fileUrl, hydrate, pendingUploads, exportAll, uid: () => UID, sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
+  return { loginId, live, rebuild, rawRow, compte, mustChange, changePassword, kv, isNet, applyOp, queueUpload, pumpUploads, fileUrl, hydrate, pendingUploads, exportAll, uid: () => UID, sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
 })();

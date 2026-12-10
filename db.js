@@ -76,10 +76,12 @@ window.DB = (() => {
   async function logout() { await sb.auth.signOut(); }
 
   /* ---------- chargement complet ---------- */
-  const TABLES = [['profils'], ['personnes', 'aff'], ['parametres'], ['lieux'], ['techniques'], ['plans'], ['rondes_config', 'ordre'], ['equipements', 'id'], ['interventions', 'ref'], ['sessions', 'debut'], ['materiel_intervention'], ['anomalies', 'ref'], ['ordres_travail', 'ref'], ['rondes', 'date_ronde'], ['fichiers', 'created_at'], ['outils', 'ref'], ['outils_affectations', 'id'], ['emprunts'], ['epi_dotations'], ['epc'], ['consommables', 'ref'], ['mouvements_stock', 'at'], ['fiches_outillage'], ['sous_traitants', 'nom'], ['st_contacts', 'nom'], ['st_contrats', 'created_at'], ['st_contrats_fin'], ['st_liens'], ['st_documents', 'created_at'], ['st_evaluations'], ['st_couts', 'date_cout'], ['equipes', 'nom'], ['equipe_lieux'], ['equipe_techniques'], ['equipe_membres'], ['ronde_vues', 'nom']];
+  const TABLES = [['profils'], ['personnes', 'aff'], ['parametres'], ['lieux'], ['techniques'], ['plans'], ['rondes_config', 'ordre'], ['equipements', 'id'], ['interventions', 'ref'], ['sessions', 'debut'], ['materiel_intervention'], ['anomalies', 'ref'], ['ordres_travail', 'ref'], ['rondes', 'date_ronde'], ['fichiers', 'created_at'], ['outils', 'ref'], ['outils_affectations', 'id'], ['emprunts'], ['epi_dotations'], ['epc'], ['consommables', 'ref'], ['mouvements_stock', 'at'], ['fiches_outillage'], ['sous_traitants', 'nom'], ['st_contacts', 'nom'], ['st_contrats', 'created_at'], ['st_contrats_fin'], ['st_liens'], ['st_documents', 'created_at'], ['st_evaluations'], ['st_couts', 'date_cout'], ['equipes', 'nom'], ['equipe_lieux'], ['equipe_techniques'], ['equipe_membres'], ['ronde_vues', 'nom'], ['horaires', 'ordre'], ['prestations', 'jour'], ['jours_fermes', 'jour']];
+  /* B3.22 : tables facultatives (script 19 pas encore exécuté → l'appli fonctionne sans prestations) */
+  const OPT = new Set(['horaires', 'prestations', 'jours_fermes']);
   async function fetchRaw(step) {
-    const raw = {}; const groups = [[0, 3, 'Profils et personnes'], [3, 7, 'Lieux, plans, rondes'], [7, 8, 'Équipements'], [8, 13, 'Interventions'], [13, 15, 'Rondes et fichiers'], [15, 24, 'Outillage'], [24, 31, 'Sous-traitance'], [31, 36, 'Équipes et vues']];
-    for (const [a, b, lab] of groups) { step(lab); const part = await Promise.all(TABLES.slice(a, b).map(([t, o]) => all(t, o))); TABLES.slice(a, b).forEach(([t], k) => raw[t] = part[k]); }
+    const raw = {}; const groups = [[0, 3, 'Profils et personnes'], [3, 7, 'Lieux, plans, rondes'], [7, 8, 'Équipements'], [8, 13, 'Interventions'], [13, 15, 'Rondes et fichiers'], [15, 24, 'Outillage'], [24, 31, 'Sous-traitance'], [31, 36, 'Équipes et vues'], [36, 39, 'Prestations']];
+    for (const [a, b, lab] of groups) { step(lab); const part = await Promise.all(TABLES.slice(a, b).map(([t, o]) => OPT.has(t) ? all(t, o).catch(e => { if (isNet(e)) throw e; raw._noPrs = true; return []; }) : all(t, o))); TABLES.slice(a, b).forEach(([t], k) => raw[t] = part[k]); }
     return raw;
   }
   async function load(progress) {
@@ -101,7 +103,7 @@ window.DB = (() => {
   /* transforme les tables brutes en structures des écrans (aussi utilisé pour la mise à jour en direct) */
   function build(raw, uid) {
     const step = () => { };
-    const { profils, personnes, parametres, lieux, techniques, plans, rondes_config: rcfg, equipements, interventions, sessions, materiel_intervention: materiel, anomalies, ordres_travail: ots, rondes, fichiers = [], outils, outils_affectations: affect, emprunts, epi_dotations: epi, epc, consommables: cons, mouvements_stock: mvt, fiches_outillage: fiches, sous_traitants: stt = [], st_contacts: sct = [], st_contrats: sk = [], st_contrats_fin: skf = [], st_liens: sl = [], st_documents: sd = [], st_evaluations: sev = [], st_couts: sco = [], equipes: teq = [], equipe_lieux: tel = [], equipe_techniques: tet = [], equipe_membres: tem = [], ronde_vues: rvu = [] } = raw;
+    const { profils, personnes, parametres, lieux, techniques, plans, rondes_config: rcfg, equipements, interventions, sessions, materiel_intervention: materiel, anomalies, ordres_travail: ots, rondes, fichiers = [], outils, outils_affectations: affect, emprunts, epi_dotations: epi, epc, consommables: cons, mouvements_stock: mvt, fiches_outillage: fiches, sous_traitants: stt = [], st_contacts: sct = [], st_contrats: sk = [], st_contrats_fin: skf = [], st_liens: sl = [], st_documents: sd = [], st_evaluations: sev = [], st_couts: sco = [], equipes: teq = [], equipe_lieux: tel = [], equipe_techniques: tet = [], equipe_membres: tem = [], ronde_vues: rvu = [], horaires: hor = [], prestations: prs = [], jours_fermes: jfe = [] } = raw;
     const moiRow = personnes.find(p => p.user_id === uid);
     if (!moiRow) return null;
     step('Mise en forme');
@@ -154,7 +156,9 @@ window.DB = (() => {
     const TEAMS = teq.map(t => ({ id: t.id, nom: t.nom, col: t.couleur || '#0B57D0', resp: t.responsable_id || '', adj: t.adjoint_id || '', actif: t.actif !== false, rem: t.remarque || '',
       lieux: tel.filter(x => x.equipe_id === t.id).map(x => x.lieu_id), techs: tet.filter(x => x.equipe_id === t.id).map(x => x.technique_id), membres: tem.filter(x => x.equipe_id === t.id).map(x => x.personne_id) }));
     const VUES = rvu.map(v => ({ id: v.id, nom: v.nom, owner: v.proprietaire_id || '', shared: !!v.partagee, def: v.def || {} }));
-    return { VUES, TEAMS, ST, STD, me, USERS, PROF, SET: par('general') || {}, LMRA: par('lmra') || [], EQ, INT, ANOM, PERS, GEO, PL, RCFG, HIST, OTS, OUT,
+    const PRS = { ready: !raw._noPrs, codes: hor.map(h => ({ code: h.code, lib: h.libelle, type: h.type || 'horaire', col: h.couleur || '#e8edf3', deb: h.debut || '', fin: h.fin || '', h: +h.heures || 0, pres: h.present !== false, min: h.effectif_min ?? null, ordre: h.ordre ?? 0, actif: h.actif !== false })),
+      rows: prs.map(r => ({ id: r.id, pid: r.personne_id, d: String(r.jour).slice(0, 10), code: r.code, note: r.note || '' })), fermes: jfe.map(f => ({ d: String(f.jour).slice(0, 10), lib: f.libelle || 'Fermeture' })) };
+    return { PRS, VUES, TEAMS, ST, STD, me, USERS, PROF, SET: par('general') || {}, LMRA: par('lmra') || [], EQ, INT, ANOM, PERS, GEO, PL, RCFG, HIST, OTS, OUT,
       counts: { equipements: EQ.length, interventions: INT.length, anomalies: ANOM.length, rondes: HIST.length, outils: OUT.CAT.length } };
   }
   /* comptes de connexion (fonction « comptes » chez Supabase, réservée aux administrateurs) */
@@ -167,7 +171,7 @@ window.DB = (() => {
   async function mustChange() { try { const { data } = await sb.auth.getUser(); return !!data?.user?.user_metadata?.must_change; } catch (e) { return false; } }
   async function changePassword(pw) { const { error } = await sb.auth.updateUser({ password: pw, data: { must_change: false } }); if (error) throw new Error(/different|same/i.test(error.message) ? 'Le nouveau mot de passe doit être différent de l\'ancien.' : /weak|short|least/i.test(error.message) ? 'Mot de passe trop faible.' : error.message); }
   /* ---------- mise à jour en direct (Supabase Realtime) ---------- */
-  const PK = { profils: 'code', parametres: 'cle', outils: 'ref', rondes_config: 'id', st_contrats_fin: 'contrat_id' }, CHILD = { sessions: 'intervention_id', materiel_intervention: 'intervention_id', equipe_lieux: 'equipe_id', equipe_techniques: 'equipe_id', equipe_membres: 'equipe_id' };
+  const PK = { profils: 'code', parametres: 'cle', outils: 'ref', rondes_config: 'id', st_contrats_fin: 'contrat_id', horaires: 'code', jours_fermes: 'jour' }, CHILD = { sessions: 'intervention_id', materiel_intervention: 'intervention_id', equipe_lieux: 'equipe_id', equipe_techniques: 'equipe_id', equipe_membres: 'equipe_id' };
   let liveCh = null;
   async function live(o) {
     if (liveCh) return;

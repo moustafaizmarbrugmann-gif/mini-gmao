@@ -480,7 +480,7 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
         const tds = days.map(d => { const c = cellState(k, p, d, e.t); if (expected(p, d) && d <= today && c.c !== 'afaire' && c.c !== 'autre') { due++; if (c.c === 'ok' || c.c === 'tard') ok++; } else if (c.c === 'ok' || c.c === 'tard') { ok++; due++; }
           const tgt = c.rec ? (c.rec.etat === 'En cours' ? k : c.rec.id) : (['ko', 'afaire', 'late'].includes(c.c) ? k + '|' + isoD(d) : '');
           const who = c.rec ? whoTxt(c.rec) : '', ini = who ? initials(who) : '';
-          return `<td><button class="ec ec-${c.c}${ini ? ' eci' : ''}" ${tgt ? `data-ec="${esc(tgt)}"` : 'tabindex="-1"'} title="${esc(f.nom)} · ${C.fr(isoD(d))} · ${CEL[c.c][1]}${who ? ' · ' + esc(who) : ''}${c.rec && c.rec.fin ? ' · fin ' + esc(String(c.rec.fin).slice(11, 16)) : ''}">${ini || CEL[c.c][0]}</button></td>`; }).join('');
+          return `<td><button class="ec ec-${c.c}${ini ? ' eci' : ''}" ${tgt ? `data-ec="${esc(tgt)}"` : 'tabindex="-1"'} title="${esc(f.nom)} · ${C.fr(isoD(d))} · ${CEL[c.c][1]}${who ? ' · ' + esc(who) : ''}${!c.rec && ['ko', 'afaire', 'late', 'avenir'].includes(c.c) && prevus(k, isoD(d)).length ? ' · prévu : ' + esc(prevus(k, isoD(d)).join(', ')) : ''}${c.rec && c.rec.fin ? ' · fin ' + esc(String(c.rec.fin).slice(11, 16)) : ''}">${ini || CEL[c.c][0]}</button></td>`; }).join('');
         return `<tr><th class="rn">${esc(f.nom)}${arch.includes(k) ? ' <span class="mut">(archivée)</span>' : ''}</th>${tds}<td class="tx">${due ? `${ok}/${due} = <b>${fmt(ok / due * 100)} %</b>` : '—'}</td></tr>`; }).join('');
     } else {
       const w0 = monday(new Date(e.y, 0, 4)), W = []; for (let x = new Date(w0); x.getFullYear() <= e.y && !(x.getFullYear() === e.y + 1 && x.getMonth() === 0 && x.getDate() > 3) && W.length < 53; x = addD(x, 7)) W.push(new Date(x));
@@ -524,11 +524,15 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
       return r; });
   }
   /* B3.21 : rondes prévues aujourd'hui pas encore terminées → bandeau de rappel et pastille du menu */
-  function due() { if (!K('ronde.rel')) return []; return today().filter(x => ['afaire', 'late', 'pause', 'cours'].includes(x.c)).map(x => ({ ...x, lim: F(x.k).limite || '' })); }
+  /* B3.22 : qui est prévu pour une ronde (horaire de la ronde × prestations du jour) */
+  const court = f => { const c = f.court || String(f.nom || '').replace(/^Ronde\s+(du\s+|de\s+la\s+|d')?/i, '').slice(0, 14); return c.charAt(0).toUpperCase() + c.slice(1); };
+  const prevus = (k, d) => { const f = F(k); return f && f.horaire && window.PRS && PRS.ready() ? PRS.onDuty(f.horaire, d) : []; };
+  function assignInfo(d) { const x = new Date(d + 'T12:00'); return CFG.order.filter(F).map(k => ({ k, f: F(k) })).filter(o => o.f.horaire && expected(plan(o.f), x)).map(o => ({ k: o.k, nom: o.f.nom, court: court(o.f), horaire: o.f.horaire })); }
+  function due() { if (!K('ronde.rel')) return []; const td = C.iso(C.TODAY), me = C.me ? C.me() : ''; return today().filter(x => ['afaire', 'late', 'pause', 'cours'].includes(x.c)).map(x => { const pv = prevus(x.k, td); return { ...x, lim: F(x.k).limite || '', prevus: pv, mine: pv.includes(me) }; }); }
   function banner() {
-    const R = { late: 0, afaire: 1, pause: 2, cours: 3 }, L = due().sort((a, b) => R[a.c] - R[b.c]); if (!L.length) return '';
+    const R = { late: 0, afaire: 1, pause: 2, cours: 3 }, L = due().sort((a, b) => (b.mine - a.mine) || (R[a.c] - R[b.c])); if (!L.length) return '';
     return `<div class="rdue">${L.map(x => { const late = x.c === 'late', run = x.c === 'cours' || x.c === 'pause';
-      return `<button class="rdue-i ${late ? 'late' : run ? 'run' : ''}" data-rdue="${esc(x.k)}"><b>${late ? '⚠ ' : run ? '▶ ' : '○ '}${esc(x.nom)}</b><span>${late ? `heure limite ${esc(x.lim)} dépassée · pas encore démarrée` : run ? (x.c === 'pause' ? 'en pause · à terminer aujourd\'hui' : 'en cours · à terminer') : x.lim ? `à faire avant ${esc(x.lim)}` : 'à faire aujourd\'hui'}</span></button>`; }).join('')}</div>`;
+      return `<button class="rdue-i ${late ? 'late' : run ? 'run' : ''}" data-rdue="${esc(x.k)}"><b>${late ? '⚠ ' : run ? '▶ ' : '○ '}${esc(x.nom)}</b><span>${late ? `heure limite ${esc(x.lim)} dépassée · pas encore démarrée` : run ? (x.c === 'pause' ? 'en pause · à terminer aujourd\'hui' : 'en cours · à terminer') : x.lim ? `à faire avant ${esc(x.lim)}` : 'à faire aujourd\'hui'}</span>${x.mine ? '<span class="rdue-me">pour vous</span>' : ''}${x.prevus.length ? `<span class="rdue-p">prévu : ${esc(x.prevus.join(', '))}</span>` : ''}</button>`; }).join('')}</div>`;
   }
   document.addEventListener('click', ev => { const b = ev.target.closest('[data-rdue]'); if (b) { ev.preventDefault(); C.go('ronde', b.dataset.rdue); } });
   function today() {
@@ -653,6 +657,7 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
       ${locDl}${keysDl}<div class="card"><div class="af2"><div class="field"><label>Nom</label>${I('nom', f.nom)}</div><div class="field"><label>Type de ronde</label><select data-p="layout" ${dis}><option value="fiche" ${f.layout !== 'table' ? 'selected' : ''}>Fiche visuelle</option><option value="table" ${f.layout === 'table' ? 'selected' : ''}>Tableau</option></select></div>
         <div class="field"><label>Source / référence</label>${I('source', f.source)}</div><div class="field"><label>Fréquence (texte affiché)</label>${I('freq', f.freq, 'placeholder="ex. Quotidienne 6-14"')}</div>
         <div class="field"><label>Jours prévus</label><div class="rjours">${[[1, 'L'], [2, 'M'], [3, 'M'], [4, 'J'], [5, 'V'], [6, 'S'], [0, 'D']].map(([g, l]) => `<label title="${['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][g]}"><input type="checkbox" data-rjour="${g}" ${(Array.isArray(f.jours) && f.jours.length ? f.jours.includes(g) : expected(plan(f), new Date(2026, 0, 4 + (g || 7)))) ? 'checked' : ''} ${dis}><span>${l}</span></label>`).join('')}</div></div>
+        <div class="field"><label>Horaire de la ronde (qui la fait)</label>${window.PRS && PRS.ready() ? `<select data-p="horaire" ${dis}><option value="">— aucun —</option>${PRS.codes().filter(c => c.type !== 'absence').map(c => `<option value="${esc(c.code)}" ${c.code === f.horaire ? 'selected' : ''}>${esc(c.code)} · ${esc(c.lib)}${c.deb ? ' ' + esc(c.deb) + '–' + esc(c.fin) : ''}</option>`).join('')}</select>` : '<div class="mut">Prestations non installées (script SQL 19)</div>'}</div>
         <div class="field"><label>Heure limite (rappel, retard le jour même)</label><input type="time" data-p="limite" value="${esc(f.limite || '')}" ${dis}></div>
         <div class="field"><label>Modification par les techniciens après enregistrement</label><select data-p="edit" ${dis}>${Object.entries(EDIT).map(([v, l]) => `<option value="${v}" ${v === f.edit ? 'selected' : ''}>${l}</option>`).join('')}</select></div>${f.edit === 'days' ? `<div class="field"><label>N jours</label>${N('editN', f.editN)}</div>` : ''}</div></div>
       ${body}`;
@@ -840,7 +845,14 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
     if (!Array.isArray(g.jours) || !g.jours.length) g.jours = [1, 2, 3, 4, 5, 6]; if (!g.limite) g.limite = '11:00';
     g._m321 = true; C.log('Rondes', 'Rondes GTC et QOP regroupées : « Ronde GTC / QOP », du lundi au samedi, limite 11:00 (B3.21)'); return true;
   }
-  function migrate() { const a = migrate38(), b = migrate310(), c = migrate311(), d = migrate313(), e = migrate315(), f6 = migrate316(), g7 = migrate321(); return a || b || c || d || e || f6 || g7; }
+  /* B3.22 : chaque ronde reçoit l'horaire de l'équipe qui la fait (une seule fois, modifiable ensuite) */
+  function migrate322() {
+    if (!window.PRS || !PRS.ready() || C.lvl('param') < 2) return false; let ch = false; const has = c => !!PRS.code(c);
+    const map = { ronde_matin: 'M', ronde_gtc_qop: 'M', ronde_soir: 'S', ronde_samedi: 'SA', ronde_adoucisseur: 'SA' };
+    Object.entries(map).forEach(([k, c]) => { const f = CFG.forms[k]; if (f && !f._m322) { if (!f.horaire && has(c)) f.horaire = c; f._m322 = true; ch = true; } });
+    if (ch) C.log('Rondes', 'Horaire attribué aux rondes : Matin (matin, GTC/QOP), Soir, Samedi (samedi, adoucisseur) (B3.22)'); return ch;
+  }
+  function migrate() { const a = migrate38(), b = migrate310(), c = migrate311(), d = migrate313(), e = migrate315(), f6 = migrate316(), g7 = migrate321(), h8 = migrate322(); return a || b || c || d || e || f6 || g7 || h8; }
   function migrate38() {
     const f = CFG.forms.ronde_matin; if (!f || f._m38 || C.lvl('param') < 2 || f.layout === 'table') return false;
     f.source = ''; f.freq = 'équipe 6:30 - 14:30';
@@ -851,5 +863,5 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
     });
     f._m38 = true; C.log('Rondes', 'Ronde du matin : ajustements B3.8 (titre, 5 lignes d\'appels, champ Nom retiré, libellé 14 h)'); return true;
   }
-  return { due, banner, who: h => whoTxt(h), stats, today, etat: renderEtat, byInt, stateOf, migrate, flat, num, F, _dump: () => CFG, _hist: () => HIST, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => h.etat !== 'Annulée' && (Object.values(h.eq || {}).some(x => x == e.id) || (e.cat === 'Ronde' && F(h.form) && e.nom === 'Ronde · ' + F(h.form).nom))) };
+  return { assignInfo, prevus, due, banner, who: h => whoTxt(h), stats, today, etat: renderEtat, byInt, stateOf, migrate, flat, num, F, _dump: () => CFG, _hist: () => HIST, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => h.etat !== 'Annulée' && (Object.values(h.eq || {}).some(x => x == e.id) || (e.cat === 'Ronde' && F(h.form) && e.nom === 'Ronde · ' + F(h.form).nom))) };
 })();

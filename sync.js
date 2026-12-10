@@ -23,6 +23,10 @@ window.SYNC = (() => {
     { t: 'personnes', key: 'id', list: () => G.PERS(), row: p => { const u = G.USERS().find(x => x.id === p.id) || {}; return { id: p.id, aff: p.aff, prenom: nz(p.prenom), nom: nz(p.nom), email: p.email ? String(p.email).trim().toLowerCase() : null, statut: p.statut || 'Technicien', metier: nz(p.metier), equipe: nz(p.equipe), langue: p.langue || 'FR', couleur: nz(p.col), planifiable: !!p.plan, actif: p.actif !== false, fin: nz(p.fin), alias: p.alias || [], identifiant: p.ident ? String(p.ident).trim().toLowerCase() : null, profil: u.role || p.profil || 'tech', droits_part: u.over || p.droits || {}, source: nz(p.src), responsable_id: iid(p.resp), responsable_fonc_id: iid(p.respF), fonction: nz(p.fonction), acces: !!p.acces }; }, fix: p => { if (!isU(p.id)) p.id = uuid(); } },
     { t: 'plans', key: 'id', list: () => G.PL(), row: p => ({ id: p.id, nom: p.nom, cat: p.cat, type: p.kind, periodicite: +p.perio || 365, duree_h: num(p.duree), actif: p.actif !== false, consignes: nz(p.cons), revision: p.rev || 1, points: p.points || [] }), fix: p => { if (!isU(p.id)) p.id = uuid(); } },
     { t: 'sous_traitants', key: 'id', list: () => G.STD ? G.STD().S : [], row: s => ({ id: s.id, nom: s.nom, contact: nz(s.contact), telephone: nz(s.tel), email: nz(s.email), contrat: nz(s.contrat), fin_contrat: nz(s.fin), domaines: nz(s.dom), remarque: nz(s.rem), actif: s.actif !== false, type: s.type || 'Sous-traitant', tva: nz(s.tva), adresse: nz(s.adr), code_postal: nz(s.cp), ville: nz(s.ville), pays: nz(s.pays), site_web: nz(s.web), specificites: nz(s.spec) }), fix: s => { if (!isU(s.id)) s.id = uuid(); } },
+    /* B3.22 : prestations (seulement si le script 19 est installé : sinon rien n'est envoyé) */
+    { t: 'horaires', key: 'code', list: () => G.PRS && G.PRS().ready ? G.PRS().codes : [], row: c => ({ code: c.code, libelle: c.lib, type: c.type, couleur: c.col, debut: nz(c.deb), fin: nz(c.fin), heures: +c.h || 0, present: c.pres !== false, effectif_min: c.min == null || c.min === '' ? null : +c.min, ordre: +c.ordre || 0, actif: c.actif !== false }), noDelete: true },
+    { t: 'prestations', key: 'id', list: () => G.PRS && G.PRS().ready ? G.PRS().rows : [], row: r => ({ id: r.id, personne_id: r.pid, jour: r.d, code: r.code, note: nz(r.note) }), fix: r => { if (!isU(r.id)) r.id = uuid(); } },
+    { t: 'jours_fermes', key: 'jour', list: () => G.PRS && G.PRS().ready ? G.PRS().fermes.map(f => ({ jour: f.d, lib: f.lib })) : [], row: f => ({ jour: f.jour, libelle: f.lib || 'Fermeture' }) },
     { t: 'equipes', key: 'id', list: () => G.TEAMS ? G.TEAMS() : [], row: t => ({ id: t.id, nom: t.nom, couleur: nz(t.col), responsable_id: iid(t.resp), adjoint_id: iid(t.adj), actif: t.actif !== false, remarque: nz(t.rem) }), fix: t => { if (!isU(t.id)) t.id = uuid(); } },
     { t: 'equipe_lieux', child: 'equipe_id', list: () => G.TEAMS ? G.TEAMS() : [], rows: t => [...new Set(t.lieux || [])].filter(isU).map(l => ({ equipe_id: t.id, lieu_id: l })) },
     { t: 'equipe_techniques', child: 'equipe_id', list: () => G.TEAMS ? G.TEAMS() : [], rows: t => [...new Set(t.techs || [])].filter(isU).map(l => ({ equipe_id: t.id, technique_id: l })) },
@@ -152,7 +156,7 @@ window.SYNC = (() => {
   }
   /* ce que cet appareil vient d'envoyer : pour ne pas traiter son propre écho en direct comme une modification d'un collègue */
   const RECENT = new Map(); const mark = k => RECENT.set(k, Date.now());
-  const PKT = { profils: 'code', parametres: 'cle', outils: 'ref', rondes_config: 'id', st_contrats_fin: 'contrat_id' };
+  const PKT = { profils: 'code', parametres: 'cle', outils: 'ref', rondes_config: 'id', st_contrats_fin: 'contrat_id', horaires: 'code', jours_fermes: 'jour' };
   function isMine(t, row) {
     const now = Date.now(), hit = k => { const v = RECENT.get(k); return v && now - v < 15000; };
     if (t === 'mouvements_stock') return hit(`${t}:m:${row.ref}|${Number(row.quantite)}`);

@@ -59,6 +59,9 @@ window.PLAN = (() => {
   }
   /* paramètres passés à la grille des prestations */
   let lastDays = [];
+  /* B3.25 : boutons « liste À planifier » et « Agrandir » dans toutes les vues du planning (mémorisés sur l'appareil) */
+  const VB = annual => `${annual ? '' : `<button class="btn sec" data-pbk aria-pressed="${!!st.hideBk}" title="Afficher / masquer la liste À planifier">${st.hideBk ? '▶ Afficher À planifier' : '◀ Masquer la liste'}</button>`}<button class="btn sec" data-pfull aria-pressed="${!!st.full}" title="Agrandir : masque le menu de gauche">${st.full ? '⤡ Réduire' : '⛶ Agrandir'}</button>`;
+  const toggleFull = () => { st.full = !st.full; try { localStorage.setItem('gmao_plfull', st.full ? '1' : ''); } catch (e) { } };
   /* B3.24 : retirer du planning = date, heure et techniciens effacés ; l'intervention revient dans « À planifier » */
   const unplan = i => { i.plan = null; i.cin = null; i.t1 = null; i.t2 = null; };
   const PP = days => { lastDays = days; const O = window.PRS && PRS.orderTechs ? PRS.orderTechs(TECHS()) : { techs: TECHS() }; return { days, techs: O.techs, groups: O.groups, allTechs: TECHS(), unplan, on, canPlan: can(), canEdit: !!window.can && window.can('plan.equipe.m'), rondes: d => window.RND && RND.assignInfo ? RND.assignInfo(d) : [], forms: window.RND && RND.formsInfo ? RND.formsInfo() : [], sousTraitance: d => C.stOn ? C.stOn(d) : [], openDay: (t, d) => { st.tech = t; st.day = d; st.mode = 'jour'; render(); }, rer: () => render() }; };
@@ -75,7 +78,8 @@ window.PLAN = (() => {
     const wkH = st.mode === 'semaine' ? week.reduce((s, d) => s + load(st.tech, d), 0) : 0, wkD = st.mode === 'semaine' ? week.reduce((s, d) => s + dispo(st.tech, d), 0) : 0;
     if (st.hideBk == null) { try { st.hideBk = localStorage.getItem('gmao_hidebk') === '1'; } catch (e) { st.hideBk = false; } }
     if (window.PRS) PRS.keep();
-    document.body.classList.toggle('plwide', st.mode === 'equipe'); document.body.classList.toggle('plfull', st.mode === 'equipe' && !!(window.PRS && PRS.st.full));
+    if (st.full == null) { try { st.full = localStorage.getItem('gmao_plfull') === '1'; } catch (e) { st.full = false; } } if (window.PRS) PRS.st.full = st.full;
+    document.body.classList.add('plwide'); document.body.classList.toggle('plfull', !!st.full);
     $('#main').innerHTML = `<h1>Planning</h1>
     <div class="tabs">${[['jour', 'Jour'], ['semaine', 'Semaine'], ['equipe', 'Équipe'], ['annuel', 'Vue annuelle']].filter(([k]) => window.can(PK(k))).map(([k, l]) => `<button data-pm="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${st.mode === 'annuel' ? '' : `<div class="row" style="margin-top:12px">
@@ -83,7 +87,7 @@ window.PLAN = (() => {
       ${st.mode !== 'equipe' ? `<select id="ptech" class="who" style="max-width:none">${TECHS().map(t => `<option ${t === st.tech ? 'selected' : ''}>${esc(t)}</option>`).join('')}${window.PERS?.techPairs ? PERS.techPairs([st.tech]).filter(x => x[0] !== x[1]).map(([n, l]) => `<option value="${esc(n)}" ${n === st.tech ? 'selected' : ''} style="font-style:italic">${esc(l)}</option>`).join('') : ''}</select>` : ''}
       <button class="btn sec" data-pn="${step === 'm' ? '-m' : step === 'y' ? '-y' : -step}" aria-label="Précédent">←</button><button class="btn sec" data-pn="0">Aujourd'hui</button><button class="btn sec" data-pn="${step}" aria-label="Suivant">→</button>
       <input type="date" id="pdate" value="${st.day}" style="min-height:46px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--card)">
-      ${st.mode === 'semaine' ? `<label class="row" style="min-height:44px"><input type="checkbox" id="pwe" ${st.we ? 'checked' : ''} style="width:20px;height:20px"> week-end</label>` : ''}${st.mode === 'equipe' && window.PRS ? `<div class="tg" role="group" aria-label="Période"><button data-pspan="semaine" class="${span === 'semaine' ? 'on' : ''}">Semaine</button><button data-pspan="mois" class="${span === 'mois' ? 'on' : ''}">Mois</button><button data-pspan="annee" class="${span === 'annee' ? 'on' : ''}">Année</button></div><button class="btn sec" data-pbk aria-pressed="${!!st.hideBk}" title="Afficher / masquer la liste À planifier">${st.hideBk ? '▶ À planifier' : '◀ Masquer la liste'}</button><button class="btn sec" data-pfull aria-pressed="${!!PRS.st.full}" title="Agrandir la grille">${PRS.st.full ? '⤡ Réduire' : '⛶ Agrandir'}</button>` : ''}<span class="sp"></span><button class="btn sec" data-pprint>🖨 Imprimer (PDF)</button></div><div id="pdfmsg"></div>
+      ${st.mode === 'semaine' ? `<label class="row" style="min-height:44px"><input type="checkbox" id="pwe" ${st.we ? 'checked' : ''} style="width:20px;height:20px"> week-end</label>` : ''}${st.mode === 'equipe' && window.PRS ? `<div class="tg" role="group" aria-label="Période"><button data-pspan="semaine" class="${span === 'semaine' ? 'on' : ''}">Semaine</button><button data-pspan="mois" class="${span === 'mois' ? 'on' : ''}">Mois</button><button data-pspan="annee" class="${span === 'annee' ? 'on' : ''}">Année</button></div>` : ''}${VB()}<span class="sp"></span><button class="btn sec" data-pprint>🖨 Imprimer (PDF)</button></div><div id="pdfmsg"></div>
     <h2 style="margin-top:12px">${esc(title)}${st.mode === 'semaine' ? ` <span class="mut" style="font-size:15px;font-weight:400">· ${esc(st.tech)} · ${fmtH(wkH)} / ${fmtH(wkD)} (${pct(wkH, wkD)} %)</span>` : ''}</h2>
     ${can() ? '<p class="mut">Glissez une intervention avec sa poignée ⠿ vers une heure de la grille. Glissez un bloc pour le déplacer, ou vers la liste pour le retirer. Tirez le bord haut ou bas d\'un bloc pour changer l\'heure ou la durée (crans de 15 min). Double-cliquez (double-tap) pour la paramétrer.</p>' : '<div class="alert w">Lecture seule : la planification est réservée aux profils autorisés.</div>'}
     <div class="pl${st.hideBk ? ' nobk' : ''}"><aside class="pbk" data-backlog="1"><div class="row"><h3>À planifier (${B.length})</h3></div>
@@ -92,7 +96,7 @@ window.PLAN = (() => {
     <section>${st.mode === 'equipe' ? (window.PRS ? (P0 => PRS.toolbar(P0) + PRS.grid(span_days, P0.techs, P0))(PP(span_days)) + '<p class="mut">Souris : clic = une case, clic maintenu + glisser = plage, Ctrl + clic = ajouter / retirer, Maj + clic = jusqu\'à cette case, clic droit = anneau, Ctrl+Z / Ctrl+Y = annuler / rétablir, Suppr = effacer. Tablette : toucher = une case, toucher une case sélectionnée puis glisser = plage, bouton Multi = ajouter / retirer, appui long = anneau. Un nom ou un jour sélectionne toute la colonne ou la ligne.</p>' : team(week) + '<p class="mut">Déposez une intervention dans une case : elle est placée au premier horaire libre de la journée. Touchez une case pour ouvrir la journée du technicien.</p>') : grid(days)}
     <div class="formula" style="margin-top:12px">Charge = Σ durées planifiées ÷ disponibilité · ex. 4 h + 0,75 h + 1,5 h = 6,25 h ÷ ${fmtH(DISPO)} = 82 % · au-delà de 100 % la case passe en rouge</div></section></div>`}`;
     if (st.mode === 'equipe' && window.PRS) PRS.after();
-    if (st.mode === 'annuel') { C.annual(); const h = $('#main h1'); h.insertAdjacentHTML('afterend', `<div class="tabs">${[['jour', 'Jour'], ['semaine', 'Semaine'], ['equipe', 'Équipe'], ['annuel', 'Vue annuelle']].filter(([k]) => window.can(PK(k))).map(([k, l]) => `<button data-pm="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`); $('#main').onclick = ev => { const b = ev.target.closest('[data-pm]'); if (b) { st.mode = b.dataset.pm; render(); } }; $('#main').onpointerdown = null; return; }
+    if (st.mode === 'annuel') { C.annual(); const h = $('#main h1'); h.insertAdjacentHTML('afterend', `<div class="row" style="justify-content:flex-end;margin:-4px 0 6px">${VB(true)}</div><div class="tabs">${[['jour', 'Jour'], ['semaine', 'Semaine'], ['equipe', 'Équipe'], ['annuel', 'Vue annuelle']].filter(([k]) => window.can(PK(k))).map(([k, l]) => `<button data-pm="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`); $('#main').onclick = ev => { if (ev.target.closest('[data-pfull]')) { toggleFull(); return render(); } const b = ev.target.closest('[data-pm]'); if (b) { st.mode = b.dataset.pm; render(); } }; $('#main').onpointerdown = null; return; }
     bind();
   }
 
@@ -110,7 +114,7 @@ window.PLAN = (() => {
       if (ev.target.closest('[data-pprint]')) return printWeek();
       const sp = ev.target.closest('[data-pspan]'); if (sp) { PRS.st.span = sp.dataset.pspan; PRS.st.sel.clear(); return render(); }
       if (ev.target.closest('[data-pbk]')) { st.hideBk = !st.hideBk; try { localStorage.setItem('gmao_hidebk', st.hideBk ? '1' : ''); } catch (e) { } return render(); }
-      if (ev.target.closest('[data-pfull]')) { PRS.st.full = !PRS.st.full; return render(); }
+      if (ev.target.closest('[data-pfull]')) { toggleFull(); return render(); }
       if (st.mode === 'equipe' && window.PRS && PRS.handle(ev, PP(lastDays), render)) return;
       const b = ev.target.closest('[data-pm],[data-pn],[data-pi],[data-cell]'); if (!b) return;
       if (b.dataset.pm) { st.mode = b.dataset.pm; return render(); }

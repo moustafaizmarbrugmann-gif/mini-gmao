@@ -359,51 +359,86 @@ window.PRS = (() => {
      Modèle : techniciens dans l'ordre, date de départ, L semaines, décalage (semaines) entre techniciens,
      pour chaque semaine × jour : code principal + codes « en plus » (ex. garde du vendredi au jeudi). */
   const DJ = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
-  const newModel = () => ({ id: 'r' + Date.now(), nom: 'Nouveau modèle', techs: [], start: mondayOf(C.iso(C.TODAY)), L: 2, decal: 1, days: [...Array(4)].map(() => [...Array(7)].map(() => ({ c: '', x: [] }))) });
+  /* Rotation en relais (B3.25) : cycle de L = max(N, 2) semaines pour N techniciens (ou L fixe).
+     Le technicien de rang i est, en semaine s depuis le départ, à la position p = (s − i × décalage) mod L.
+     p = 0 → « Semaine 1 » du modèle, p = 1 → « Semaine 2 »… ; au-delà des semaines du modèle : hors rotation (rien n'est touché). */
+  const EMPTYW = () => [...Array(7)].map(() => ({ c: '', x: [] }));
   const mondayOf = d => { const x = new Date(d + 'T00:00'); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return iso(x); };
+  const tpl = () => { const w = EMPTYW(), v = EMPTYW(), has = c => !!code(c), GA = has('GA') ? ['GA'] : [];
+    for (let j = 0; j < 6; j++) w[j].c = 'M'; [4, 5, 6].forEach(j => w[j].x = [...GA]);
+    for (let j = 0; j < 5; j++) v[j].c = 'S'; [0, 1, 2, 3].forEach(j => v[j].x = [...GA]); if (has('RC')) v[5].c = 'RC';
+    return [w, v, ...[...Array(10)].map(EMPTYW)]; };
+  const newModel = techs => ({ id: 'r' + Date.now(), nom: 'Matin / Soir + garde', techs: techs || [], start: mondayOf(C.iso(C.TODAY)), L: 'auto', nw: 2, decal: 1, days: tpl() });
   const models = () => D.rot || [];
+  const norm = m => { m.days = m.days || []; while (m.days.length < 12) m.days.push(EMPTYW()); if (m.L !== 'auto') m.L = +m.L || 2; m.nw = m.nw || (m.L === 'auto' ? 2 : m.L); m.decal = m.decal ?? 1; return m; };
+  const Lof = m => m.L === 'auto' ? Math.max(m.techs.length, 2) : m.L;
+  const NWof = m => Math.min(m.nw, Lof(m));
+  const posOf = (m, wk, i) => { const L = Lof(m); return (((wk - i * m.decal) % L) + L) % L; };
+  const cellOf = (m, wk, i, j) => { const p = posOf(m, wk, i); return p < NWof(m) ? m.days[p][j] : null; };
   function rotations(selId) {
     const P = st.P, Ms = models(), sel = [...new Set(cellsOf(st.sel).map(x => x.tech))];
-    let m = JSON.parse(JSON.stringify(Ms.find(x => x.id === selId) || Ms[0] || { ...newModel(), techs: sel.length ? sel : [] }));
+    let m = norm(JSON.parse(JSON.stringify(Ms.find(x => x.id === selId) || Ms[0] || newModel(sel))));
     const H = codes().filter(c => c.type !== 'autre'), X = codes().filter(c => c.type === 'autre');
-    const draw = () => `<div class="prs-fg">
+    const firstWeek = i => { const L = Lof(m); for (let s = 0; s < L; s++) if (posOf(m, s, i) === 0) return s; return 0; };
+    const fmtD = d => { const x = new Date(d); return String(x.getDate()).padStart(2, '0') + '/' + String(x.getMonth() + 1).padStart(2, '0'); };
+    const wkDate = s => add(new Date(m.start + 'T00:00'), 7 * s);
+    const draw = () => { const L = Lof(m), NW = NWof(m);
+      return `<div class="prs-fg">
         <div class="field"><label for="rm_sel">Modèle</label><select id="rm_sel">${Ms.map(x => `<option value="${esc(x.id)}" ${x.id === m.id ? 'selected' : ''}>${esc(x.nom)}</option>`).join('')}${Ms.some(x => x.id === m.id) ? '' : `<option selected>${esc(m.nom)} (nouveau)</option>`}</select></div>
-        <button class="btn sec s" id="rm_new">+ Nouveau</button>${Ms.some(x => x.id === m.id) ? '<button class="btn sec s" id="rm_del" style="color:var(--bad)">Supprimer le modèle</button>' : ''}</div>
+        <button class="btn sec s" id="rm_new">+ Nouveau modèle</button>${Ms.some(x => x.id === m.id) ? '<button class="btn sec s" id="rm_del" style="color:var(--bad)">Supprimer le modèle</button>' : ''}</div>
       <div class="prs-fg"><div class="field"><label for="rm_nom">Nom</label><input id="rm_nom" value="${esc(m.nom)}" placeholder="ex. Électromécaniciens"></div>
-        <div class="field"><label for="rm_L">Semaines du cycle</label><select id="rm_L">${[1, 2, 3, 4].map(n => `<option ${n === m.L ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-        <div class="field"><label for="rm_dc">Décalage entre techniciens (semaines)</label><select id="rm_dc">${[0, 1, 2, 3].map(n => `<option ${n === m.decal ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div class="field"><label for="rm_L">Durée du cycle</label><select id="rm_L"><option value="auto" ${m.L === 'auto' ? 'selected' : ''}>Automatique : ${L} sem. (= nombre de techniciens)</option>${[...Array(12)].map((_, k) => k + 1).map(n => `<option value="${n}" ${n === m.L ? 'selected' : ''}>${n} semaine${n > 1 ? 's' : ''}</option>`).join('')}</select></div>
+        <div class="field"><label for="rm_dc">Décalage entre techniciens</label><select id="rm_dc">${[0, 1, 2, 3, 4].map(n => `<option value="${n}" ${n === m.decal ? 'selected' : ''}>${n} semaine${n > 1 ? 's' : ''}</option>`).join('')}</select></div>
         <div class="field"><label for="rm_st">Départ (lundi)</label><input type="date" id="rm_st" value="${esc(m.start)}"></div></div>
-      <div class="field"><label>Techniciens, dans l'ordre (le n° 1 commence en semaine A à la date de départ)</label>
-        <div class="prs-list" id="rm_tl">${m.techs.map((t, i) => `<div class="prs-li" data-li="${i}"><span class="prs-h" data-lh="${i}" aria-label="Glisser pour changer l'ordre">⠿</span><span class="prs-no">${i + 1}</span><span class="sw" style="background:${C.COL[t] || '#ddd'}"></span><b>${esc(t)}</b><span class="mut" style="font-size:12px">commence en semaine ${'ABCD'[(((-i * m.decal) % m.L) + m.L) % m.L]}</span><span class="sp"></span><button class="btn sec s" data-tu="${i}" aria-label="Monter" ${i ? '' : 'disabled'}>↑</button><button class="btn sec s" data-td="${i}" aria-label="Descendre" ${i < m.techs.length - 1 ? '' : 'disabled'}>↓</button><button class="btn sec s" data-tx="${i}" aria-label="Retirer" style="color:var(--bad)">×</button></div>`).join('') || '<div class="mut" style="padding:8px">Aucun technicien : ajoutez-les ci-dessous, dans l\'ordre.</div>'}</div>
+      <div class="field"><label>Techniciens, dans l'ordre de passage (le n° 1 fait la semaine 1 au départ)</label>
+        <div class="prs-list" id="rm_tl">${m.techs.map((t, i) => { const p0 = posOf(m, 0, i), f = firstWeek(i); return `<div class="prs-li" data-li="${i}"><span class="prs-h" data-lh="${i}" aria-label="Glisser pour changer l'ordre">⠿</span><span class="prs-no">${i + 1}</span><span class="sw" style="background:${C.COL[t] || '#ddd'}"></span><b>${esc(t)}</b><span class="mut" style="font-size:12px">${p0 < NW ? `au départ : semaine ${p0 + 1}` : `hors rotation au départ · semaine 1 le ${fmtD(wkDate(f))}`}</span><span class="sp"></span><button class="btn sec s" data-tu="${i}" aria-label="Monter" ${i ? '' : 'disabled'}>↑</button><button class="btn sec s" data-td="${i}" aria-label="Descendre" ${i < m.techs.length - 1 ? '' : 'disabled'}>↓</button><button class="btn sec s" data-tx="${i}" aria-label="Retirer" style="color:var(--bad)">×</button></div>`; }).join('') || '<div class="mut" style="padding:8px">Aucun technicien : ajoutez-les ci-dessous, dans l\'ordre de passage.</div>'}</div>
         <select id="rm_add" style="margin-top:8px"><option value="">+ ajouter un technicien…</option>${P.techs.filter(t => !m.techs.includes(t)).map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
-      <div class="scroll"><table class="atab rm-tab"><thead><tr><th></th>${DJ.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${[...Array(m.L)].map((_, w) => `<tr><th>Semaine ${'ABCD'[w]}</th>${DJ.map((_, j) => { const c = m.days[w][j]; return `<td><select data-rmc="${w}_${j}" aria-label="Semaine ${'ABCD'[w]} ${DJ[j]}"><option value="">—</option>${H.map(h => `<option value="${esc(h.code)}" ${c.c === h.code ? 'selected' : ''}>${esc(h.code)}</option>`).join('')}</select>${X.map(x => `<label class="rm-x" title="${esc(x.lib)}"><input type="checkbox" data-rmx="${w}_${j}_${esc(x.code)}" ${c.x.includes(x.code) ? 'checked' : ''}>${esc(x.code)}</label>`).join('')}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
-      <p class="mut" style="font-size:12.5px">Exemple électromécaniciens : 2 semaines, décalage 1. Semaine A : M du lundi au samedi + GA du lundi au jeudi ; semaine B : S du lundi au vendredi + GA du vendredi au dimanche. Le technicien 1 est en A quand le 2 est en B. ${D.extras ? '' : '<b>Les codes « en plus » (garde) demandent le script SQL 20.</b>'}</p>
-      <div class="prs-fg"><div class="field"><label for="rm_d1">Appliquer du</label><input type="date" id="rm_d1" value="${esc(P.days[0])}"></div><div class="field"><label for="rm_d2">au</label><input type="date" id="rm_d2" value="${C.iso(add(new Date(P.days[0] + 'T00:00'), 90))}"></div>
-        <label class="rck prs-fgck"><input type="checkbox" id="rm_ov"><span>Remplacer aussi les absences déjà encodées</span></label></div>`;
-    const read = () => { const q = s => document.querySelector(s); m.nom = q('#rm_nom').value.trim() || 'Modèle'; m.L = +q('#rm_L').value; m.decal = +q('#rm_dc').value; m.start = mondayOf(q('#rm_st').value || C.iso(C.TODAY));
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 6px"><b>Semaines du modèle</b><span class="mut" style="font-size:12.5px">les autres semaines du cycle sont hors rotation : rien n'est modifié</span><span class="sp"></span>
+        <button class="btn sec s" id="rm_tpl">Remplir : Matin / Soir + garde</button>${NW < L && NW < 12 ? '<button class="btn sec s" id="rm_wadd">+ semaine</button>' : ''}${NW > 1 ? '<button class="btn sec s" id="rm_wdel">− semaine</button>' : ''}</div>
+      <div class="scroll"><table class="atab rm-tab"><thead><tr><th></th>${DJ.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${[...Array(NW)].map((_, w) => `<tr><th>Semaine ${w + 1}</th>${DJ.map((_, j) => { const c = m.days[w][j]; return `<td><select data-rmc="${w}_${j}" aria-label="Semaine ${w + 1} ${DJ[j]}"><option value="">—</option>${H.map(h => `<option value="${esc(h.code)}" ${c.c === h.code ? 'selected' : ''}>${esc(h.code)}</option>`).join('')}</select>${X.map(x => `<label class="rm-x" title="${esc(x.lib)}"><input type="checkbox" data-rmx="${w}_${j}_${esc(x.code)}" ${c.x.includes(x.code) ? 'checked' : ''}>${esc(x.code)}</label>`).join('')}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+      ${D.extras ? '' : '<p class="mut"><b>Les codes « en plus » (garde) demandent le script SQL 20.</b></p>'}
+      <div class="prs-fg"><div class="field"><label for="rm_d1">Appliquer du</label><input type="date" id="rm_d1" value="${esc(st.rmd1 || P.days[0])}"></div><div class="field"><label for="rm_d2">au</label><input type="date" id="rm_d2" value="${esc(st.rmd2 || C.iso(add(new Date(P.days[0] + 'T00:00'), 90)))}"></div>
+        <label class="rck prs-fgck"><input type="checkbox" id="rm_ov"><span>Remplacer aussi les absences déjà encodées</span></label></div>
+      <div id="rm_pv">${preview()}</div>`; };
+    /* aperçu : qui fait quelle semaine + contrôle « une garde chaque jour » sur la période */
+    function preview() {
+      if (!m.techs.length) return ''; const L = Lof(m), NW = NWof(m), nWk = Math.min(L + 1, 8);
+      const rows = [...Array(nWk)].map((_, s) => { const cols = [...Array(NW)].map((_, p) => m.techs.filter((t, i) => posOf(m, s, i) === p)); const off = m.techs.filter((t, i) => posOf(m, s, i) >= NW);
+        return `<tr><th>${fmtD(wkDate(s))}</th>${cols.map(L2 => `<td>${L2.map(esc).join(', ') || '<span class="mut">—</span>'}</td>`).join('')}<td class="mut">${off.map(esc).join(', ') || '—'}</td></tr>`; }).join('');
+      const XC = [...new Set(m.days.slice(0, NW).flat().flatMap(c => c.x))], d1 = document.getElementById('rm_d1')?.value || st.rmd1 || P.days[0], d2 = document.getElementById('rm_d2')?.value || st.rmd2 || C.iso(add(new Date(P.days[0] + 'T00:00'), 90));
+      const chk = XC.map(xc => { let none = [], two = []; const s0 = new Date(m.start + 'T00:00');
+        for (let x = new Date(d1 + 'T00:00'); iso(x) <= d2; x = add(x, 1)) { const wk = Math.floor((x - s0) / (7 * 864e5)), j = (x.getDay() + 6) % 7; if (wk < 0) continue; const n = m.techs.filter((t, i) => (cellOf(m, wk, i, j)?.x || []).includes(xc)).length; if (!n) none.push(iso(x)); if (n > 1) two.push(iso(x)); }
+        const lib = code(xc)?.lib || xc; return !none.length && !two.length ? `<div class="prs-ok">✓ ${esc(lib)} : une personne chaque jour du ${C.fr(d1)} au ${C.fr(d2)}</div>` : `${none.length ? `<div class="prs-min">⚠ ${esc(lib)} : ${none.length} jour(s) sans personne (ex. ${none.slice(0, 3).map(C.fr).join(', ')})</div>` : ''}${two.length ? `<div class="prs-min">⚠ ${esc(lib)} : ${two.length} jour(s) avec plusieurs personnes (ex. ${two.slice(0, 3).map(C.fr).join(', ')})</div>` : ''}`; }).join('');
+      return `<div class="rm-pv"><b>Aperçu</b> <span class="mut">(cycle de ${L} semaine${L > 1 ? 's' : ''})</span><div class="scroll"><table class="atab"><thead><tr><th>Semaine du</th>${[...Array(NW)].map((_, p) => `<th>Semaine ${p + 1}</th>`).join('')}<th>Hors rotation</th></tr></thead><tbody>${rows}</tbody></table></div>${chk}</div>`;
+    }
+    const read = () => { const q = s => document.querySelector(s); m.nom = q('#rm_nom').value.trim() || 'Modèle'; const lv = q('#rm_L').value; m.L = lv === 'auto' ? 'auto' : +lv; m.decal = +q('#rm_dc').value; m.start = mondayOf(q('#rm_st').value || C.iso(C.TODAY)); st.rmd1 = q('#rm_d1').value; st.rmd2 = q('#rm_d2').value;
       document.querySelectorAll('[data-rmc]').forEach(s => { const [w, j] = s.dataset.rmc.split('_').map(Number); m.days[w][j].c = s.value; });
       document.querySelectorAll('[data-rmx]').forEach(s => { const [w, j, c] = s.dataset.rmx.split('_'); const a = m.days[+w][+j].x, i = a.indexOf(c); if (s.checked && i < 0) a.push(c); if (!s.checked && i >= 0) a.splice(i, 1); }); };
     const saveModel = () => { read(); D.rot = models().filter(x => x.id !== m.id).concat([JSON.parse(JSON.stringify(m))]); C.log('Rotations', `modèle « ${m.nom} » enregistré`); C.changed(); };
     modal('Rotations', `<div id="rm_box">${draw()}</div>`, () => {
       read(); const q = s => document.querySelector(s), d1 = q('#rm_d1').value, d2 = q('#rm_d2').value, ov = q('#rm_ov').checked;
       if (!m.techs.length || !d1 || !d2 || d2 < d1) { C.toast('Ajoutez des techniciens et une période valide'); return false; }
-      if (!m.days.slice(0, m.L).flat().some(c => c.c || c.x.length)) { C.toast('Le modèle est vide'); return false; }
+      if (!m.days.slice(0, NWof(m)).flat().some(c => c.c || c.x.length)) { C.toast('Le modèle est vide'); return false; }
       saveModel(); remember(); let n = 0; const s0 = new Date(m.start + 'T00:00');
-      for (let x = new Date(d1 + 'T00:00'); iso(x) <= d2; x = add(x, 1)) { const d = iso(x); if (ferie(d)) continue; const wk = Math.floor((x - s0) / (7 * 864e5)), j = (x.getDay() + 6) % 7;
-        m.techs.forEach((t, i) => { const pos = (((wk - i * m.decal) % m.L) + m.L) % m.L, c = m.days[pos][j]; if (!c.c && !c.x.length) return;
+      for (let x = new Date(d1 + 'T00:00'); iso(x) <= d2; x = add(x, 1)) { const d = iso(x), fer = ferie(d), wk = Math.floor((x - s0) / (7 * 864e5)), j = (x.getDay() + 6) % 7; if (wk < 0) continue;
+        m.techs.forEach((t, i) => { const c = cellOf(m, wk, i, j); if (!c || (!c.c && !c.x.length)) return; /* hors rotation : rien n'est touché */
           const cur = codeOf(t, d); if (cur && cur.type === 'absence' && !ov) return;
-          if (c.c) n += apply([{ tech: t, day: d }], { main: c.c }, true);
-          if (D.extras) c.x.forEach(xc => { const r = rowOf(t, d); if (!(r?.ex?.codes || []).includes(xc)) apply([{ tech: t, day: d }], { extra: xc }, true); }); }); }
+          if (c.c && !fer) n += apply([{ tech: t, day: d }], { main: c.c }, true); /* jour férié : pas d'horaire, mais la garde reste */
+          if (D.extras) c.x.forEach(xc => { const r = rowOf(t, d); if (!(r?.ex?.codes || []).includes(xc)) { apply([{ tech: t, day: d }], { extra: xc }, true); if (!c.c || fer) n++; } }); }); }
       C.log('Prestations', `rotation « ${m.nom} » · ${m.techs.join(', ')} · ${C.fr(d1)} → ${C.fr(d2)} · ${n} jour(s)`); C.toast(`${n} jour(s) remplis`); st.sel.clear(); P.rer(); C.changed();
     }, 'Enregistrer et appliquer', true);
-    const box = document.getElementById('rm_box'), redraw = () => { box.innerHTML = draw(); };
+    const box = document.getElementById('rm_box'), redraw = () => { box.innerHTML = draw(); }, pv = () => { const e = document.getElementById('rm_pv'); if (e) e.innerHTML = preview(); };
     box.addEventListener('change', ev => { const t = ev.target;
-      if (t.id === 'rm_sel') { const x = models().find(y => y.id === t.value); if (x) { m = JSON.parse(JSON.stringify(x)); redraw(); } return; }
+      if (t.id === 'rm_sel') { const x = models().find(y => y.id === t.value); if (x) { m = norm(JSON.parse(JSON.stringify(x))); redraw(); } return; }
       if (t.id === 'rm_add' && t.value) { read(); m.techs.push(t.value); redraw(); return; }
-      if (t.id === 'rm_L' || t.id === 'rm_dc') { read(); redraw(); } });
+      if (['rm_L', 'rm_dc', 'rm_st'].includes(t.id)) { read(); redraw(); return; }
+      read(); pv(); });
     box.addEventListener('click', ev => { const t = ev.target.closest('button'); if (!t) return; ev.preventDefault();
-      if (t.id === 'rm_new') { m = { ...newModel(), techs: sel }; redraw(); return; }
-      if (t.id === 'rm_del') { if (!confirm(`Supprimer le modèle « ${m.nom} » ?`)) return; D.rot = models().filter(x => x.id !== m.id); C.log('Rotations', `modèle « ${m.nom} » supprimé`); C.changed(); m = JSON.parse(JSON.stringify(models()[0] || newModel())); redraw(); return; }
+      if (t.id === 'rm_new') { m = norm(newModel(sel.length ? sel : [])); redraw(); return; }
+      if (t.id === 'rm_del') { if (!confirm(`Supprimer le modèle « ${m.nom} » ?`)) return; D.rot = models().filter(x => x.id !== m.id); C.log('Rotations', `modèle « ${m.nom} » supprimé`); C.changed(); m = norm(JSON.parse(JSON.stringify(models()[0] || newModel()))); redraw(); return; }
+      if (t.id === 'rm_tpl') { read(); const T = tpl(); m.days[0] = T[0]; m.days[1] = T[1]; m.nw = Math.max(2, m.nw); if (m.L !== 'auto' && m.L < 2) m.L = 2; redraw(); return; }
+      if (t.id === 'rm_wadd') { read(); m.nw = Math.min(12, NWof(m) + 1); redraw(); return; }
+      if (t.id === 'rm_wdel') { read(); m.nw = Math.max(1, NWof(m) - 1); m.days[m.nw] = EMPTYW(); redraw(); return; }
       if (t.dataset.tu) { read(); const i = +t.dataset.tu; [m.techs[i - 1], m.techs[i]] = [m.techs[i], m.techs[i - 1]]; redraw(); return; }
       if (t.dataset.td) { read(); const i = +t.dataset.td; [m.techs[i + 1], m.techs[i]] = [m.techs[i], m.techs[i + 1]]; redraw(); return; }
       if (t.dataset.tx) { read(); m.techs.splice(+t.dataset.tx, 1); redraw(); } });

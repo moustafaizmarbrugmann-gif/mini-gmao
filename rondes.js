@@ -526,7 +526,9 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
   /* B3.21 : rondes prévues aujourd'hui pas encore terminées → bandeau de rappel et pastille du menu */
   /* B3.22 : qui est prévu pour une ronde (horaire de la ronde × prestations du jour) */
   const court = f => { const c = f.court || String(f.nom || '').replace(/^Ronde\s+(du\s+|de\s+la\s+|d')?/i, '').slice(0, 14); return c.charAt(0).toUpperCase() + c.slice(1); };
-  const prevus = (k, d) => { const f = F(k); return f && f.horaire && window.PRS && PRS.ready() ? PRS.onDuty(f.horaire, d) : []; };
+  /* B3.23 : une personne désignée sur la ronde l'emporte sur « à tous ceux de l'horaire » */
+  const prevus = (k, d) => { const f = F(k); if (!f || !window.PRS || !PRS.ready()) return []; const dz = PRS.designated ? PRS.designated(k, d) : []; if (dz.length) return dz; return f.horaire ? PRS.onDuty(f.horaire, d) : []; };
+  const formsInfo = () => CFG.order.filter(F).map(k => ({ k, nom: F(k).nom, court: court(F(k)), horaire: F(k).horaire || '' }));
   function assignInfo(d) { const x = new Date(d + 'T12:00'); return CFG.order.filter(F).map(k => ({ k, f: F(k) })).filter(o => o.f.horaire && expected(plan(o.f), x)).map(o => ({ k: o.k, nom: o.f.nom, court: court(o.f), horaire: o.f.horaire })); }
   function due() { if (!K('ronde.rel')) return []; const td = C.iso(C.TODAY), me = C.me ? C.me() : ''; return today().filter(x => ['afaire', 'late', 'pause', 'cours'].includes(x.c)).map(x => { const pv = prevus(x.k, td); return { ...x, lim: F(x.k).limite || '', prevus: pv, mine: pv.includes(me) }; }); }
   function banner() {
@@ -863,5 +865,5 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
     });
     f._m38 = true; C.log('Rondes', 'Ronde du matin : ajustements B3.8 (titre, 5 lignes d\'appels, champ Nom retiré, libellé 14 h)'); return true;
   }
-  return { assignInfo, prevus, due, banner, who: h => whoTxt(h), stats, today, etat: renderEtat, byInt, stateOf, migrate, flat, num, F, _dump: () => CFG, _hist: () => HIST, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => h.etat !== 'Annulée' && (Object.values(h.eq || {}).some(x => x == e.id) || (e.cat === 'Ronde' && F(h.form) && e.nom === 'Ronde · ' + F(h.form).nom))) };
+  return { assignInfo, formsInfo, prevus, due, banner, who: h => whoTxt(h), stats, today, etat: renderEtat, byInt, stateOf, migrate, flat, num, F, _dump: () => CFG, _hist: () => HIST, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => h.etat !== 'Annulée' && (Object.values(h.eq || {}).some(x => x == e.id) || (e.cat === 'Ronde' && F(h.form) && e.nom === 'Ronde · ' + F(h.form).nom))) };
 })();

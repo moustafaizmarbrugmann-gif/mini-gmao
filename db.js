@@ -82,6 +82,8 @@ window.DB = (() => {
   async function fetchRaw(step) {
     const raw = {}; const groups = [[0, 3, 'Profils et personnes'], [3, 7, 'Lieux, plans, rondes'], [7, 8, 'Équipements'], [8, 13, 'Interventions'], [13, 15, 'Rondes et fichiers'], [15, 24, 'Outillage'], [24, 31, 'Sous-traitance'], [31, 36, 'Équipes et vues'], [36, 39, 'Prestations']];
     for (const [a, b, lab] of groups) { step(lab); const part = await Promise.all(TABLES.slice(a, b).map(([t, o]) => OPT.has(t) ? all(t, o).catch(e => { if (isNet(e)) throw e; raw._noPrs = true; return []; }) : all(t, o))); TABLES.slice(a, b).forEach(([t], k) => raw[t] = part[k]); }
+    /* B3.23 : colonne « extras » des prestations (script 20) présente ? */
+    if (!raw._noPrs) { try { let q = sb.from('prestations').select('extras'); if (q.limit) q = q.limit(1); const { error } = await q; if (error && !isNet(error)) raw._noExtras = true; } catch (e) { raw._noExtras = true; } }
     return raw;
   }
   async function load(progress) {
@@ -156,9 +158,9 @@ window.DB = (() => {
     const TEAMS = teq.map(t => ({ id: t.id, nom: t.nom, col: t.couleur || '#0B57D0', resp: t.responsable_id || '', adj: t.adjoint_id || '', actif: t.actif !== false, rem: t.remarque || '',
       lieux: tel.filter(x => x.equipe_id === t.id).map(x => x.lieu_id), techs: tet.filter(x => x.equipe_id === t.id).map(x => x.technique_id), membres: tem.filter(x => x.equipe_id === t.id).map(x => x.personne_id) }));
     const VUES = rvu.map(v => ({ id: v.id, nom: v.nom, owner: v.proprietaire_id || '', shared: !!v.partagee, def: v.def || {} }));
-    const PRS = { ready: !raw._noPrs, codes: hor.map(h => ({ code: h.code, lib: h.libelle, type: h.type || 'horaire', col: h.couleur || '#e8edf3', deb: h.debut || '', fin: h.fin || '', h: +h.heures || 0, pres: h.present !== false, min: h.effectif_min ?? null, ordre: h.ordre ?? 0, actif: h.actif !== false })),
-      rows: prs.map(r => ({ id: r.id, pid: r.personne_id, d: String(r.jour).slice(0, 10), code: r.code, note: r.note || '' })), fermes: jfe.map(f => ({ d: String(f.jour).slice(0, 10), lib: f.libelle || 'Fermeture' })) };
-    return { PRS, VUES, TEAMS, ST, STD, me, USERS, PROF, SET: par('general') || {}, LMRA: par('lmra') || [], EQ, INT, ANOM, PERS, GEO, PL, RCFG, HIST, OTS, OUT,
+    const PRS = { ready: !raw._noPrs, extras: !raw._noPrs && !raw._noExtras, codes: hor.map(h => ({ code: h.code, lib: h.libelle, type: h.type || 'horaire', col: h.couleur || '#e8edf3', deb: h.debut || '', fin: h.fin || '', h: +h.heures || 0, pres: h.present !== false, min: h.effectif_min ?? null, ordre: h.ordre ?? 0, actif: h.actif !== false })),
+      rows: prs.map(r => ({ id: r.id, pid: r.personne_id, d: String(r.jour).slice(0, 10), code: r.code || null, note: r.note || '', ex: r.extras && typeof r.extras === 'object' ? { codes: r.extras.codes || [], rondes: r.extras.rondes || [], notes: r.extras.notes || [] } : { codes: [], rondes: [], notes: [] } })), fermes: jfe.map(f => ({ d: String(f.jour).slice(0, 10), lib: f.libelle || 'Fermeture' })) };
+    return { PRS, VUES, TEAMS, ST, STD, me, USERS, PROF, SET: par('general') || {}, ANN: par('anneaux') || null, ROT: par('rotations') || null, LMRA: par('lmra') || [], EQ, INT, ANOM, PERS, GEO, PL, RCFG, HIST, OTS, OUT,
       counts: { equipements: EQ.length, interventions: INT.length, anomalies: ANOM.length, rondes: HIST.length, outils: OUT.CAT.length } };
   }
   /* comptes de connexion (fonction « comptes » chez Supabase, réservée aux administrateurs) */

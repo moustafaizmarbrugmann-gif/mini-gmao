@@ -100,7 +100,7 @@ window.RND = (() => {
   function renderList() {
     autoFinish();
     const ed = C.lvl('ronde') >= 2, today = C.iso(C.TODAY);
-    $('#main').innerHTML = `<div class="row"><h1 style="flex:1">Rondes</h1>${K('ronde.param') ? '<button class="btn sec" data-rgo="param">⚙ Paramétrer les rondes</button>' : ''}</div>
+    $('#main').innerHTML = `<div class="row"><h1 style="flex:1">Rondes</h1>${K('ronde.param') ? '<button class="btn sec" data-rgo="param">⚙ Paramétrer les rondes</button>' : ''}</div>${banner()}
     <div class="list">${CFG.order.filter(k => F(k)).map(k => { const f = F(k), n = f.layout === 'table' ? f.rows.length + ' lignes × ' + f.columns.length + ' colonnes' : f.sections.length + ' sections · ' + flat(f).length + ' champs', l = lastOf(k), r = runAny(k), rs = r ? stateOf(r) : null, dn = doneOf(k, today);
       return `<button class="item" data-ronde="${esc(k)}"><div class="cat">${f.layout === 'table' ? 'TAB' : 'R'}</div><div><div class="t">${esc(f.nom)}</div><div class="mut">${n}${f.freq ? ' · ' + esc(f.freq) : ''}${l ? ` · dernière : ${C.fr(l.date)} ${esc(l.heure)} (${esc(l.par)})` : ''}</div></div>${rs === 'En cours' ? '<span class="tag s-cours">en cours</span>' : rs === 'En pause' ? '<span class="tag s-att">en pause</span>' : dn ? '<span class="tag s-real">faite aujourd\'hui</span>' : '<span></span>'}</button>`; }).join('')}</div>
     <div class="card"><div class="hhead"><h2>Données · historique</h2><div class="hbtn"><button class="btn sec" data-rblank>🖨 Fiches vierges</button><button class="btn sec" data-rprintall>🖨 Imprimer la sélection</button><button class="btn sec" data-rxls>⬇ Export Excel</button><button class="btn sec" data-rcsv>⬇ Export CSV</button></div></div>
@@ -209,6 +209,8 @@ window.RND = (() => {
   }
 
   /* ---------- encodage ---------- */
+  /* B3.21 : valeur de la ronde précédente sous une case de tableau, avec l'écart */
+  const pvc = (pv, v, ty) => { if (!filled(pv) || ty === 'checkbox' || ty === 'textarea') return ''; const a = num(v), b = num(pv); return `<div class="rpv" title="Valeur de la ronde précédente">préc. ${esc(fv(pv))}${ty === 'number' && a != null && b != null ? ` · Δ ${a - b >= 0 ? '+' : ''}${fmt(a - b)}` : ''}</div>`; };
   const hint = (f, d, x, prev) => { if (!prev) return ''; const v = prev.vals[x.key]; if (!filled(v) || x.type === 'textarea' || x.type === 'time') return ''; const a = num(d.vals[x.key]), b = num(v); return `préc. ${esc(fv(v))}${x.unit ? ' ' + esc(x.unit) : ''}${x.type === 'number' && a != null && b != null ? ` · <b>Δ = ${fmt(a)} − ${fmt(b)} = ${a - b >= 0 ? '+' : ''}${fmt(a - b)}</b>` : ''}`; };
   function input(x, v, ed, attr) {
     const a = `${attr} ${ed ? '' : 'disabled'} aria-label="${esc(x.label)}"`;
@@ -242,7 +244,7 @@ window.RND = (() => {
     if (f.layout === 'table') {
       const lastLine = r => { for (let j = HIST.length - 1; j >= 0; j--) { const h = HIST[j]; if (h.form !== k) continue; const x = h.rows.find(y => y.lieu === r.lieu && y.nom === r.nom && f.columns.some(c => filled(y[c.key]) && !c.fixe)); if (x) return h.date; } return null; };
       const salt = f.columns.find(c => c.key === 'sel_kg'); const kg = salt ? d.rows.reduce((s, r) => s + (num(r.sel_kg) || 0), 0) : 0, sacs = Math.ceil(kg / 25), stock = salt ? C.OUT.consList().find(x => x.ref === 'SEL-25') : null;
-      body = `<div class="card"><div class="scroll"><table class="rtab"><thead><tr><th>Installation</th><th>Bâtiment</th><th>Local</th>${f.columns.map(c => `<th>${esc(c.label)}${c.unit ? ' (' + esc(c.unit) + ')' : ''}</th>`).join('')}<th>Dernier encodage</th></tr></thead><tbody>${d.rows.map((r, j) => `<tr><td><b>${esc(r.nom || '')}</b>${r._note ? `<div class="mut">${esc(r._note)}</div>` : ''}</td><td>${esc(C.locBat(r.lieu))}</td><td>${esc(C.locCode(r.lieu))}</td>${f.columns.map(c => `<td class="${bad.has(c.key + '#' + j) ? 'rbad' : ''}">${input(c, r[c.key], ed, `data-rr="${j}" data-c="${esc(c.key)}"`)}<div class="rts">${d.ts[j + '.' + c.key] ? esc(d.ts[j + '.' + c.key]) : ''}</div></td>`).join('')}<td class="mut">${lastLine(r) ? C.fr(lastLine(r)) : '—'}</td></tr>`).join('')}</tbody></table></div>
+      body = `<div class="card"><div class="scroll"><table class="rtab"><thead><tr><th>Installation</th><th>Bâtiment</th><th>Local</th>${f.columns.map(c => `<th>${esc(c.label)}${c.unit ? ' (' + esc(c.unit) + ')' : ''}</th>`).join('')}<th>Dernier encodage</th></tr></thead><tbody>${d.rows.map((r, j) => `<tr><td><b>${esc(r.nom || '')}</b>${r._note ? `<div class="mut">${esc(r._note)}</div>` : ''}</td><td>${esc(C.locBat(r.lieu))}</td><td>${esc(C.locCode(r.lieu))}</td>${f.columns.map(c => `<td class="${bad.has(c.key + '#' + j) ? 'rbad' : ''}">${input(c, r[c.key], ed, `data-rr="${j}" data-c="${esc(c.key)}"`)}${pvc(prev && prev.rows && prev.rows[j] ? prev.rows[j][c.key] : null, r[c.key], c.type)}<div class="rts">${d.ts[j + '.' + c.key] ? esc(d.ts[j + '.' + c.key]) : ''}</div></td>`).join('')}<td class="mut">${lastLine(r) ? C.fr(lastLine(r)) : '—'}</td></tr>`).join('')}</tbody></table></div>
         ${ed ? '<button class="btn sec" data-ra="addrow" style="margin-top:10px">+ Ajouter une ligne</button>' : ''}</div>
         ${salt ? `<div class="card"><h3>Sortie de stock automatique à l'enregistrement</h3><div class="formula" id="rsel">sacs = ⌈ Σ sel ajouté (kg) ÷ 25 kg ⌉ = ⌈ ${fmt(kg)} ÷ 25 ⌉ = <b>${sacs} sac${sacs > 1 ? 's' : ''}</b><br>Stock « ${esc(stock?.nom || 'Sel adoucisseur')} » : ${stock?.qte ?? '?'} − ${sacs} = <b>${stock ? stock.qte - sacs : '?'}</b> ${stock && stock.qte - sacs <= stock.min ? `<b style="color:var(--bad)">≤ seuil ${stock.min} : à commander</b>` : ''}</div></div>` : ''}`;
     } else {
@@ -250,7 +252,7 @@ window.RND = (() => {
         const closed = st.closed[k][s.id], keys = s.mode === 'matrice' ? [...s.cols.flatMap(c => s.rows.filter(r => !na(r, c)).map(r => c.key + '_' + r.key)), ...s.fields.map(x => x.key)] : s.mode === 'appels' ? [] : s.fields.map(x => x.key);
         const nf = s.mode === 'appels' ? (d.appels[s.id] || []).filter(a => a.probleme_solution || a.bon).length : keys.filter(x => filled(d.vals[x])).length, tot = s.mode === 'appels' ? (d.appels[s.id] || []).length : keys.length;
         let inner = '';
-        if (s.mode === 'matrice') { const hb = s.rows.some(r => r.bat); inner = `<div class="scroll"><table class="rmat"><thead><tr>${hb ? '<th class="rbat">Bât.</th>' : ''}<th></th><th class="mut">${esc(s.cibleLabel || 'Cible')}</th>${s.cols.map(c => `<th${c.type === 'checkbox' ? ' style="width:96px"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${hb ? `<td class="rbat">${esc(r.bat || '')}</td>` : ''}<th>${esc(r.label)}</th><td class="mut">${esc(r.cible || (r.min != null || r.max != null ? `${r.min ?? ''}–${r.max ?? ''}` : ''))}</td>${s.cols.map(c => { const key = c.key + '_' + r.key; if (na(r, c)) return '<td class="rna" title="Non applicable">—</td>'; return `<td class="${bad.has(key) ? 'rbad' : ''}">${input({ ...r, ...cov(r, c), key, label: c.label + ' ' + r.label, inTable: true }, d.vals[key], ed, `data-rk="${esc(key)}"`)}<div class="rts" data-ts="${esc(key)}">${d.ts[key] ? esc(d.ts[key]) : ''}</div></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>${s.fields.length ? `<div class="rgrid" style="margin-top:10px">${s.fields.map(x => box(f, d, x, prev, ed, bad)).join('')}</div>` : ''}`; }
+        if (s.mode === 'matrice') { const hb = s.rows.some(r => r.bat); inner = `<div class="scroll"><table class="rmat"><thead><tr>${hb ? '<th class="rbat">Bât.</th>' : ''}<th></th><th class="mut">${esc(s.cibleLabel || 'Cible')}</th>${s.cols.map(c => `<th${c.type === 'checkbox' ? ' style="width:96px"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${hb ? `<td class="rbat">${esc(r.bat || '')}</td>` : ''}<th>${esc(r.label)}</th><td class="mut">${esc(r.cible || (r.min != null || r.max != null ? `${r.min ?? ''}–${r.max ?? ''}` : ''))}</td>${s.cols.map(c => { const key = c.key + '_' + r.key; if (na(r, c)) return '<td class="rna" title="Non applicable">—</td>'; return `<td class="${bad.has(key) ? 'rbad' : ''}">${input({ ...r, ...cov(r, c), key, label: c.label + ' ' + r.label, inTable: true }, d.vals[key], ed, `data-rk="${esc(key)}"`)}${pvc(prev && prev.vals ? prev.vals[key] : null, d.vals[key], c.type || r.type)}<div class="rts" data-ts="${esc(key)}">${d.ts[key] ? esc(d.ts[key]) : ''}</div></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>${s.fields.length ? `<div class="rgrid" style="margin-top:10px">${s.fields.map(x => box(f, d, x, prev, ed, bad)).join('')}</div>` : ''}`; }
         else if (s.mode === 'appels') inner = `<div class="scroll"><table class="rtab rcalls"><thead><tr>${CALLC.map(([, l]) => `<th>${l}</th>`).join('')}<th></th></tr></thead><tbody>${(d.appels[s.id] || []).map((a, j) => `<tr>${CALLC.map(([ck, , t]) => `<td>${t === 'textarea' ? `<textarea rows="1" data-ap="${s.id}|${j}|${ck}" ${ed ? '' : 'disabled'}>${esc(a[ck] || '')}</textarea>` : t === 'bat' ? `<input list="rd_bat" data-ap="${s.id}|${j}|${ck}" value="${esc(a[ck] || '')}" ${ed ? '' : 'disabled'}>` : `<input type="${t}" data-ap="${s.id}|${j}|${ck}" value="${esc(a[ck] || '')}" ${ed ? '' : 'disabled'}>`}</td>`).join('')}<td>${a.int ? `<span class="tag s-real">${esc(a.int)}</span>` : ed && (a.probleme_solution || '').trim() ? `<button class="btn sec s" data-ac="${s.id}|${j}">→ Correctif</button>` : ''}</td></tr>`).join('')}</tbody></table></div><datalist id="rd_bat">${C.bats().map(b => `<option value="${esc(b)}">`).join('')}</datalist>${ed ? `<button class="btn sec s" data-ra="addcall" data-s="${s.id}" style="margin-top:8px">+ Ajouter une ligne</button>` : ''}`;
         else inner = `<div class="rgrid">${s.fields.map(x => box(f, d, x, prev, ed, bad)).join('')}</div>`;
         return `<section class="rsec ${closed ? 'closed' : ''}"><button class="rsh" data-sec="${s.id}" aria-expanded="${!closed}"><span class="rst"><b>${esc(s.title)}</b><span class="mut">${esc([s.subtitle, s.lieu ? 'Local ' + C.locCode(s.lieu) : ''].filter(Boolean).join(' · '))}</span></span><span class="tag ${nf && nf === tot ? 's-real' : nf ? 's-cours' : 's-plan'}">${nf} / ${tot}</span><span class="chev">${closed ? '▸' : '▾'}</span></button>
@@ -441,10 +443,12 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
 
   /* ---------- état des rondes : tableau ronde × jour (ou × semaine) ---------- */
   /* périodicité : samedi, hebdomadaire, sinon du lundi au vendredi */
-  function plan(f) { if (f.periode === 'samedi') return 'sam'; if (f.periode === 'hebdo') return 'sem'; if (f.periode === 'jours') return 'jours'; const q = [f.periode, f.freq, f.nom].filter(Boolean).join(' ').toLowerCase(); return /samedi/.test(q) ? 'sam' : /hebdo|semaine/.test(q) ? 'sem' : 'jours'; }
+  function plan(f) { if (Array.isArray(f.jours) && f.jours.length) return 'c:' + f.jours.join(','); if (f.periode === 'samedi') return 'sam'; if (f.periode === 'hebdo') return 'sem'; if (f.periode === 'jours') return 'jours'; const q = [f.periode, f.freq, f.nom].filter(Boolean).join(' ').toLowerCase(); return /samedi/.test(q) ? 'sam' : /hebdo|semaine/.test(q) ? 'sem' : 'jours'; }
   const isoD = d => C.iso(d), addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const monday = d => { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
-  function expected(p, d) { const g = d.getDay(); return p === 'sam' ? g === 6 : p === 'sem' ? g === 5 : g >= 1 && g <= 5; }
+  function expected(p, d) { const g = d.getDay(); if (p.startsWith('c:')) return p.slice(2).split(',').includes(String(g)); return p === 'sam' ? g === 6 : p === 'sem' ? g === 5 : g >= 1 && g <= 5; }
+  /* B3.21 : heure limite du jour (« 11:00 ») dépassée ? */
+  const pastLim = (f, d) => { if (!f || !f.limite) return false; const n = new Date(), t = new Date(d); return isoD(t) === isoD(n) && n.toTimeString().slice(0, 5) > f.limite; };
   /* délai : une ronde doit être clôturée avant que la suivante ne soit due */
   function nextDue(p, d) { let x = addD(d, 1); for (let n = 0; n < 14 && !expected(p, x); n++) x = addD(x, 1); return x; }
   const WEEK = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 864e5 + 1) / 7); };
@@ -455,14 +459,16 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
       const s0 = stateOf(rec), late = today >= due;
       if (s0 === 'En cours' || s0 === 'En pause') return { c: late ? 'nc' : s0 === 'En cours' ? 'cours' : 'pause', rec };
       const fin = rec.fin ? new Date(rec.fin) : null; return { c: fin && fin >= due ? 'tard' : 'ok', rec }; }
-    if (!expected(p, d)) return { c: 'np' };
-    if (d > today) return { c: 'avenir' }; if (today >= due) return { c: 'ko' }; return { c: 'afaire' };
+    if (!expected(p, d) || !CFG.order.includes(k)) return { c: 'np' };
+    if (ds > isoD(today)) return { c: 'avenir' }; if (today >= due) return { c: 'ko' }; if (pastLim(F(k), d)) return { c: 'late' }; return { c: 'afaire' };
   }
-  const CEL = { ok: ['●', 'Terminée à temps'], tard: ['◐', 'Terminée en retard'], cours: ['▶', 'En cours'], pause: ['⏸', 'En pause'], nc: ['!', 'Non clôturée à temps'], ko: ['✕', 'Pas faite'], afaire: ['○', 'À faire'], avenir: ['', 'À venir'], np: ['·', 'Non prévue'], autre: ['–', 'Faite par un autre technicien'] };
+  const initials = w => w.split(/\s*[,+·]\s*/).filter(Boolean).slice(0, 2).map(n => { const p = n.trim().split(/\s+/); return (p.length > 1 ? p[0][0] + p[p.length - 1][0] : p[0].slice(0, 2)).toUpperCase(); }).join('·');
+  const CEL = { ok: ['●', 'Terminée à temps'], tard: ['◐', 'Terminée en retard'], cours: ['▶', 'En cours'], pause: ['⏸', 'En pause'], nc: ['!', 'Non clôturée à temps'], late: ['!', 'Heure limite dépassée'], ko: ['✕', 'Pas faite'], afaire: ['○', 'À faire'], avenir: ['', 'À venir'], np: ['·', 'Non prévue'], autre: ['–', 'Faite par un autre technicien'] };
   function renderEtat() {
     autoFinish();
     const e = st.e, T = new Date(C.TODAY); if (!e.y) { e.y = T.getFullYear(); e.m = T.getMonth(); }
-    const forms = CFG.order.filter(k => F(k) && (!e.f || k === e.f)), MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    const arch = Object.keys(CFG.forms).filter(k => !CFG.order.includes(k) && HIST.some(h => h.form === k && +h.date.slice(0, 4) === e.y && (e.mode !== 'mois' || +h.date.slice(5, 7) === e.m + 1)));
+    const forms = [...CFG.order, ...arch].filter(k => F(k) && (!e.f || k === e.f)), MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
     const techs = [...new Set(HIST.map(h => h.par).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
     const years = [...new Set([T.getFullYear(), ...HIST.map(h => +h.date.slice(0, 4))])].sort();
     let head = '', rows = '';
@@ -472,15 +478,16 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
       head = `<tr><th class="rn">Ronde</th>${days.map(d => `<th class="${d.getDay() % 6 === 0 ? 'we' : ''} ${isoD(d) === isoD(today) ? 'td' : ''}"><span>${'DLMMJVS'[d.getDay()]}</span>${d.getDate()}</th>`).join('')}<th>Taux</th></tr>`;
       rows = forms.map(k => { const f = F(k), p = plan(f); let ok = 0, due = 0;
         const tds = days.map(d => { const c = cellState(k, p, d, e.t); if (expected(p, d) && d <= today && c.c !== 'afaire' && c.c !== 'autre') { due++; if (c.c === 'ok' || c.c === 'tard') ok++; } else if (c.c === 'ok' || c.c === 'tard') { ok++; due++; }
-          const tgt = c.rec ? (c.rec.etat === 'En cours' ? k : c.rec.id) : (['ko', 'afaire'].includes(c.c) ? k + '|' + isoD(d) : '');
-          return `<td><button class="ec ec-${c.c}" ${tgt ? `data-ec="${esc(tgt)}"` : 'tabindex="-1"'} title="${esc(f.nom)} · ${C.fr(isoD(d))} · ${CEL[c.c][1]}${c.rec ? ' · ' + esc(c.rec.par || '') : ''}">${CEL[c.c][0]}</button></td>`; }).join('');
-        return `<tr><th class="rn">${esc(f.nom)}</th>${tds}<td class="tx">${due ? `${ok}/${due} = <b>${fmt(ok / due * 100)} %</b>` : '—'}</td></tr>`; }).join('');
+          const tgt = c.rec ? (c.rec.etat === 'En cours' ? k : c.rec.id) : (['ko', 'afaire', 'late'].includes(c.c) ? k + '|' + isoD(d) : '');
+          const who = c.rec ? whoTxt(c.rec) : '', ini = who ? initials(who) : '';
+          return `<td><button class="ec ec-${c.c}${ini ? ' eci' : ''}" ${tgt ? `data-ec="${esc(tgt)}"` : 'tabindex="-1"'} title="${esc(f.nom)} · ${C.fr(isoD(d))} · ${CEL[c.c][1]}${who ? ' · ' + esc(who) : ''}${c.rec && c.rec.fin ? ' · fin ' + esc(String(c.rec.fin).slice(11, 16)) : ''}">${ini || CEL[c.c][0]}</button></td>`; }).join('');
+        return `<tr><th class="rn">${esc(f.nom)}${arch.includes(k) ? ' <span class="mut">(archivée)</span>' : ''}</th>${tds}<td class="tx">${due ? `${ok}/${due} = <b>${fmt(ok / due * 100)} %</b>` : '—'}</td></tr>`; }).join('');
     } else {
       const w0 = monday(new Date(e.y, 0, 4)), W = []; for (let x = new Date(w0); x.getFullYear() <= e.y && !(x.getFullYear() === e.y + 1 && x.getMonth() === 0 && x.getDate() > 3) && W.length < 53; x = addD(x, 7)) W.push(new Date(x));
       head = `<tr><th class="rn">Ronde</th>${W.map(w => `<th class="${isoD(monday(today)) === isoD(w) ? 'td' : ''}"><span>S</span>${WEEK(w)}</th>`).join('')}<th>Taux</th></tr>`;
       rows = forms.map(k => { const f = F(k), p = plan(f); let OK = 0, DUE = 0;
         const tds = W.map(w => { let ok = 0, due = 0, late = 0, ko = 0, run = 0, fut = 0;
-          for (let i = 0; i < 7; i++) { const d = addD(w, i); const c = cellState(k, p, d, e.t).c; if (c === 'np' || c === 'autre') continue; if (c === 'avenir' || c === 'afaire') { fut++; continue; } due++; if (c === 'ok') ok++; else if (c === 'tard') { ok++; late++; } else if (c === 'ko' || c === 'nc') ko++; else run++; }
+          for (let i = 0; i < 7; i++) { const d = addD(w, i); const c = cellState(k, p, d, e.t).c; if (c === 'np' || c === 'autre') continue; if (c === 'avenir' || c === 'afaire') { fut++; continue; } due++; if (c === 'ok') ok++; else if (c === 'tard') { ok++; late++; } else if (c === 'ko' || c === 'nc' || c === 'late') ko++; else run++; }
           OK += ok; DUE += due; const cls = !due ? (fut ? 'avenir' : 'np') : ko ? 'ko' : run ? 'cours' : late ? 'tard' : 'ok';
           return `<td><button class="ec ec-${cls}" data-ew="${isoD(w)}" title="${esc(f.nom)} · semaine ${WEEK(w)} · ${ok}/${due} faite(s)${ko ? ' · ' + ko + ' manquante(s)' : ''}">${due ? ok : ''}</button></td>`; }).join('');
         return `<tr><th class="rn">${esc(f.nom)}</th>${tds}<td class="tx">${DUE ? `${OK}/${DUE} = <b>${fmt(OK / DUE * 100)} %</b>` : '—'}</td></tr>`; }).join('');
@@ -494,8 +501,8 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
       ${e.mode === 'mois' ? '<div class="tg" role="group" aria-label="Naviguer"><button data-enav="-1" aria-label="Mois précédent">◀</button><button data-enav="0">Aujourd\'hui</button><button data-enav="1" aria-label="Mois suivant">▶</button></div>' : ''}</div>
       <h2 style="margin:6px 0 10px">${e.mode === 'mois' ? MOIS[e.m] + ' ' + e.y : 'Année ' + e.y + ' · une colonne par semaine'}</h2>
       <div class="scroll"><table class="etab">${head}${rows || `<tr><td class="mut">Aucune ronde</td></tr>`}</table></div>
-      <div class="elg">${(e.mode === 'mois' ? ['ok', 'tard', 'cours', 'pause', 'nc', 'ko', 'afaire', 'avenir', 'np'] : ['ok', 'tard', 'cours', 'ko', 'avenir']).map(c => `<span><b class="ec ec-${c}">${e.mode === 'an' && c !== 'avenir' ? '3' : CEL[c][0]}</b>${e.mode === 'an' ? { ok: 'Semaine complète', tard: 'Faites, dont en retard', cours: 'Ronde en cours', ko: 'Au moins une manquante', avenir: 'À venir' }[c] : CEL[c][1]}</span>`).join('')}</div>
-      <div class="formula" style="margin-top:10px">Retard : une ronde est en retard si elle n'est pas clôturée quand la suivante est due (jour ouvrable suivant ; samedi suivant pour la ronde du samedi).<br>Taux = rondes terminées ÷ rondes prévues jusqu'à aujourd'hui. Ex. : 19 terminées ÷ 21 prévues = 90,5 %.${e.mode === 'an' ? '<br>En vue année, le chiffre de la case = nombre de rondes faites dans la semaine.' : ''}</div></div>`;
+      <div class="elg">${(e.mode === 'mois' ? ['ok', 'tard', 'cours', 'pause', 'nc', 'late', 'ko', 'afaire', 'avenir', 'np'] : ['ok', 'tard', 'cours', 'ko', 'avenir']).map(c => `<span><b class="ec ec-${c}">${e.mode === 'an' && c !== 'avenir' ? '3' : CEL[c][0]}</b>${e.mode === 'an' ? { ok: 'Semaine complète', tard: 'Faites, dont en retard', cours: 'Ronde en cours', ko: 'Au moins une manquante', avenir: 'À venir' }[c] : CEL[c][1]}</span>`).join('')}</div>
+      <div class="formula" style="margin-top:10px">Retard : une ronde est en retard si elle n'est pas clôturée quand la suivante est due (jour ouvrable suivant ; samedi suivant pour la ronde du samedi).<br>Taux = rondes terminées ÷ rondes prévues jusqu'à aujourd'hui. Ex. : 19 terminées ÷ 21 prévues = 90,5 %.<br>Les initiales dans une case = qui a fait la ronde (nom complet et heure de fin au survol ou au toucher long). « ! » rouge le jour même = heure limite dépassée sans ronde démarrée.${e.mode === 'an' ? '<br>En vue année, le chiffre de la case = nombre de rondes faites dans la semaine.' : ''}</div></div>`;
     if (window.ANA) ANA.tabs('etat');
     const M = $('#main');
     M.onchange = ev => { const t = ev.target; if (t.id === 'et_y') e.y = +t.value; if (t.id === 'et_m') e.m = +t.value; if (t.id === 'et_f') e.f = t.value; if (t.id === 'et_t') e.t = t.value; if (/^et_/.test(t.id)) renderEtat(); };
@@ -513,9 +520,17 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
     return CFG.order.filter(F).map(k => { const f = F(k), p = plan(f), r = { k, nom: f.nom, prev: 0, ok: 0, tard: 0, ko: 0, cours: 0 };
       for (let d = new Date(d1 + 'T12:00'); d <= end; d = addD(d, 1)) { const c = cellState(k, p, d).c;
         if (c === 'np' || c === 'avenir') { continue; } if (c === 'afaire') continue;
-        r.prev++; if (c === 'ok') r.ok++; else if (c === 'tard') r.tard++; else if (c === 'ko' || c === 'nc') r.ko++; else r.cours++; }
+        r.prev++; if (c === 'ok') r.ok++; else if (c === 'tard') r.tard++; else if (c === 'ko' || c === 'nc' || c === 'late') r.ko++; else r.cours++; }
       return r; });
   }
+  /* B3.21 : rondes prévues aujourd'hui pas encore terminées → bandeau de rappel et pastille du menu */
+  function due() { if (!K('ronde.rel')) return []; return today().filter(x => ['afaire', 'late', 'pause', 'cours'].includes(x.c)).map(x => ({ ...x, lim: F(x.k).limite || '' })); }
+  function banner() {
+    const R = { late: 0, afaire: 1, pause: 2, cours: 3 }, L = due().sort((a, b) => R[a.c] - R[b.c]); if (!L.length) return '';
+    return `<div class="rdue">${L.map(x => { const late = x.c === 'late', run = x.c === 'cours' || x.c === 'pause';
+      return `<button class="rdue-i ${late ? 'late' : run ? 'run' : ''}" data-rdue="${esc(x.k)}"><b>${late ? '⚠ ' : run ? '▶ ' : '○ '}${esc(x.nom)}</b><span>${late ? `heure limite ${esc(x.lim)} dépassée · pas encore démarrée` : run ? (x.c === 'pause' ? 'en pause · à terminer aujourd\'hui' : 'en cours · à terminer') : x.lim ? `à faire avant ${esc(x.lim)}` : 'à faire aujourd\'hui'}</span></button>`; }).join('')}</div>`;
+  }
+  document.addEventListener('click', ev => { const b = ev.target.closest('[data-rdue]'); if (b) { ev.preventDefault(); C.go('ronde', b.dataset.rdue); } });
   function today() {
     const T = new Date(C.TODAY); T.setHours(12, 0, 0, 0);
     return CFG.order.filter(F).map(k => { const f = F(k), p = plan(f), c = cellState(k, p, T); return { k, nom: f.nom, c: c.c, lab: CEL[c.c][1], rec: c.rec || null, prevu: expected(p, T) }; }).filter(x => x.prevu || x.rec);
@@ -636,7 +651,9 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
       <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"><span class="mut">${nS} seuil(s) actif(s)${nA ? ` · <b>${nA} à valider</b> (déduits de la fiche papier, marqués « auto » ci-dessous)` : ' · tous validés'}</span>${nA && ed ? '<button class="btn sec s" data-ra2="valall">✓ Tout valider</button>' : ''}</div>
       <div class="row" style="margin-top:10px"><select id="ra_f" aria-label="Ronde">${CFG.order.map(x => `<option value="${x}" ${x === k ? 'selected' : ''}>${esc(F(x).nom)}</option>`).join('')}</select>${ed ? `<button class="btn sec s" data-ra2="up">↑</button><button class="btn sec s" data-ra2="down">↓</button><button class="btn sec" data-ra2="dup">Dupliquer</button><button class="btn sec" data-ra2="del" style="color:var(--bad)">Supprimer</button>` : ''}</div></div>
       ${locDl}${keysDl}<div class="card"><div class="af2"><div class="field"><label>Nom</label>${I('nom', f.nom)}</div><div class="field"><label>Type de ronde</label><select data-p="layout" ${dis}><option value="fiche" ${f.layout !== 'table' ? 'selected' : ''}>Fiche visuelle</option><option value="table" ${f.layout === 'table' ? 'selected' : ''}>Tableau</option></select></div>
-        <div class="field"><label>Source / référence</label>${I('source', f.source)}</div><div class="field"><label>Fréquence</label>${I('freq', f.freq, 'placeholder="ex. Quotidienne 6-14"')}</div>
+        <div class="field"><label>Source / référence</label>${I('source', f.source)}</div><div class="field"><label>Fréquence (texte affiché)</label>${I('freq', f.freq, 'placeholder="ex. Quotidienne 6-14"')}</div>
+        <div class="field"><label>Jours prévus</label><div class="rjours">${[[1, 'L'], [2, 'M'], [3, 'M'], [4, 'J'], [5, 'V'], [6, 'S'], [0, 'D']].map(([g, l]) => `<label title="${['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][g]}"><input type="checkbox" data-rjour="${g}" ${(Array.isArray(f.jours) && f.jours.length ? f.jours.includes(g) : expected(plan(f), new Date(2026, 0, 4 + (g || 7)))) ? 'checked' : ''} ${dis}><span>${l}</span></label>`).join('')}</div></div>
+        <div class="field"><label>Heure limite (rappel, retard le jour même)</label><input type="time" data-p="limite" value="${esc(f.limite || '')}" ${dis}></div>
         <div class="field"><label>Modification par les techniciens après enregistrement</label><select data-p="edit" ${dis}>${Object.entries(EDIT).map(([v, l]) => `<option value="${v}" ${v === f.edit ? 'selected' : ''}>${l}</option>`).join('')}</select></div>${f.edit === 'days' ? `<div class="field"><label>N jours</label>${N('editN', f.editN)}</div>` : ''}</div></div>
       ${body}`;
   }
@@ -655,6 +672,7 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
     return {
       change: ev => { const t = ev.target;
         if (t.dataset.oos) { if (!K('ronde.param.m')) return true; const f = F(st.af), [path, part] = t.dataset.oos.split('|'), [o, k] = walk(f, path); const x = o[k]; x.oos = x.oos || {}; x.oos[part] = t.value.trim(); if (!x.oos.msg && !x.oos.ck && !x.oos.an) delete x.oos; C.log('Rondes', `${f.nom} · ${x.key} · si hors seuil (${part}) = ${t.value.trim()}`); return true; }
+        if (t.dataset.rjour != null) { if (!K('ronde.param.m')) return true; const f = F(st.af), J = [0, 1, 2, 3, 4, 5, 6].filter(g => (Array.isArray(f.jours) && f.jours.length ? f.jours.includes(g) : expected(plan(f), new Date(2026, 0, 4 + (g || 7))))); const g = +t.dataset.rjour; f.jours = (t.checked ? [...new Set([...J, g])] : J.filter(x => x !== g)).sort(); C.log('Rondes', `${f.nom} · jours prévus = ${f.jours.map(x => 'DLMMJVS'[x]).join(' ') || 'aucun'}`); rer(); return true; }
         if (!t.closest('.card') || !(t.dataset.p || t.dataset.loc || t.id === 'ra_f' || t.id === 'ra_imp')) return false;
         if (t.id === 'ra_f') { st.af = t.value; rer(); return true; }
         if (t.id === 'ra_imp') { const fl = t.files[0]; if (fl) fl.text().then(txt => { try { const j = JSON.parse(txt.replace(/^﻿/, '')); if (!j.forms) throw 0; CFG = convert(j); st.af = ''; C.log('Rondes', 'configuration importée (' + Object.keys(j.forms).length + ' rondes)'); C.toast('Configuration importée'); rer(); } catch (e) { C.toast('Fichier JSON invalide : choisissez config-rondes.json'); } }); return true; }
@@ -802,7 +820,27 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
     (g.sections || []).filter(x => x.mode === 'matrice').forEach(x => x.rows.forEach(r => { const m = /^([A-Za-zÉé]{1,5})\s·\s(.+)$/.exec(r.label || ''); if (m && !r.bat) { r.bat = m[1]; r.label = m[2]; } }));
     g._m316 = true; C.log('Rondes', 'Ronde GTC : colonne Bât. séparée du libellé (B3.16)'); return true;
   }
-  function migrate() { const a = migrate38(), b = migrate310(), c = migrate311(), d = migrate313(), e = migrate315(), f6 = migrate316(); return a || b || c || d || e || f6; }
+  /* B3.21 : la ronde QOP rejoint la ronde GTC (une seule ronde du lundi au samedi, limite 11:00).
+     Les sections QOP sont copiées à la fin de la ronde GTC (clés renommées « qop_… » seulement en cas de doublon) ;
+     l'ancienne ronde QOP sort de la liste mais garde tout son historique (consultable, exportable, visible dans État des rondes). */
+  function migrate321() {
+    const g = CFG.forms.ronde_gtc_qop, q = CFG.forms.ronde_qop; if (!g || g._m321 || C.lvl('param') < 2 || g.layout === 'table') return false;
+    if (q && q.layout !== 'table' && CFG.order.includes('ronde_qop')) {
+      const used = new Set(flat(g).map(x => x.key)), ids = new Set((g.sections || []).map(x => x.id).filter(Boolean));
+      (q.sections || []).forEach(sec0 => { const sec = JSON.parse(JSON.stringify(sec0));
+        const keys = flat({ sections: [sec] }).map(x => x.key);
+        if (keys.some(k => used.has(k))) { (sec.fields || []).forEach(x => { x.key = 'qop_' + x.key; }); (sec.rows || []).forEach(r => { r.key = 'qop_' + r.key; }); }
+        if (sec.id && ids.has(sec.id)) sec.id = 'qop_' + sec.id;
+        if (!/qop/i.test(sec.title || '')) sec.title = 'QOP · ' + (sec.title || 'relevés');
+        flat({ sections: [sec] }).forEach(x => used.add(x.key)); g.sections.push(sec); });
+      CFG.order = CFG.order.filter(k => k !== 'ronde_qop');
+    }
+    const old = g.nom; g.nom = 'Ronde GTC / QOP';
+    const e = C.EQ().find(x => x.cat === 'Ronde' && x.nom === 'Ronde · ' + old); if (e && old !== g.nom) e.nom = 'Ronde · ' + g.nom;
+    if (!Array.isArray(g.jours) || !g.jours.length) g.jours = [1, 2, 3, 4, 5, 6]; if (!g.limite) g.limite = '11:00';
+    g._m321 = true; C.log('Rondes', 'Rondes GTC et QOP regroupées : « Ronde GTC / QOP », du lundi au samedi, limite 11:00 (B3.21)'); return true;
+  }
+  function migrate() { const a = migrate38(), b = migrate310(), c = migrate311(), d = migrate313(), e = migrate315(), f6 = migrate316(), g7 = migrate321(); return a || b || c || d || e || f6 || g7; }
   function migrate38() {
     const f = CFG.forms.ronde_matin; if (!f || f._m38 || C.lvl('param') < 2 || f.layout === 'table') return false;
     f.source = ''; f.freq = 'équipe 6:30 - 14:30';
@@ -813,5 +851,5 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
     });
     f._m38 = true; C.log('Rondes', 'Ronde du matin : ajustements B3.8 (titre, 5 lignes d\'appels, champ Nom retiré, libellé 14 h)'); return true;
   }
-  return { who: h => whoTxt(h), stats, today, etat: renderEtat, byInt, stateOf, migrate, flat, num, F, _dump: () => CFG, _hist: () => HIST, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => h.etat !== 'Annulée' && (Object.values(h.eq || {}).some(x => x == e.id) || (e.cat === 'Ronde' && F(h.form) && e.nom === 'Ronde · ' + F(h.form).nom))) };
+  return { due, banner, who: h => whoTxt(h), stats, today, etat: renderEtat, byInt, stateOf, migrate, flat, num, F, _dump: () => CFG, _hist: () => HIST, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => h.etat !== 'Annulée' && (Object.values(h.eq || {}).some(x => x == e.id) || (e.cat === 'Ronde' && F(h.form) && e.nom === 'Ronde · ' + F(h.form).nom))) };
 })();

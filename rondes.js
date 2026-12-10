@@ -3,9 +3,10 @@
    appels, seuils, historique, export / import CSV, et paramétrage complet dans Paramètres › Rondes. */
 window.RND = (() => {
   /* bouton ± : garde le clavier ouvert, inverse le signe puis prévient la saisie (enregistrement et seuils comme une frappe) */
+  document.addEventListener('wheel', () => { const a = document.activeElement; if (a && a.type === 'number' && a.closest('.rnum')) a.blur(); }, { passive: true });
   document.addEventListener('pointerdown', ev => { if (ev.target.closest('[data-rpm]')) ev.preventDefault(); }, true);
   document.addEventListener('click', ev => { const b = ev.target.closest('[data-rpm]'); if (!b) return; ev.preventDefault(); const i = b.parentElement.querySelector('input'); if (!i || i.disabled) return;
-    const v = i.value.trim(); i.value = v.startsWith('-') || v.startsWith('−') ? v.slice(1) : '-' + v; i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) {}
+    const v = i.value.trim(); if (!v) { i.focus(); return; } i.value = v.startsWith('-') || v.startsWith('−') ? v.slice(1) : '-' + v; i.focus(); try { if (i.type !== 'number') i.setSelectionRange(i.value.length, i.value.length); } catch (e) {}
     i.dispatchEvent(new Event('input', { bubbles: true })); if (i.value !== '-') i.dispatchEvent(new Event('change', { bubbles: true })); }, true);
   const K = k => !!(window.can && window.can(k)); /* B3.17 : droits détaillés */
   let C, $, esc;
@@ -215,7 +216,9 @@ window.RND = (() => {
     if (x.type === 'combo') return `<input ${a} value="${esc(v || '')}" list="dl_${esc(x.key)}" placeholder="${esc(x.placeholder || 'Choisir ou encoder')}"><datalist id="dl_${esc(x.key)}">${(x.options || []).map(o => `<option value="${esc(o)}">`).join('')}</datalist>`;
     if (x.type === 'textarea') return `<textarea ${a} rows="3" placeholder="${esc(x.placeholder || '')}">${esc(v || '')}</textarea>`;
     if (x.type === 'checkbox') return x.inTable ? `<label class="rck rck-t" title="${esc(x.label || '')}"><input type="checkbox" ${a} ${v === 'Oui' || v === true ? 'checked' : ''} aria-label="${esc(x.label || 'Cocher')}"></label>` : `<label class="rck"><input type="checkbox" ${a} ${v === 'Oui' || v === true ? 'checked' : ''}><span>Cocher</span></label>`;
-    const inp = `<input ${a} value="${esc(v || '')}" type="${x.type === 'time' ? 'time' : x.type === 'date' ? 'date' : 'text'}" ${x.type === 'number' ? 'inputmode="decimal"' : ''} placeholder="${esc(x.placeholder || (x.min != null || x.max != null ? (x.min != null ? 'min ' + fmt(x.min) : '') + (x.min != null && x.max != null ? ' – ' : '') + (x.max != null ? 'max ' + fmt(x.max) : '') : ''))}">`;
+    /* B3.20 (essai) : champ « nombre » → la tablette affiche un pavé numérique avec le signe − ; une ancienne valeur non numérique (ex. « 0°dH ») reste en champ texte pour rester visible */
+    const isN = x.type === 'number', sv = String(v ?? '').trim(), nOk = isN && (sv === '' || /^[-−]?\d+([.,]\d+)?$/.test(sv));
+    const inp = `<input ${a} value="${esc(nOk ? sv.replace(',', '.').replace('−', '-') : (v || ''))}" type="${x.type === 'time' ? 'time' : x.type === 'date' ? 'date' : nOk ? 'number' : 'text'}" ${nOk ? 'step="any" lang="fr"' : isN ? 'inputmode="decimal"' : ''} placeholder="${esc(x.placeholder || (x.min != null || x.max != null ? (x.min != null ? 'min ' + fmt(x.min) : '') + (x.min != null && x.max != null ? ' – ' : '') + (x.max != null ? 'max ' + fmt(x.max) : '') : ''))}">`;
     /* B3.19 : le pavé décimal des tablettes n'a pas de signe moins → bouton ± qui inverse le signe */
     return x.type === 'number' && ed ? `<span class="rnum">${inp}<button type="button" class="rpm" data-rpm tabindex="-1" aria-label="Changer le signe (positif / négatif)">±</button></span>` : inp;
   }

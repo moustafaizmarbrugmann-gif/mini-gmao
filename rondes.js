@@ -659,7 +659,7 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
       ${locDl}${keysDl}<div class="card"><div class="af2"><div class="field"><label>Nom</label>${I('nom', f.nom)}</div><div class="field"><label>Type de ronde</label><select data-p="layout" ${dis}><option value="fiche" ${f.layout !== 'table' ? 'selected' : ''}>Fiche visuelle</option><option value="table" ${f.layout === 'table' ? 'selected' : ''}>Tableau</option></select></div>
         <div class="field"><label>Source / référence</label>${I('source', f.source)}</div><div class="field"><label>Fréquence (texte affiché)</label>${I('freq', f.freq, 'placeholder="ex. Quotidienne 6-14"')}</div>
         <div class="field"><label>Jours prévus</label><div class="rjours">${[[1, 'L'], [2, 'M'], [3, 'M'], [4, 'J'], [5, 'V'], [6, 'S'], [0, 'D']].map(([g, l]) => `<label title="${['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][g]}"><input type="checkbox" data-rjour="${g}" ${(Array.isArray(f.jours) && f.jours.length ? f.jours.includes(g) : expected(plan(f), new Date(2026, 0, 4 + (g || 7)))) ? 'checked' : ''} ${dis}><span>${l}</span></label>`).join('')}</div></div>
-        <div class="field"><label>Horaire de la ronde (qui la fait)</label>${window.PRS && PRS.ready() ? `<select data-p="horaire" ${dis}><option value="">— aucun —</option>${PRS.codes().filter(c => c.type !== 'absence').map(c => `<option value="${esc(c.code)}" ${c.code === f.horaire ? 'selected' : ''}>${esc(c.code)} · ${esc(c.lib)}${c.deb ? ' ' + esc(c.deb) + '–' + esc(c.fin) : ''}</option>`).join('')}</select>` : '<div class="mut">Prestations non installées (script SQL 19)</div>'}</div>
+        <div class="field"><label>Horaires de la ronde (qui la fait)</label>${window.PRS && PRS.ready() ? `<div class="rjours rhor">${PRS.codes().filter(c => c.type !== 'absence').map(c => `<label title="${esc(c.lib)}${c.deb ? ' ' + esc(c.deb) + '–' + esc(c.fin) : ''}"><input type="checkbox" data-rhor="${esc(c.code)}" ${String(f.horaire || '').split(',').includes(c.code) ? 'checked' : ''} ${dis}><span>${esc(c.code)}</span></label>`).join('')}</div><div class="mut" style="font-size:12.5px">Plusieurs horaires possibles : la ronde va à tous ceux qui ont l'un d'eux ce jour-là, sauf si quelqu'un est désigné dans le planning.</div>` : '<div class="mut">Prestations non installées (script SQL 19)</div>'}</div>
         <div class="field"><label>Heure limite (rappel, retard le jour même)</label><input type="time" data-p="limite" value="${esc(f.limite || '')}" ${dis}></div>
         <div class="field"><label>Modification par les techniciens après enregistrement</label><select data-p="edit" ${dis}>${Object.entries(EDIT).map(([v, l]) => `<option value="${v}" ${v === f.edit ? 'selected' : ''}>${l}</option>`).join('')}</select></div>${f.edit === 'days' ? `<div class="field"><label>N jours</label>${N('editN', f.editN)}</div>` : ''}</div></div>
       ${body}`;
@@ -679,6 +679,7 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
     return {
       change: ev => { const t = ev.target;
         if (t.dataset.oos) { if (!K('ronde.param.m')) return true; const f = F(st.af), [path, part] = t.dataset.oos.split('|'), [o, k] = walk(f, path); const x = o[k]; x.oos = x.oos || {}; x.oos[part] = t.value.trim(); if (!x.oos.msg && !x.oos.ck && !x.oos.an) delete x.oos; C.log('Rondes', `${f.nom} · ${x.key} · si hors seuil (${part}) = ${t.value.trim()}`); return true; }
+        if (t.dataset.rhor != null) { if (!K('ronde.param.m')) return true; const f = F(st.af), L = String(f.horaire || '').split(',').filter(Boolean), c = t.dataset.rhor; const N = t.checked ? [...new Set([...L, c])] : L.filter(x => x !== c); f.horaire = N.join(','); C.log('Rondes', `${f.nom} · horaires = ${f.horaire || 'aucun'}`); rer(); return true; }
         if (t.dataset.rjour != null) { if (!K('ronde.param.m')) return true; const f = F(st.af), J = [0, 1, 2, 3, 4, 5, 6].filter(g => (Array.isArray(f.jours) && f.jours.length ? f.jours.includes(g) : expected(plan(f), new Date(2026, 0, 4 + (g || 7))))); const g = +t.dataset.rjour; f.jours = (t.checked ? [...new Set([...J, g])] : J.filter(x => x !== g)).sort(); C.log('Rondes', `${f.nom} · jours prévus = ${f.jours.map(x => 'DLMMJVS'[x]).join(' ') || 'aucun'}`); rer(); return true; }
         if (!t.closest('.card') || !(t.dataset.p || t.dataset.loc || t.id === 'ra_f' || t.id === 'ra_imp')) return false;
         if (t.id === 'ra_f') { st.af = t.value; rer(); return true; }
@@ -854,7 +855,13 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
     Object.entries(map).forEach(([k, c]) => { const f = CFG.forms[k]; if (f && !f._m322) { if (!f.horaire && has(c)) f.horaire = c; f._m322 = true; ch = true; } });
     if (ch) C.log('Rondes', 'Horaire attribué aux rondes : Matin (matin, GTC/QOP), Soir, Samedi (samedi, adoucisseur) (B3.22)'); return ch;
   }
-  function migrate() { const a = migrate38(), b = migrate310(), c = migrate311(), d = migrate313(), e = migrate315(), f6 = migrate316(), g7 = migrate321(), h8 = migrate322(); return a || b || c || d || e || f6 || g7 || h8; }
+  /* B3.24 : le samedi, les techniciens sont souvent en Matin : la ronde du samedi et l'adoucisseur vont à « SA ou M » */
+  function migrate324() {
+    if (!window.PRS || !PRS.ready() || C.lvl('param') < 2) return false; let ch = false;
+    ['ronde_samedi', 'ronde_adoucisseur'].forEach(k => { const f = CFG.forms[k]; if (f && !f._m324) { if (f.horaire === 'SA' && PRS.code('M')) f.horaire = 'SA,M'; f._m324 = true; ch = true; } });
+    if (ch) C.log('Rondes', 'Ronde du samedi et adoucisseur : horaires Samedi ou Matin (B3.24)'); return ch;
+  }
+  function migrate() { const a = migrate38(), b = migrate310(), c = migrate311(), d = migrate313(), e = migrate315(), f6 = migrate316(), g7 = migrate321(), h8 = migrate322(), i9 = migrate324(); return a || b || c || d || e || f6 || g7 || h8 || i9; }
   function migrate38() {
     const f = CFG.forms.ronde_matin; if (!f || f._m38 || C.lvl('param') < 2 || f.layout === 'table') return false;
     f.source = ''; f.freq = 'équipe 6:30 - 14:30';

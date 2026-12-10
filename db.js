@@ -160,7 +160,7 @@ window.DB = (() => {
     const VUES = rvu.map(v => ({ id: v.id, nom: v.nom, owner: v.proprietaire_id || '', shared: !!v.partagee, def: v.def || {} }));
     const PRS = { ready: !raw._noPrs, extras: !raw._noPrs && !raw._noExtras, codes: hor.map(h => ({ code: h.code, lib: h.libelle, type: h.type || 'horaire', col: h.couleur || '#e8edf3', deb: h.debut || '', fin: h.fin || '', h: +h.heures || 0, pres: h.present !== false, min: h.effectif_min ?? null, ordre: h.ordre ?? 0, actif: h.actif !== false })),
       rows: prs.map(r => ({ id: r.id, pid: r.personne_id, d: String(r.jour).slice(0, 10), code: r.code || null, note: r.note || '', ex: r.extras && typeof r.extras === 'object' ? { codes: r.extras.codes || [], rondes: r.extras.rondes || [], notes: r.extras.notes || [] } : { codes: [], rondes: [], notes: [] } })), fermes: jfe.map(f => ({ d: String(f.jour).slice(0, 10), lib: f.libelle || 'Fermeture' })) };
-    return { PRS, VUES, TEAMS, ST, STD, me, USERS, PROF, SET: par('general') || {}, ANN: par('anneaux') || null, ROT: par('rotations') || null, LMRA: par('lmra') || [], EQ, INT, ANOM, PERS, GEO, PL, RCFG, HIST, OTS, OUT,
+    return { PRS, VUES, TEAMS, ST, STD, me, USERS, PROF, SET: par('general') || {}, ANN: par('anneaux') || null, ROT: par('rotations') || null, COLS: par('colonnes') || null, LMRA: par('lmra') || [], EQ, INT, ANOM, PERS, GEO, PL, RCFG, HIST, OTS, OUT,
       counts: { equipements: EQ.length, interventions: INT.length, anomalies: ANOM.length, rondes: HIST.length, outils: OUT.CAT.length } };
   }
   /* comptes de connexion (fonction « comptes » chez Supabase, réservée aux administrateurs) */

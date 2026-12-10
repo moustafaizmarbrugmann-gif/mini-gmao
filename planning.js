@@ -59,7 +59,9 @@ window.PLAN = (() => {
   }
   /* paramètres passés à la grille des prestations */
   let lastDays = [];
-  const PP = days => { lastDays = days; return { days, techs: TECHS(), on, canPlan: can(), canEdit: !!window.can && window.can('plan.equipe.m'), rondes: d => window.RND && RND.assignInfo ? RND.assignInfo(d) : [], forms: window.RND && RND.formsInfo ? RND.formsInfo() : [], sousTraitance: d => C.stOn ? C.stOn(d) : [], openDay: (t, d) => { st.tech = t; st.day = d; st.mode = 'jour'; render(); }, rer: () => render() }; };
+  /* B3.24 : retirer du planning = date, heure et techniciens effacés ; l'intervention revient dans « À planifier » */
+  const unplan = i => { i.plan = null; i.cin = null; i.t1 = null; i.t2 = null; };
+  const PP = days => { lastDays = days; const O = window.PRS && PRS.orderTechs ? PRS.orderTechs(TECHS()) : { techs: TECHS() }; return { days, techs: O.techs, groups: O.groups, allTechs: TECHS(), unplan, on, canPlan: can(), canEdit: !!window.can && window.can('plan.equipe.m'), rondes: d => window.RND && RND.assignInfo ? RND.assignInfo(d) : [], forms: window.RND && RND.formsInfo ? RND.formsInfo() : [], sousTraitance: d => C.stOn ? C.stOn(d) : [], openDay: (t, d) => { st.tech = t; st.day = d; st.mode = 'jour'; render(); }, rer: () => render() }; };
   function render() {
     if (!window.can(PK(st.mode))) { const f = ['jour', 'semaine', 'equipe', 'annuel'].find(m => window.can(PK(m))); if (f) st.mode = f; }
     const mon = monday(st.day), N = st.we || st.mode === 'equipe' ? 7 : 5, week = [...Array(N)].map((_, k) => addD(mon, k));
@@ -87,7 +89,7 @@ window.PLAN = (() => {
     <div class="pl${st.hideBk ? ' nobk' : ''}"><aside class="pbk" data-backlog="1"><div class="row"><h3>À planifier (${B.length})</h3></div>
       <details class="pf" ${innerWidth >= 900 || st.q || st.cat || st.bat || st.only !== 'tous' ? 'open' : ''}><summary>Filtres</summary><div class="filters" style="grid-template-columns:1fr 1fr;margin-top:6px"><input id="pq" placeholder="Rechercher" value="${esc(st.q)}" style="grid-column:1/-1"><select id="pcat"><option value="">Catégorie</option>${cats.map(c => `<option ${c === st.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><select id="pbat"><option value="">Bâtiment</option>${bats.map(c => `<option ${c === st.bat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><select id="ponly" style="grid-column:1/-1"><option value="tous">Toutes</option><option value="retard" ${st.only === 'retard' ? 'selected' : ''}>En retard (à replanifier)</option><option value="new" ${st.only === 'new' ? 'selected' : ''}>Jamais planifiées</option><option value="attr" ${st.only === 'attr' ? 'selected' : ''}>Attribuées (technicien, sans date)</option></select></div></details>
       <div class="pbl">${B.slice(0, 60).map(card).join('')}${B.length > 60 ? `<p class="mut">60 premières sur ${B.length} · affinez les filtres</p>` : ''}</div></aside>
-    <section>${st.mode === 'equipe' ? (window.PRS ? PRS.toolbar(PP(span_days)) + PRS.grid(span_days, TECHS(), PP(span_days)) + '<p class="mut">Souris : clic = une case, clic maintenu + glisser = plage, Ctrl + clic = ajouter / retirer, Maj + clic = jusqu\'à cette case, clic droit = anneau, Ctrl+Z / Ctrl+Y = annuler / rétablir, Suppr = effacer. Tablette : toucher = une case, toucher une case sélectionnée puis glisser = plage, bouton Multi = ajouter / retirer, appui long = anneau. Un nom ou un jour sélectionne toute la colonne ou la ligne.</p>' : team(week) + '<p class="mut">Déposez une intervention dans une case : elle est placée au premier horaire libre de la journée. Touchez une case pour ouvrir la journée du technicien.</p>') : grid(days)}
+    <section>${st.mode === 'equipe' ? (window.PRS ? (P0 => PRS.toolbar(P0) + PRS.grid(span_days, P0.techs, P0))(PP(span_days)) + '<p class="mut">Souris : clic = une case, clic maintenu + glisser = plage, Ctrl + clic = ajouter / retirer, Maj + clic = jusqu\'à cette case, clic droit = anneau, Ctrl+Z / Ctrl+Y = annuler / rétablir, Suppr = effacer. Tablette : toucher = une case, toucher une case sélectionnée puis glisser = plage, bouton Multi = ajouter / retirer, appui long = anneau. Un nom ou un jour sélectionne toute la colonne ou la ligne.</p>' : team(week) + '<p class="mut">Déposez une intervention dans une case : elle est placée au premier horaire libre de la journée. Touchez une case pour ouvrir la journée du technicien.</p>') : grid(days)}
     <div class="formula" style="margin-top:12px">Charge = Σ durées planifiées ÷ disponibilité · ex. 4 h + 0,75 h + 1,5 h = 6,25 h ÷ ${fmtH(DISPO)} = 82 % · au-delà de 100 % la case passe en rouge</div></section></div>`}`;
     if (st.mode === 'equipe' && window.PRS) PRS.after();
     if (st.mode === 'annuel') { C.annual(); const h = $('#main h1'); h.insertAdjacentHTML('afterend', `<div class="tabs">${[['jour', 'Jour'], ['semaine', 'Semaine'], ['equipe', 'Équipe'], ['annuel', 'Vue annuelle']].filter(([k]) => window.can(PK(k))).map(([k, l]) => `<button data-pm="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`); $('#main').onclick = ev => { const b = ev.target.closest('[data-pm]'); if (b) { st.mode = b.dataset.pm; render(); } }; $('#main').onpointerdown = null; return; }
@@ -179,10 +181,10 @@ window.PLAN = (() => {
     if (!d.moved) return;
     const i = d.i; selId = i.id;
     if (d.edge) { if (d.nh == null || (d.ns === d.s0 && d.nh === d.h0)) return render(); i.cin = hhmm(d.ns); i.h = d.nh; toast(`${hhmm(d.ns)}–${hhmm(d.ns + d.nh * 60)} · ${fmtH(d.nh)}`); C.log?.('Planning', `${C.titleOf(i)} : ${hhmm(d.ns)} · ${fmtH(d.nh)}`); return render(); }
-    if (d.back) { i.plan = null; i.cin = null; toast('Retiré du planning'); C.log?.('Planning', C.titleOf(i) + ' retiré'); return render(); }
+    if (d.back) { if (window.PRS && PRS.remember) PRS.remember([i]); unplan(i); toast('Retiré du planning · renvoyé dans « À planifier »'); C.log?.('Planning', C.titleOf(i) + ' retiré'); return render(); }
     let tech, day, m;
     if (d.col) { tech = d.col.dataset.tech; day = d.col.dataset.day; m = d.m; }
-    else if (d.cell) { tech = d.cell.dataset.tech; day = d.cell.dataset.day; m = Math.max(toMin(CREN0[i.cren] || '07:00'), H0); for (const x of on(tech, day).filter(x => x !== i).sort((a, b) => start(a) - start(b))) { if (start(x) < m + dur(i) * 60 && start(x) + dur(x) * 60 > m) m = start(x) + dur(x) * 60; } if (m + dur(i) * 60 > H1) { toast('Plus de place libre ce jour-là'); return render(); } }
+    else if (d.cell) { tech = d.cell.dataset.tech; day = d.cell.dataset.day; const hc = window.PRS && PRS.ready() ? PRS.codeOf(tech, day) : null; m = Math.max(toMin(hc && hc.deb && hc.type === 'horaire' ? hc.deb : CREN0[i.cren] || '07:00'), H0); if (window.PRS && PRS.remember) PRS.remember([i]); for (const x of on(tech, day).filter(x => x !== i).sort((a, b) => start(a) - start(b))) { if (start(x) < m + dur(i) * 60 && start(x) + dur(x) * 60 > m) m = start(x) + dur(x) * 60; } if (m + dur(i) * 60 > H1) { toast('Plus de place libre ce jour-là'); return render(); } }
     else return render();
     i.plan = day; i.cin = hhmm(m); if (i.t1 !== tech && i.t2 !== tech) i.t1 = tech;
     if (!i.cren) i.cren = m < 8 * 60 ? 'P1' : m >= 16 * 60 ? 'P2' : 'P0';
@@ -203,7 +205,7 @@ window.PLAN = (() => {
     $('#modal').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; const cl = () => { $('#modal').innerHTML = ''; };
       if ('dx' in b.dataset) cl();
       if ('do' in b.dataset) { cl(); C.go('int', i.id); }
-      if ('dr' in b.dataset) { i.plan = null; i.cin = null; cl(); toast('Retiré du planning'); render(); }
+      if ('dr' in b.dataset) { if (window.PRS && PRS.remember) PRS.remember([i]); unplan(i); cl(); C.log?.('Planning', C.titleOf(i) + ' retiré'); toast('Retiré du planning · renvoyé dans « À planifier »'); render(); }
       if ('ds' in b.dataset) { const dd = $('#dd').value, dh = $('#dh').value, du = +$('#du').value;
         if (du > 0) i.h = du; i.t1 = $('#dt').value; i.t2 = $('#d2').value || null;
         if (!dd) { i.plan = null; i.cin = null; cl(); toast('Enregistré · reste dans « À planifier »'); return render(); }

@@ -250,5 +250,5 @@ window.PLAN = (() => {
     });
     window.PLN.saveBlob(`Planning_S${wk}_${st.mode === 'equipe' ? 'equipe' : st.tech}.pdf`.replace(/[^\wÀ-ÿ.-]+/g, '_'), doc.output('blob'), t => { const m = $('#pdfmsg'); if (m) m.innerHTML = t; else toast(t.replace(/<[^>]+>/g, '')); });
   }
-  return { init, render, only: v => { st.only = v; } };
+  return { init, render, only: v => { st.only = v; }, on: (t, d) => on(t, d), unplan: i => unplan(i), dispo: (t, d) => dispo(t, d), load: (t, d) => on(t, d).reduce((a, i) => a + (+i.dur || 0), 0) };
 })();

@@ -76,11 +76,28 @@ window.SYNC = (() => {
     MV = (G.OUT().MVT || []).length; LG = G.LOG().length;
     ['click', 'change', 'pointerup', 'keyup'].forEach(e => document.addEventListener(e, () => later(), true));
     document.addEventListener('visibilitychange', () => { if (document.hidden) run(); });
-    window.addEventListener('online', () => { run(); DB.pumpUploads(); });
+    window.addEventListener('online', () => { setTimeout(() => { run(); DB.pumpUploads(); }, 1500); });
     window.addEventListener('offline', () => { st.offline = true; paint(); });
     setInterval(() => { if (OB.length || st.offline) run(); DB.pumpUploads(); }, 30000);
     if (OB.length) { st.offline = true; later(); }
+    DB.kv('kv', 'rejets:' + DB.uid()).then(v => { REJ = Array.isArray(v) ? v : []; paint(); }).catch(() => { });
+    document.addEventListener('click', ev => { if (ev.target.closest('#sync') && (REJ.length || st.err.length)) showRej(); });
     paint();
+  }
+  /* liste des modifications refusées : rien n'est jeté, on peut réessayer ou exporter */
+  const LBLX = t => LBL[t] || t;
+  function showRej() {
+    const M = document.getElementById('modal'); if (!M) return; const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    M.innerHTML = `<div class="modal"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rj_t" style="max-width:720px"><h2 id="rj_t">Modifications non envoyées (${REJ.length})</h2>
+      <p class="mut">Le serveur a refusé ces modifications (droits, connexion expirée, donnée modifiée entre-temps…). Elles sont gardées sur cet appareil : réessayez quand le réseau et la connexion sont revenus, ou exportez-les pour les transmettre à l'administrateur.</p>
+      ${REJ.length ? `<div class="list">${REJ.slice().reverse().map(o => `<div class="item" style="cursor:default"><div><b>${esc(LBLX(o.t))}</b> · ${esc(o.kind)} · ${esc(o.val ?? '')}<div class="mut">${esc((o.at || '').slice(0, 16).replace('T', ' '))} · ${esc(o.msg || '')}</div></div></div>`).join('')}</div>` : '<p class="mut">Aucune.</p>'}
+      ${st.err.length ? `<details style="margin-top:8px"><summary>Derniers messages</summary><ul>${st.err.map(x => `<li>${esc(x.at)} · ${esc(LBLX(x.t))} : ${esc(x.msg)}</li>`).join('')}</ul></details>` : ''}
+      <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn sec" data-rj="x">Fermer</button>${REJ.length ? '<button class="btn sec" data-rj="exp">Exporter</button><button class="btn sec" data-rj="del" style="color:var(--bad)">Vider la liste</button><button class="btn" data-rj="retry">Réessayer</button>' : ''}</div></div></div>`;
+    M.onclick = async ev => { const b = ev.target.closest('[data-rj]'); if (!b && !ev.target.classList.contains('modal')) return; const a = b ? b.dataset.rj : 'x';
+      if (a === 'x') { M.innerHTML = ''; M.onclick = null; return; }
+      if (a === 'exp') { const u = URL.createObjectURL(new Blob([JSON.stringify(REJ, null, 1)], { type: 'application/json' })), l = document.createElement('a'); l.href = u; l.download = 'gmao_non_envoye_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json'; document.body.appendChild(l); l.click(); setTimeout(() => { URL.revokeObjectURL(u); l.remove(); }, 1500); return; }
+      if (a === 'del') { if (!confirm('Vider la liste ? Ces modifications ne seront plus renvoyées.')) return; REJ = []; st.err = []; await saveREJ(); M.innerHTML = ''; M.onclick = null; paint(); return; }
+      if (a === 'retry') { const L = REJ.splice(0); st.err = []; await saveREJ(); L.forEach(o => { const { msg, at, ...op } = o; OB.push(op); }); await saveOB(); M.innerHTML = ''; M.onclick = null; try { await sb().auth.refreshSession(); } catch (e) { } await flushOB(); paint(); G && G.toast(REJ.length ? `${REJ.length} toujours refusée(s)` : 'Modifications envoyées'); } };
   }
   let MV = 0, LG = 0;
   /* garde-fou anti-suppression : au-delà de BULK lignes supprimées d'un coup dans une même table, confirmation obligatoire */
@@ -92,8 +109,16 @@ window.SYNC = (() => {
   let OB = [];
   const D_ = t => T.find(d => d.t === t);
   const saveOB = () => DB.kv('kv', 'outbox:' + DB.uid(), OB.map(o => ({ ...o })));
+  /* B3.27 : rondes enregistrées champ par champ — on n'envoie que les champs modifiés sur cet appareil, fusionnés avec la ligne du serveur */
+  const RJ = ['valeurs', 'horodatage', 'equipements', 'lignes', 'appels'];
+  const RFL = r => { const m = {}; RJ.forEach(c => { const v = r && r[c]; if (c === 'lignes' || c === 'appels') { (function walk(o, p) { if (o && typeof o === 'object') Object.entries(o).forEach(([k, x]) => walk(x, p + '\u0001' + k)); else if (o !== undefined && o !== null && o !== '') m[p] = o; })(v, c); } else Object.entries(v || {}).forEach(([k, x]) => { if (x !== undefined && x !== null && x !== '') m[c + '\u0001' + k] = x; }); }); return m; };
+  function rPatch(oldS, row) { let o = {}; try { o = JSON.parse(oldS || '{}'); } catch (e) { } const A = RFL(o), B = RFL(row), set = {}, del = [];
+    Object.keys(B).forEach(p => { if (A[p] !== B[p]) set[p] = B[p]; }); Object.keys(A).forEach(p => { if (!(p in B)) del.push(p); }); return { set, del }; }
+  function rApply(srv, patch) { const out = {}; RJ.forEach(c => { out[c] = JSON.parse(JSON.stringify(srv[c] ?? (c === 'lignes' ? [] : {}))); });
+    const put = (p, v) => { const ks = p.split('\u0001'), c = ks.shift(); let o = out[c]; for (let i = 0; i < ks.length - 1; i++) { const k = ks[i], nx = ks[i + 1]; if (o[k] == null || typeof o[k] !== 'object') o[k] = /^\d+$/.test(nx) && c !== 'valeurs' ? [] : {}; o = o[k]; } if (v === undefined) { if (Array.isArray(o)) o[ks.at(-1)] = ''; else delete o[ks.at(-1)]; } else o[ks.at(-1)] = v; };
+    Object.entries(patch.set || {}).forEach(([p, v]) => put(p, v)); (patch.del || []).forEach(p => put(p, undefined)); return out; }
   function queue(op) {
-    if (op.kind === 'update') { const p = OB.find(o => o.t === op.t && (o.kind === 'update' || o.kind === 'insert') && String(o.val) === String(op.val)); if (p) { p.row = { ...op.row }; DB.applyOp(op); return; } }
+    if (op.kind === 'update') { const p = OB.find(o => o.t === op.t && (o.kind === 'update' || o.kind === 'insert') && String(o.val) === String(op.val)); if (p) { p.row = { ...op.row }; if (p.kind === 'update' && op.patch) { const P = p.patch || { set: {}, del: [] }; Object.assign(P.set, op.patch.set); P.del = [...new Set([...(P.del || []).filter(x => !(x in op.patch.set)), ...op.patch.del])]; op.patch.del.forEach(x => delete P.set[x]); p.patch = P; } DB.applyOp(op); return; } }
     if (op.kind === 'replace') { const p = OB.find(o => o.t === op.t && o.kind === 'replace' && String(o.val) === String(op.val)); if (p) { p.rows = op.rows; DB.applyOp(op); return; } }
     OB.push(op); DB.applyOp(op);
   }
@@ -107,7 +132,7 @@ window.SYNC = (() => {
           snap[d.t] = old; continue;
         }
         const ins = [];
-        for (const [kk, v] of cur) { const s = JSON.stringify(v.r); if (!old.has(kk) || v.o._new) ins.push([kk, v, s]); else if (old.get(kk) !== s) { queue({ t: d.t, kind: 'update', key: d.key, val: kk, row: v.r, omit: (d.newOmit || []).filter(c => c !== d.key) }); old.set(kk, s); } }
+        for (const [kk, v] of cur) { const s = JSON.stringify(v.r); if (!old.has(kk) || v.o._new) ins.push([kk, v, s]); else if (old.get(kk) !== s) { queue({ t: d.t, kind: 'update', key: d.key, val: kk, row: v.r, omit: (d.newOmit || []).filter(c => c !== d.key), ...(d.t === 'rondes' ? { patch: rPatch(old.get(kk), v.r) } : {}) }); old.set(kk, s); } }
         if (d.order) ins.sort((a, b) => d.order(a[1].o) - d.order(b[1].o));
         for (const [kk, v, s] of ins) { queue({ t: d.t, kind: 'insert', key: d.key, val: kk, row: v.r, omit: d.newOmit || [], wasNew: !!v.o._new }); delete v.o._new; old.set(kk, s); }
         if (!d.noDelete) { const dels = [...old.keys()].filter(kk => !cur.has(kk));
@@ -137,18 +162,27 @@ window.SYNC = (() => {
   async function flushOB() {
     if (flushing) return false; flushing = true; let adopted = false, sent = 0;
     try {
+      let tries = 0;
       while (OB.length) {
-        const r = await send(OB[0]);
+        authHit = false; const r = await send(OB[0]);
+        if (r === 'net' && authHit) { /* jeton expiré : on renouvelle la connexion puis on renvoie (2 essais) */
+          if (tries++ < 2) { try { await sb().auth.refreshSession(); } catch (e) { } continue; }
+          st.auth = true; st.offline = true; break; }
         if (r === 'net') { st.offline = true; break; }
+        tries = 0; st.auth = false;
         OB.shift(); sent++; if (r === 'adopt') adopted = true;
         if (sent % 10 === 0) await saveOB();
       }
-      if (!OB.length) { st.offline = false; st.last = new Date(); }
+      if (!OB.length) { st.offline = false; st.auth = false; st.last = new Date(); }
     } finally { await saveOB(); flushing = false; st.pending = OB.length; }
     if (!OB.length) DB.pumpUploads();
     return adopted;
   }
-  const NET = e => e && DB.isNet(e);
+  /* B3.27 : une connexion expirée (jeton JWT) n'est pas un refus : la modification reste en attente, on renouvelle la connexion et on renvoie */
+  const AUTHE = e => !!e && /jwt|expired|PGRST30[0-3]|not authenticated|invalid claim|token/i.test(String(e.message || '') + ' ' + String(e.code || '') + ' ' + String(e.hint || ''));
+  let authHit = false, curOp = null, REJ = [];
+  const NET = e => !!e && (DB.isNet(e) || (AUTHE(e) && (authHit = true)));
+  const saveREJ = () => DB.kv('kv', 'rejets:' + DB.uid(), REJ.map(o => ({ ...o })));
   function remapEq(tmp, id) {
     for (const o of OB) {
       if (o.row && String(o.row.equipement_id) === String(tmp)) o.row.equipement_id = id;
@@ -182,7 +216,7 @@ window.SYNC = (() => {
     const v = data && data[0] && data[0].valeur; if (isO(v)) r.valeur = { ...v, ...r.valeur };
   }
   async function send(op) {
-    markOp(op);
+    markOp(op); curOp = op;
     try {
       const d = D_(op.t), q = () => sb().from(op.t);
       if (op.kind === 'append') { const { error } = await q().insert(op.rows); if (NET(error)) return 'net'; if (error && !op.quiet) handle(error, op.t); return 'ok'; }
@@ -198,6 +232,8 @@ window.SYNC = (() => {
       if (op.kind === 'update') {
         const r = { ...op.row }; (op.omit || []).forEach(c => delete r[c]);
         if (op.t === 'parametres' && await mergePar(r) === 'net') return 'net';
+        if (op.t === 'rondes' && op.patch) { const g = await q().select(RJ.join(',')).eq(op.key, op.val); if (NET(g.error)) return 'net'; const srv = Array.isArray(g.data) ? g.data[0] : g.data;
+          if (!g.error && srv) { Object.assign(r, rApply(srv, op.patch)); const v = r.valeurs || {}; if (r.nb_valeurs != null) r.nb_valeurs = Math.max(+r.nb_valeurs || 0, Object.values(v).filter(x => x !== '' && x != null).length); } }
         const { data, error } = await q().update(r).eq(op.key, op.val).select(op.key); if (NET(error)) return 'net';
         if (error) handle(error, op.t); else if (!data.length) handle({ message: 'refusé par vos droits' }, op.t); return 'ok';
       }
@@ -230,13 +266,14 @@ window.SYNC = (() => {
     if (DB.isNet(e)) { st.offline = true; return true; }
     const msg = /row-level security|permission denied|42501/i.test(e.message + (e.code || '')) ? 'refusé par vos droits' : e.message;
     st.err.unshift({ t, msg, at: new Date().toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }) }); st.err = st.err.slice(0, 20);
-    (G ? G.toast : console.warn)(`Non enregistré (${t}) : ${msg}`); return true;
+    if (curOp && curOp.t === t && !curOp.quiet && !REJ.includes(curOp)) { REJ.push({ ...curOp, msg, at: new Date().toISOString() }); REJ = REJ.slice(-200); saveREJ(); }
+    (G ? G.toast : console.warn)(`Non enregistré (${t}) : ${msg} · gardé sur l'appareil (touchez l'indicateur en haut pour réessayer)`); return true;
   }
   function paint() {
     const el = document.getElementById('sync'); if (!el) return;
-    el.className = 'sync ' + (st.offline ? 'off' : st.err.length ? 'warn' : busy ? 'busy' : 'ok');
-    el.textContent = st.offline ? `Hors réseau · ${OB.length} en attente` : busy ? 'Enregistrement…' : st.err.length ? `⚠ ${st.err.length} refus` : st.last ? '✓ Enregistré ' + st.last.toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }) : '✓ À jour';
-    el.title = st.err.map(x => `${x.at} · ${x.t} : ${x.msg}`).join('\n');
+    el.className = 'sync ' + (st.offline ? 'off' : REJ.length || st.err.length ? 'warn' : busy ? 'busy' : 'ok');
+    el.textContent = st.auth ? `Reconnexion… · ${OB.length} en attente` : st.offline ? `Hors réseau · ${OB.length} en attente` : busy ? 'Enregistrement…' : REJ.length ? `⚠ ${REJ.length} non envoyé(s)` : st.err.length ? `⚠ ${st.err.length} refus` : st.last ? '✓ Enregistré ' + st.last.toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }) : '✓ À jour';
+    el.title = (st.auth ? 'Connexion expirée : renouvellement en cours, rien n\'est perdu.\n' : '') + (REJ.length ? 'Touchez pour voir les modifications non envoyées.\n' : '') + st.err.map(x => `${x.at} · ${x.t} : ${x.msg}`).join('\n'); el.style.cursor = REJ.length || st.err.length ? 'pointer' : '';
   }
   async function idle() { for (let n = 0; n < 300 && (busy || flushing); n++) await new Promise(r => setTimeout(r, 100)); }
   function resnap() { for (const d of T) { const m = current(d); snap[d.t] = new Map([...m].map(([kk, v]) => [kk, JSON.stringify(v.r)])); } MV = (G.OUT().MVT || []).length; }

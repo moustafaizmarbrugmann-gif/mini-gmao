@@ -15,7 +15,7 @@ window.RND = (() => {
   const TYPES = { text: 'Texte', number: 'Nombre', select: 'Liste', combo: 'Liste + saisie libre', checkbox: 'Case à cocher', textarea: 'Texte long', time: 'Heure', date: 'Date' };
   const EDIT = { none: 'Non (responsable uniquement)', day: 'Le jour même', friday: "Jusqu'au vendredi suivant", days: 'Pendant N jours' };
   const CALLC = [['heure', 'Heure', 'time'], ['bon', 'n° de bon', 'text'], ['tel', 'n° de tél.', 'text'], ['batiment', 'Bâtiment', 'bat'], ['probleme_solution', 'Problème et solution', 'textarea']];
-  const init = ctx => { C = ctx; ({ $, esc } = ctx); if (ctx.rcfg) { CFG = ctx.rcfg; ORIG = null; HIST.length = 0; HIST.push(...(ctx.hist || [])); seq = HIST.length; return; } ORIG = JSON.parse(JSON.stringify(C.D().rondes)); CFG = convert(ORIG); };
+  const init = ctx => { C = ctx; ({ $, esc } = ctx); if (ctx.rcfg) { CFG = ctx.rcfg; ORIG = null; HIST.length = 0; HIST.push(...(ctx.hist || [])); seq = HIST.length; bkClean(); return; } ORIG = JSON.parse(JSON.stringify(C.D().rondes)); CFG = convert(ORIG); };
   const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? null : n; };
   const fmt = n => String(Math.round(n * 100) / 100).replace('.', ',');
   const now = () => new Date().toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' });
@@ -162,16 +162,53 @@ window.RND = (() => {
     if (!e) { const lieu = (f.sections || []).find(x => x.lieu)?.lieu ?? null; e = C.addEqRaw({ nom, cat: 'Ronde', statut: 'Actif', lieu }); C.log('Équipement créé', nom); }
     return e;
   }
+  /* ---------- B3.27 : protection des saisies (hors réseau, connexion expirée, plusieurs appareils) ----------
+     Chaque champ est comparé à sa « base » (dernière valeur connue du serveur) : modifié ici → on le garde ; sinon → on prend la valeur du serveur.
+     Les saisies sont aussi copiées sur l'appareil (localStorage) jusqu'à la fin de la ronde, et remises si la ronde revient vide. */
+  const SEP = '\u0001', BK = 'gmao_rd_';
+  function FL(o) { const m = {}, put = (p, v) => { if (v !== undefined && v !== null && v !== '') m[p] = v; };
+    Object.entries(o.vals || {}).forEach(([k, v]) => put('v' + SEP + k, v)); Object.entries(o.ts || {}).forEach(([k, v]) => put('t' + SEP + k, v)); Object.entries(o.eq || {}).forEach(([k, v]) => put('e' + SEP + k, v));
+    (o.rows || []).forEach((r, j) => Object.entries(r || {}).forEach(([c, v]) => put('r' + SEP + j + SEP + c, v)));
+    Object.entries(o.appels || {}).forEach(([s0, a]) => (a || []).forEach((r, j) => Object.entries(r || {}).forEach(([c, v]) => put('a' + SEP + s0 + SEP + j + SEP + c, v)))); return m; }
+  function setP(d, p, v) { const [t, a, b, c] = p.split(SEP), del = v === undefined;
+    if (t === 'v' || t === 't' || t === 'e') { const o = t === 'v' ? (d.vals = d.vals || {}) : t === 't' ? (d.ts = d.ts || {}) : (d.eq = d.eq || {}); if (del) delete o[a]; else o[a] = v; return; }
+    if (t === 'r') { d.rows = d.rows || []; while (d.rows.length <= +a) d.rows.push({}); if (del) delete d.rows[+a][b]; else d.rows[+a][b] = v; return; }
+    if (t === 'a') { d.appels = d.appels || {}; const L = d.appels[a] = d.appels[a] || []; while (L.length <= +b) L.push({}); if (del) delete L[+b][c]; else L[+b][c] = v; } }
+  function refreshDraft(k, h) { const d = draft[k]; if (!d || !h || d.run !== h.id) return 0; d.base = d.base || {}; d.orig = d.orig || {}; const H = FL(h), L = FL(d); let n = 0;
+    new Set([...Object.keys(H), ...Object.keys(L), ...Object.keys(d.base)]).forEach(p => { const loc = L[p], b = d.base[p];
+      if (loc !== b && !(p in d.orig)) d.orig[p] = b === undefined ? null : b; /* valeur du serveur au moment de la saisie ici */
+      if (loc === b) { if (H[p] !== loc) { setP(d, p, H[p]); n++; } if (H[p] === undefined) delete d.base[p]; else d.base[p] = H[p]; }
+      else if (H[p] === loc) { if (loc === undefined) delete d.base[p]; else d.base[p] = loc; } });
+    return n; }
+  const bkSave = (k, h) => { try { const d = draft[k]; if (d && h) localStorage.setItem(BK + h.id, JSON.stringify({ form: k, at: Date.now(), L: FL(d), base: d.base || {}, orig: d.orig || {} })); } catch (e) { } };
+  const bkLoad = id => { try { return JSON.parse(localStorage.getItem(BK + id) || 'null'); } catch (e) { return null; } };
+  const bkDel = id => { try { localStorage.removeItem(BK + id); } catch (e) { } };
+  function bkClean() { try { Object.keys(localStorage).filter(x => x.startsWith(BK)).forEach(x => { const id = x.slice(BK.length), v = bkLoad(id), h = HIST.find(y => String(y.id) === id);
+    if (!v || Date.now() - (v.at || 0) > 3 * 864e5 || (HIST.length && h && h.etat !== 'En cours')) bkDel(id); }); } catch (e) { } }
   function fromRec(k, h) {
     const f = F(k); draft[k] = { date: h.date, tech: h.par, note: h.note || '', vals: { ...(h.vals || {}) }, ts: { ...(h.ts || {}) }, rows: (h.rows && h.rows.length ? h.rows : (f.layout === 'table' ? f.rows : [])).map(r => ({ ...r })), appels: JSON.parse(JSON.stringify(h.appels || {})), eq: { ...(h.eq || {}) }, edit: null, at: null, run: h.id };
     if (f.layout !== 'table') f.sections.filter(x => x.mode === 'appels').forEach(x => { const a = draft[k].appels[x.id] = draft[k].appels[x.id] || []; while (a.length < (x.lignes || 3)) a.push({}); });
+    const d = draft[k], H = FL(h); d.base = { ...H };
+    /* saisies gardées sur l'appareil et pas encore arrivées sur le serveur : on les remet */
+    const bk = bkLoad(h.id); let n = 0;
+    /* règle : un champ saisi ici est remis si le serveur ne l'a pas (vide) ou n'a pas changé depuis la saisie (pas modifié par quelqu'un d'autre) */
+    if (bk && h.etat === 'En cours') { d.orig = { ...(bk.orig || {}) }; Object.keys(d.orig).forEach(p => { const loc = (bk.L || {})[p], o = d.orig[p] === null ? undefined : d.orig[p];
+      if (loc !== H[p] && (H[p] === undefined || H[p] === o)) { setP(d, p, loc); n++; } }); }
+    if (n) setTimeout(() => { push(k); try { typeof SYNC !== 'undefined' && SYNC.run(); } catch (e) { } C.toast(`${n} valeur(s) saisie(s) sur cet appareil récupérée(s) et renvoyée(s)`); }, 50);
+    /* ronde perdue (refusée, annulée…) mais saisies gardées sur l'appareil : on propose de les reprendre dans la nouvelle ronde */
+    if (!bk && h.etat === 'En cours') { let orphan = null; try { orphan = Object.keys(localStorage).filter(x => x.startsWith(BK)).map(x => ({ id: x.slice(BK.length), v: bkLoad(x.slice(BK.length)) }))
+        .filter(o => o.v && o.v.form === k && o.id !== String(h.id) && Date.now() - (o.v.at || 0) < 18 * 36e5 && !HIST.some(y => String(y.id) === o.id && y.etat === 'En cours') && Object.keys(o.v.L || {}).some(p => p.startsWith('v' + SEP) || p.startsWith('r' + SEP) || p.startsWith('a' + SEP))).sort((x, y) => y.v.at - x.v.at)[0]; } catch (e) { }
+      if (orphan) setTimeout(() => { const t = new Date(orphan.v.at).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }); const H2 = FL(h), m = Object.entries(orphan.v.L || {}).filter(([p, v]) => /^[vrae]\u0001/.test(p) && H2[p] !== v && !/^v\u0001(nom|nom_rondeur|technicien|agent)$/i.test(p));
+        if (m.length && confirm(`${m.length} valeur(s) de « ${F(k)?.nom || k} » saisie(s) sur cet appareil à ${t} n'ont pas été enregistrées.\n\nOK = les reprendre dans cette ronde · Annuler = les oublier`)) { const d2 = draft[k]; if (d2 && d2.run === h.id) { m.forEach(([p, v]) => setP(d2, p, v)); push(k); try { typeof SYNC !== 'undefined' && SYNC.run(); } catch (e) { } C.toast(`${m.length} valeur(s) reprise(s)`); try { C.go('ronde', k, false); } catch (e) { } } }
+        bkDel(orphan.id); }, 300); }
   }
   /* la ronde en cours reçoit chaque saisie : elle est enregistrée sur le serveur et peut être reprise d'un autre appareil */
-  function push(k) { const d = draft[k]; if (!d || !d.run) return; const h = HIST.find(x => x.id === d.run); if (!h) return; const s0 = snap(k, {}); Object.assign(h, { date: d.date, par: d.tech, note: d.note, vals: s0.vals, ts: s0.ts, rows: s0.rows, appels: s0.appels, eq: s0.eq, nf: s0.nf, total: s0.total }); }
+  function push(k) { const d = draft[k]; if (!d || !d.run) return; const h = HIST.find(x => x.id === d.run); if (!h) return; refreshDraft(k, h); const s0 = snap(k, {}); Object.assign(h, { date: d.date, par: d.tech, note: d.note, vals: s0.vals, ts: s0.ts, rows: s0.rows, appels: s0.appels, eq: s0.eq, nf: s0.nf, total: s0.total }); bkSave(k, h); }
   function attachRun(k) {
     const d0 = draft[k]; if (d0 && d0.edit) return null;
     let h = d0 && d0.run && HIST.find(x => x.id === d0.run && x.etat === 'En cours');
-    if (!h) { if (d0 && d0.run) delete draft[k]; h = runAny(k); if (h) fromRec(k, h); }
+    if (h) refreshDraft(k, h); /* valeurs saisies ailleurs : affichées, sans toucher à ce qui est modifié ici */
+    if (!h) { if (d0 && d0.run) { if (!HIST.some(x => x.id === d0.run)) bkSave(k, { id: d0.run }); delete draft[k]; } h = runAny(k); if (h) fromRec(k, h); }
     if (!h) return null; const s0 = stateOf(h);
     if (s0 === 'Terminée') { finalize(h, true); return null; }
     if (s0 === 'Annulée') { h.etat = 'Annulée'; delete draft[k]; C.log('Ronde annulée', `${h.ref} · intervention annulée`); return null; }
@@ -200,7 +237,7 @@ window.RND = (() => {
     const i = intOf(h);
     if (i && !auto) { const x = i.sessions.at(-1); if (x && !x.fin) x.fin = Date.now(); if (!/^Réalis|^Clôtur/.test((i.etat && i.etat[0]) || '')) { i.etat = ['Réalisée', 's-real']; i.real = C.iso(C.TODAY); } }
     C.log('Ronde terminée', `${h.ref} · ${f.nom} · ${h.nf}/${h.total}${h.alerts.length ? ' · ' + h.alerts.length + ' hors seuil' : ''}${auto ? ' · terminée depuis l\'intervention' : ''}`);
-    if (draft[h.form] && draft[h.form].run === h.id) delete draft[h.form];
+    if (draft[h.form] && draft[h.form].run === h.id) delete draft[h.form]; bkDel(h.id);
     if (!auto) { C.toast(`${h.ref} terminée${i ? ' · ' + C.intCode(i) + ' réalisée' : ''}${h.alerts.length ? ' · ' + h.alerts.length + ' anomalie(s)' : ''}`); C.go('ronde', h.id, false); }
   }
   function runBar(h, rs, ed0) {

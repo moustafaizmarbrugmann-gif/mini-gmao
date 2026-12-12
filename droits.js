@@ -13,7 +13,9 @@ window.DR = (() => {
     { k: 'eq', l: 'Équipements', parts: [P('fiche', 'Fiches', 'eq', V4), P('doc', 'Photos et documents', 'eq', 'vas'), P('rem', 'Remarques', 'eq', V4), P('hist', 'Historique', 'eq', 'v')] },
     { k: 'int', l: 'Interventions', parts: [P('cor', 'Correctifs', 'int', V4), P('prev', 'Préventifs', 'int', V4), P('plans', 'Plans de travail', 'plans', V4), P('temps', 'Temps passé (pointer)', 'int', V4),
       P('valid', 'Validation et clôture', 'valid', 'v', [['close', 'Clôturer', 2], ['refuse', 'Renvoyer au technicien', 2], ['cancel', 'Annuler / rétablir', 2]]), P('anom', 'Anomalies', 'anom', V4), P('pdf', 'Rapport PDF', 'int', 'v')] },
-    { k: 'plan', l: 'Planning', parts: [P('jour', 'Jour / semaine', 'plan', V4), P('equipe', 'Équipe', 'plan', V4), P('annuel', 'Vue annuelle', 'plan', V4), P('ot', 'Ordres de travail', 'plan', V4), P('conges', 'Congés (tout le monde peut demander pour soi)', 'plan', 'v', [['autres', 'Encoder pour une autre personne', 2], ['val', 'Valider / refuser', 2], ['tout', 'Voir les congés de tout le monde', 2], ['soldes', 'Soldes et réglages', 3]])] },
+    { k: 'plan', l: 'Planning', parts: [P('jour', 'Jour / semaine', 'plan', V4), P('equipe', 'Équipe', 'plan', V4), P('annuel', 'Vue annuelle', 'plan', V4), P('ot', 'Ordres de travail', 'plan', V4)] },
+    { k: 'conges', l: 'Congés', parts: [P('mes', 'Mes congés (demander pour soi)', 'conges', 'v'), P('val', 'Validation (ses personnes dans la ligne hiérarchique de l\'organigramme, ou valideur coché dans la fiche)', 'conges', 'v', [['ok', 'Valider / refuser', 2]]),
+      P('enc', 'Encoder pour une autre personne', 'conges', 'v', [['ok', 'Encoder', 2]]), P('tout', 'Voir les congés de tout le monde', 'conges', 'v'), P('sol', 'Soldes et réglages', 'conges', 'vm', [], { min: 3 })] },
     { k: 'ronde', l: 'Rondes', parts: [P('rel', 'Relevés', 'ronde', V4, [['start', 'Démarrer', 2], ['take', 'Reprendre la ronde d\'un autre', 2], ['finish', 'Terminer', 2], ['fix', 'Corriger une ronde terminée', 3]], { lv: { s: 4 } }),
       P('hist', 'Historique', 'ronde', 'v', [['print', 'Imprimer', 1], ['blank', 'Fiches vierges', 1], ['export', 'Export Excel / CSV', 1]]),
       P('ana', 'Analyses', 'ronde', 'v', [['vue', 'Enregistrer une vue', 1], ['pub', 'Publier une vue partagée', 3]]), P('etat', 'État des rondes', 'ronde', 'v'), P('param', 'Paramétrage (champs, seuils, consignes)', 'param', V4)] },
@@ -129,5 +131,14 @@ window.DR = (() => {
   }
   const openOf = root => [...(root?.querySelectorAll('details.drt[open]') || [])].map(d => d.dataset.drt);
   const nEx = u => Object.keys(persG(u)).filter(k => overOk(persG(u)[k])).length;
-  return { TREE, PART, init, can: canU, lvl: lvlU, treeHTML, click, setFin, migrate, resetProf, openOf, nEx, label, derivePers, deriveProf };
+  /* B3.29 : cadre « Congés » séparé du Planning — on recopie une fois les anciennes cases plan.conges.* (tout le monde garde « Mes congés ») */
+  function migrateConges(USERS) {
+    let ch = false; const MAP = [['plan.conges.val', ['conges.val.v', 'conges.val.ok']], ['plan.conges.autres', ['conges.enc.v', 'conges.enc.ok']], ['plan.conges.tout', ['conges.tout.v']], ['plan.conges.soldes', ['conges.sol.v', 'conges.sol.m']]];
+    Object.keys(C.PROF()).forEach(code => { if (code === 'admin') return; const pr = C.PROF()[code]; if (!pr.d._g) return; const G = pr.d._g; if (Object.keys(G).some(k => k === 'conges' || k.startsWith('conges.'))) return;
+      G['conges.mes.v'] = true; MAP.forEach(([o, ks]) => { if (G[o] === true) ks.forEach(k => G[k] = true); }); deriveProf(code); ch = true; }); /* seules les cases cochées explicitement sont recopiées */
+    USERS.forEach(u => { if (u.role === 'admin') return; const G = (u.over || {})._g; if (!G || Object.keys(G).some(k => k.startsWith('conges.'))) return; let any = false;
+      MAP.forEach(([o, ks]) => { const x = G[o]; if (x) { ks.forEach(k => G[k] = { v: x.v, fin: x.fin || null }); any = true; } }); if (any) { derivePers(u); ch = true; } });
+    return ch;
+  }
+  return { TREE, PART, init, can: canU, lvl: lvlU, treeHTML, click, setFin, migrate, migrateConges, resetProf, openOf, nEx, label, derivePers, deriveProf };
 })();

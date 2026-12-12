@@ -27,7 +27,7 @@ window.PLAN = (() => {
   const dispo = (tech, d) => { const h = window.PRS && PRS.ready() ? PRS.hoursOf(tech, d) : null; if (h != null) return h; const k = new Date(d + 'T00:00').getDay(); return k && k < 6 ? DISPO : 0; };
   const pct = (h, dp) => dp ? Math.round(h / dp * 100) : (h ? 999 : 0);
 
-  function init(ctx) { C = ctx; ({ $, esc, iso, TODAY, toast } = ctx); if (!st.day) { st.day = iso(TODAY); st.mode = innerWidth < 700 ? 'jour' : 'semaine'; } }
+  function init(ctx) { C = ctx; ({ $, esc, iso, TODAY, toast } = ctx); if (!st.day) { st.day = iso(TODAY); st.mode = 'equipe'; st.view = 'cases'; st.per = 'semaine'; } }
 
   /* ---------- rendu ---------- */
   function card(i) {
@@ -60,49 +60,58 @@ window.PLAN = (() => {
   /* paramètres passés à la grille des prestations */
   let lastDays = [];
   /* B3.25 : boutons « liste À planifier » et « Agrandir » dans toutes les vues du planning (mémorisés sur l'appareil) */
-  const VB = annual => `${annual ? '' : `<button class="btn sec" data-pbk aria-pressed="${!!st.hideBk}" title="Afficher / masquer la liste À planifier">${st.hideBk ? '▶ Afficher À planifier' : '◀ Masquer la liste'}</button>`}<button class="btn sec" data-pfull aria-pressed="${!!st.full}" title="Agrandir : masque le menu de gauche">${st.full ? '⤡ Réduire' : '⛶ Agrandir'}</button>`;
+  const VB = annual => `${annual || true ? '' : `<button class="btn sec" data-pbk aria-pressed="${!!st.hideBk}" title="Afficher / masquer la liste À planifier">${st.hideBk ? '▶ Afficher À planifier' : '◀ Masquer la liste'}</button>`}<button class="btn sec" data-pfull aria-pressed="${!!st.full}" title="Agrandir : masque le menu de gauche">${st.full ? '⤡ Réduire' : '⛶ Agrandir'}</button>`;
   const toggleFull = () => { st.full = !st.full; try { localStorage.setItem('gmao_plfull', st.full ? '1' : ''); } catch (e) { } };
   /* B3.24 : retirer du planning = date, heure et techniciens effacés ; l'intervention revient dans « À planifier » */
   const unplan = i => { i.plan = null; i.cin = null; i.t1 = null; i.t2 = null; };
   const PP = days => { lastDays = days; const O = window.PRS && PRS.orderTechs ? PRS.orderTechs(TECHS()) : { techs: TECHS() }; return { days, techs: O.techs, groups: O.groups, allTechs: TECHS(), unplan, on, canPlan: can(), canEdit: !!window.can && window.can('plan.equipe.m'), rondes: d => window.RND && RND.assignInfo ? RND.assignInfo(d) : [], forms: window.RND && RND.formsInfo ? RND.formsInfo() : [], sousTraitance: d => C.stOn ? C.stOn(d) : [], openDay: (t, d) => { st.tech = t; st.day = d; st.mode = 'jour'; render(); }, rer: () => render() }; };
   function render() {
+    /* B3.31 : un seul écran Planning — Affichage (Cases / Chronologie) × Période (Jour / Semaine / Mois / Année) ; le Plan annuel reste à part */
+    const okCases = window.can(PK('equipe')) && !!window.PRS, okChrono = window.can(PK('jour'));
+    if (st.mode !== 'annuel') { if (!st.view) st.view = st.mode === 'equipe' ? 'cases' : 'chrono'; if (st.view === 'cases' && !okCases) st.view = 'chrono'; if (st.view === 'chrono' && !okChrono && okCases) st.view = 'cases';
+      if (!st.per) st.per = st.mode === 'jour' ? 'jour' : 'semaine';
+      if (st.view === 'chrono') { if (!['jour', 'semaine'].includes(st.per)) st.per = 'semaine'; st.mode = st.per; } else { st.mode = 'equipe'; if (window.PRS) PRS.st.span = st.per; } }
     if (!window.can(PK(st.mode))) { const f = ['jour', 'semaine', 'equipe', 'annuel'].find(m => window.can(PK(m))); if (f) st.mode = f; }
     const mon = monday(st.day), N = st.we || st.mode === 'equipe' ? 7 : 5, week = [...Array(N)].map((_, k) => addD(mon, k));
     const span = st.mode === 'equipe' && window.PRS ? PRS.st.span : 'semaine', m0 = st.day.slice(0, 8) + '01', nM = new Date(+st.day.slice(0, 4), +st.day.slice(5, 7), 0).getDate(), month = [...Array(nM)].map((_, k) => addD(m0, k));
     const y0 = st.day.slice(0, 4) + '-01-01', nY = (+st.day.slice(0, 4) % 4 === 0 && (+st.day.slice(0, 4) % 100 !== 0 || +st.day.slice(0, 4) % 400 === 0)) ? 366 : 365, year = [...Array(nY)].map((_, k) => addD(y0, k));
-    const span_days = span === 'annee' ? year : span === 'mois' ? month : week;
+    const span_days = span === 'annee' ? year : span === 'mois' ? month : span === 'jour' ? [st.day] : week;
     const days = st.mode === 'jour' ? [st.day] : week;
     const B = backlog(), cats = [...new Set(open().map(i => i.eq?.cat || 'COR'))], bats = [...new Set(open().map(i => i.eq?.bat).filter(Boolean))].sort();
-    const step = st.mode === 'jour' ? 1 : span === 'mois' ? 'm' : span === 'annee' ? 'y' : 7;
-    const title = span === 'annee' ? 'Année ' + st.day.slice(0, 4) : span === 'mois' ? new Date(m0 + 'T00:00').toLocaleDateString('fr-BE', { month: 'long', year: 'numeric' }) : st.mode === 'jour' ? lab(st.day, { weekday: 'long', day: 'numeric', month: 'long' }) : `Semaine ${C.isoWeek(new Date(mon + 'T00:00'))} · ${lab(week[0], { day: '2-digit', month: '2-digit' })} – ${lab(week[N - 1], { day: '2-digit', month: '2-digit' })}`;
+    const step = st.mode === 'jour' || (st.mode === 'equipe' && span === 'jour') ? 1 : span === 'mois' ? 'm' : span === 'annee' ? 'y' : 7;
+    const title = span === 'annee' ? 'Année ' + st.day.slice(0, 4) : span === 'mois' ? new Date(m0 + 'T00:00').toLocaleDateString('fr-BE', { month: 'long', year: 'numeric' }) : st.mode === 'jour' || span === 'jour' ? lab(st.day, { weekday: 'long', day: 'numeric', month: 'long' }) : `Semaine ${C.isoWeek(new Date(mon + 'T00:00'))} · ${lab(week[0], { day: '2-digit', month: '2-digit' })} – ${lab(week[N - 1], { day: '2-digit', month: '2-digit' })}`;
     const wkH = st.mode === 'semaine' ? week.reduce((s, d) => s + load(st.tech, d), 0) : 0, wkD = st.mode === 'semaine' ? week.reduce((s, d) => s + dispo(st.tech, d), 0) : 0;
     if (st.hideBk == null) { try { st.hideBk = localStorage.getItem('gmao_hidebk') === '1'; } catch (e) { st.hideBk = false; } }
     if (window.PRS) PRS.keep();
     if (st.full == null) { try { st.full = localStorage.getItem('gmao_plfull') === '1'; } catch (e) { st.full = false; } } if (window.PRS) PRS.st.full = st.full;
     document.body.classList.add('plwide'); document.body.classList.toggle('plfull', !!st.full);
     $('#main').innerHTML = `<h1>Planning</h1>
-    <div class="tabs">${[['jour', 'Jour'], ['semaine', 'Semaine'], ['equipe', 'Équipe'], ['annuel', 'Vue annuelle']].filter(([k]) => window.can(PK(k))).map(([k, l]) => `<button data-pm="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="tabs">${okCases || okChrono ? `<button data-pm="plan" class="${st.mode !== 'annuel' ? 'on' : ''}">Planning</button>` : ''}${window.can(PK('annuel')) ? `<button data-pm="annuel" class="${st.mode === 'annuel' ? 'on' : ''}">Plan annuel</button>` : ''}</div>
     ${st.mode === 'annuel' ? '' : `<div class="row" style="margin-top:12px">
       ${(window.TEAMS && TEAMS.all().length) || (window.mineNames && window.mineNames().length) ? `<select id="pteam" class="who" style="max-width:none"><option value="">Toutes les équipes</option>${window.mineNames && window.mineNames().length ? `<option value="__mine" ${st.team === '__mine' ? 'selected' : ''}>Mes collaborateurs (${window.mineNames().length})</option>` : ''}${(window.TEAMS ? TEAMS.all() : []).filter(t => t.actif).map(t => `<option value="${t.id}" ${t.id === st.team ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>` : ''}
       ${st.mode !== 'equipe' ? `<select id="ptech" class="who" style="max-width:none">${TECHS().map(t => `<option ${t === st.tech ? 'selected' : ''}>${esc(t)}</option>`).join('')}${window.PERS?.techPairs ? PERS.techPairs([st.tech]).filter(x => x[0] !== x[1]).map(([n, l]) => `<option value="${esc(n)}" ${n === st.tech ? 'selected' : ''} style="font-style:italic">${esc(l)}</option>`).join('') : ''}</select>` : ''}
       <button class="btn sec" data-pn="${step === 'm' ? '-m' : step === 'y' ? '-y' : -step}" aria-label="Précédent">←</button><button class="btn sec" data-pn="0">Aujourd'hui</button><button class="btn sec" data-pn="${step}" aria-label="Suivant">→</button>
       <input type="date" id="pdate" value="${st.day}" style="min-height:46px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--card)">
-      ${st.mode === 'semaine' ? `<label class="row" style="min-height:44px"><input type="checkbox" id="pwe" ${st.we ? 'checked' : ''} style="width:20px;height:20px"> week-end</label>` : ''}${st.mode === 'equipe' && window.PRS ? `<div class="tg" role="group" aria-label="Période"><button data-pspan="semaine" class="${span === 'semaine' ? 'on' : ''}">Semaine</button><button data-pspan="mois" class="${span === 'mois' ? 'on' : ''}">Mois</button><button data-pspan="annee" class="${span === 'annee' ? 'on' : ''}">Année</button></div>` : ''}${VB()}<span class="sp"></span><button class="btn sec" data-pprint>🖨 Imprimer (PDF)</button></div><div id="pdfmsg"></div>
+      ${st.mode === 'semaine' ? `<label class="row" style="min-height:44px"><input type="checkbox" id="pwe" ${st.we ? 'checked' : ''} style="width:20px;height:20px"> week-end</label>` : ''}<div class="tg" role="group" aria-label="Affichage">${okCases ? `<button data-pview="cases" class="${st.view === 'cases' ? 'on' : ''}" title="Grille personnes × jours">▦ Cases</button>` : ''}${okChrono ? `<button data-pview="chrono" class="${st.view === 'chrono' ? 'on' : ''}" title="Blocs horaires, glisser-déposer">⏱ Chronologie</button>` : ''}</div>
+      <div class="tg" role="group" aria-label="Période">${[['jour', 'Jour'], ['semaine', 'Semaine'], ['mois', 'Mois'], ['annee', 'Année']].filter(([k]) => st.view === 'cases' || ['jour', 'semaine'].includes(k)).map(([k, l]) => `<button data-pper="${k}" class="${st.per === k ? 'on' : ''}">${l}</button>`).join('')}</div>${VB()}<span class="sp"></span><button class="btn sec" data-pprint>🖨 Imprimer (PDF)</button></div><div id="pdfmsg"></div>
     <h2 style="margin-top:12px">${esc(title)}${st.mode === 'semaine' ? ` <span class="mut" style="font-size:15px;font-weight:400">· ${esc(st.tech)} · ${fmtH(wkH)} / ${fmtH(wkD)} (${pct(wkH, wkD)} %)</span>` : ''}</h2>
-    ${can() ? '<p class="mut">Glissez une intervention avec sa poignée ⠿ vers une heure de la grille. Glissez un bloc pour le déplacer, ou vers la liste pour le retirer. Tirez le bord haut ou bas d\'un bloc pour changer l\'heure ou la durée (crans de 15 min). Double-cliquez (double-tap) pour la paramétrer.</p>' : '<div class="alert w">Lecture seule : la planification est réservée aux profils autorisés.</div>'}
-    <div class="pl${st.hideBk ? ' nobk' : ''}"><aside class="pbk" data-backlog="1"><div class="row"><h3>À planifier (${B.length})</h3></div>
+    ${st.mode === 'equipe' ? '<p class="mut">Double-cliquez un jour (ou un nom) pour ouvrir sa chronologie.</p>' : can() ? '<p class="mut">Glissez une intervention avec sa poignée ⠿ vers une heure de la grille. Glissez un bloc pour le déplacer, ou vers la liste pour le retirer. Tirez le bord haut ou bas d\'un bloc pour changer l\'heure ou la durée (crans de 15 min). Double-cliquez (double-tap) pour la paramétrer.</p>' : '<div class="alert w">Lecture seule : la planification est réservée aux profils autorisés.</div>'}
+    <div class="pl${st.hideBk ? ' nobk' : ''}">${st.hideBk ? `<button class="pbk-mini" data-pbk aria-label="Afficher la liste À planifier" title="Afficher la liste À planifier"><span>▶</span><b>À planifier (${B.length})</b></button>` : ''}<aside class="pbk" data-backlog="1"><div class="row" style="align-items:center"><h3 style="margin:0">À planifier (${B.length})</h3><span class="sp"></span><button class="pbk-x" data-pbk aria-label="Masquer la liste À planifier" title="Masquer la liste">◀</button></div>
       <details class="pf" ${innerWidth >= 900 || st.q || st.cat || st.bat || st.only !== 'tous' ? 'open' : ''}><summary>Filtres</summary><div class="filters" style="grid-template-columns:1fr 1fr;margin-top:6px"><input id="pq" placeholder="Rechercher" value="${esc(st.q)}" style="grid-column:1/-1"><select id="pcat"><option value="">Catégorie</option>${cats.map(c => `<option ${c === st.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><select id="pbat"><option value="">Bâtiment</option>${bats.map(c => `<option ${c === st.bat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><select id="ponly" style="grid-column:1/-1"><option value="tous">Toutes</option><option value="retard" ${st.only === 'retard' ? 'selected' : ''}>En retard (à replanifier)</option><option value="new" ${st.only === 'new' ? 'selected' : ''}>Jamais planifiées</option><option value="attr" ${st.only === 'attr' ? 'selected' : ''}>Attribuées (technicien, sans date)</option></select></div></details>
       <div class="pbl">${B.slice(0, 60).map(card).join('')}${B.length > 60 ? `<p class="mut">60 premières sur ${B.length} · affinez les filtres</p>` : ''}</div></aside>
     <section>${st.mode === 'equipe' ? (window.PRS ? (P0 => PRS.toolbar(P0) + PRS.grid(span_days, P0.techs, P0))(PP(span_days)) + '<p class="mut">Souris : clic = une case, clic maintenu + glisser = plage, Ctrl + clic = ajouter / retirer, Maj + clic = jusqu\'à cette case, clic droit = anneau, Ctrl+Z / Ctrl+Y = annuler / rétablir, Suppr = effacer. Tablette : toucher = une case, toucher une case sélectionnée puis glisser = plage, bouton Multi = ajouter / retirer, appui long = anneau. Un nom ou un jour sélectionne toute la colonne ou la ligne.</p>' : team(week) + '<p class="mut">Déposez une intervention dans une case : elle est placée au premier horaire libre de la journée. Touchez une case pour ouvrir la journée du technicien.</p>') : grid(days)}
     <div class="formula" style="margin-top:12px">Charge = Σ durées planifiées ÷ disponibilité · ex. 4 h + 0,75 h + 1,5 h = 6,25 h ÷ ${fmtH(DISPO)} = 82 % · au-delà de 100 % la case passe en rouge</div></section></div>`}`;
     if (st.mode === 'equipe' && window.PRS) PRS.after();
-    if (st.mode === 'annuel') { C.annual(); const h = $('#main h1'); h.insertAdjacentHTML('afterend', `<div class="row" style="justify-content:flex-end;margin:-4px 0 6px">${VB(true)}</div><div class="tabs">${[['jour', 'Jour'], ['semaine', 'Semaine'], ['equipe', 'Équipe'], ['annuel', 'Vue annuelle']].filter(([k]) => window.can(PK(k))).map(([k, l]) => `<button data-pm="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`); $('#main').onclick = ev => { if (ev.target.closest('[data-pfull]')) { toggleFull(); return render(); } const b = ev.target.closest('[data-pm]'); if (b) { st.mode = b.dataset.pm; render(); } }; $('#main').onpointerdown = null; return; }
+    if (st.mode === 'annuel') { C.annual(); const h = $('#main h1'); h.insertAdjacentHTML('afterend', `<div class="row" style="justify-content:flex-end;margin:-4px 0 6px">${VB(true)}</div><div class="tabs">${okCases || okChrono ? `<button data-pm="plan" class="${st.mode !== 'annuel' ? 'on' : ''}">Planning</button>` : ''}${window.can(PK('annuel')) ? `<button data-pm="annuel" class="${st.mode === 'annuel' ? 'on' : ''}">Plan annuel</button>` : ''}</div>`); $('#main').onclick = ev => { if (ev.target.closest('[data-pfull]')) { toggleFull(); return render(); } const b = ev.target.closest('[data-pm]'); if (b) { st.mode = b.dataset.pm === 'plan' ? (st.view === 'chrono' ? st.per : 'equipe') : b.dataset.pm; render(); } }; $('#main').onpointerdown = null; return; }
     bind();
   }
 
   /* ---------- glisser-déposer (souris et tactile) ---------- */
   let drag = null, lastTap = {}, selId = null;
   function bind() {
+    /* double clic sur un jour (ou un nom) de la grille Cases : ouvre la chronologie */
+    $('#main').ondblclick = ev => { const r = ev.target.closest('.prs-grid [data-prs-row]'), c = ev.target.closest('.prs-grid [data-prs-col]'); if (!r && !c) return;
+      if (r) { st.day = r.dataset.prsRow; st.per = 'jour'; } else { st.tech = c.dataset.prsCol; st.per = 'semaine'; } st.view = 'chrono'; if (window.PRS) PRS.st.sel.clear(); render(); };
     const M = $('#main');
     const ch = (id, f) => { const e = $('#' + id); if (e) e.onchange = () => { f(e); render(); }; };
     ch('pteam', e => { st.team = e.value; const T = TECHS(); if (T.length && !T.includes(st.tech)) st.tech = T[0]; }); ch('ptech', e => st.tech = e.value); ch('pdate', e => st.day = e.value || iso(TODAY)); ch('pwe', e => st.we = e.checked);
@@ -113,18 +122,20 @@ window.PLAN = (() => {
       if (dz) { const blk = dz.closest('[data-pi]'); const i = C.INT().find(x => x.id === blk.dataset.pi); const s0 = start(i); const h = Math.max(0.5, Math.min(dur(i) + +dz.dataset.dur, (H1 - s0) / 60)); if (h === dur(i)) return; i.h = h; selId = i.id; toast(`Durée : ${fmtH(h)} (${hhmm(s0)}–${hhmm(s0 + h * 60)})`); return render(); }
       if (ev.target.closest('[data-pprint]')) return printWeek();
       const sp = ev.target.closest('[data-pspan]'); if (sp) { PRS.st.span = sp.dataset.pspan; PRS.st.sel.clear(); return render(); }
+      const pv = ev.target.closest('[data-pview]'); if (pv) { st.view = pv.dataset.pview; if (window.PRS) PRS.st.sel.clear(); return render(); }
+      const pp = ev.target.closest('[data-pper]'); if (pp) { st.per = pp.dataset.pper; if (window.PRS) PRS.st.sel.clear(); return render(); }
       if (ev.target.closest('[data-pbk]')) { st.hideBk = !st.hideBk; try { localStorage.setItem('gmao_hidebk', st.hideBk ? '1' : ''); } catch (e) { } return render(); }
       if (ev.target.closest('[data-pfull]')) { toggleFull(); return render(); }
       if (st.mode === 'equipe' && window.PRS && PRS.handle(ev, PP(lastDays), render)) return;
       const b = ev.target.closest('[data-pm],[data-pn],[data-pi],[data-cell]'); if (!b) return;
-      if (b.dataset.pm) { st.mode = b.dataset.pm; return render(); }
+      if (b.dataset.pm) { if (b.dataset.pm === 'plan') { st.mode = st.view === 'chrono' ? st.per : 'equipe'; } else st.mode = b.dataset.pm; return render(); }
       if (b.dataset.pn) { const v = b.dataset.pn; if (v === 'y' || v === '-y') { st.day = (+st.day.slice(0, 4) + (v === 'y' ? 1 : -1)) + st.day.slice(4); } else if (v === 'm' || v === '-m') { const x = new Date(st.day.slice(0, 8) + '01T00:00'); x.setMonth(x.getMonth() + (v === 'm' ? 1 : -1)); st.day = iso(x); } else { const n = +v; st.day = n ? addD(st.day, n) : iso(TODAY); } return render(); }
       if (b.dataset.pi) { // double clic (ou double tap) : ouvre le détail ; simple clic : sélectionne
         const t = Date.now(), id = b.dataset.pi;
         if (lastTap.id === id && t - lastTap.t < 400) { lastTap = {}; return detail(C.INT().find(i => i.id === id)); }
         lastTap = { id, t }; selId = id; document.querySelectorAll('.sel').forEach(e => e.classList.remove('sel')); b.classList.add('sel'); return;
       }
-      if (b.dataset.cell) { if (b.closest('.prs-grid')) return; st.tech = b.dataset.tech; st.day = b.dataset.day; st.mode = 'jour'; render(); }
+      if (b.dataset.cell) { if (b.closest('.prs-grid')) return; st.tech = b.dataset.tech; st.day = b.dataset.day; st.view = 'chrono'; st.per = 'jour'; render(); }
     };
     M.onpointerdown = ev => {
       if (!can() || ev.button > 0) return;

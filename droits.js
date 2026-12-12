@@ -14,8 +14,13 @@ window.DR = (() => {
     { k: 'int', l: 'Interventions', parts: [P('cor', 'Correctifs', 'int', V4), P('prev', 'Préventifs', 'int', V4), P('plans', 'Plans de travail', 'plans', V4), P('temps', 'Temps passé (pointer)', 'int', V4),
       P('valid', 'Validation et clôture', 'valid', 'v', [['close', 'Clôturer', 2], ['refuse', 'Renvoyer au technicien', 2], ['cancel', 'Annuler / rétablir', 2]]), P('anom', 'Anomalies', 'anom', V4), P('pdf', 'Rapport PDF', 'int', 'v')] },
     { k: 'plan', l: 'Planning', parts: [P('jour', 'Jour / semaine', 'plan', V4), P('equipe', 'Équipe', 'plan', V4), P('annuel', 'Vue annuelle', 'plan', V4), P('ot', 'Ordres de travail', 'plan', V4)] },
-    { k: 'conges', l: 'Congés', parts: [P('mes', 'Mes congés (demander pour soi)', 'conges', 'v'), P('val', 'Validation (ses personnes dans la ligne hiérarchique de l\'organigramme, ou valideur coché dans la fiche)', 'conges', 'v', [['ok', 'Valider / refuser', 2]]),
-      P('enc', 'Encoder pour une autre personne', 'conges', 'v', [['ok', 'Encoder', 2]]), P('tout', 'Voir les congés de tout le monde', 'conges', 'v'), P('sol', 'Soldes et réglages', 'conges', 'vm', [], { min: 3 })] },
+    { k: 'conges', l: 'Congés', parts: [P('mes', 'Onglet « Mes congés » (demander pour soi)', 'conges', 'v'),
+      P('val', 'Onglet « À valider » (ses personnes dans la ligne hiérarchique, ou valideur coché dans la fiche)', 'conges', 'v', [['ok', 'Valider / refuser', 2]]),
+      P('cal', 'Onglet « Calendrier »', 'conges', 'v', [['moi', 'Voir ses congés', 1], ['equipe', 'Voir son équipe (collègues directs)', 1], ['resp', 'Voir ses responsables', 1], ['tous', 'Voir les autres équipes', 1]]),
+      P('tous', 'Onglet « Toutes les demandes »', 'conges', 'v'),
+      P('enc', 'Encoder pour une autre personne', 'conges', 'v', [['ok', 'Encoder', 2]]),
+      P('sol', 'Onglet « Soldes »', 'conges', 'v', [['moi', 'Voir son solde', 1], ['equipe', 'Voir son équipe', 1], ['tous', 'Voir tout le monde', 1], ['m', 'Modifier les soldes', 3]]),
+      P('reg', 'Onglet « Réglages »', 'conges', 'v', [['m', 'Modifier les réglages', 3]])] },
     { k: 'ronde', l: 'Rondes', parts: [P('rel', 'Relevés', 'ronde', V4, [['start', 'Démarrer', 2], ['take', 'Reprendre la ronde d\'un autre', 2], ['finish', 'Terminer', 2], ['fix', 'Corriger une ronde terminée', 3]], { lv: { s: 4 } }),
       P('hist', 'Historique', 'ronde', 'v', [['print', 'Imprimer', 1], ['blank', 'Fiches vierges', 1], ['export', 'Export Excel / CSV', 1]]),
       P('ana', 'Analyses', 'ronde', 'v', [['vue', 'Enregistrer une vue', 1], ['pub', 'Publier une vue partagée', 3]]), P('etat', 'État des rondes', 'ronde', 'v'), P('param', 'Paramétrage (champs, seuils, consignes)', 'param', V4)] },
@@ -140,5 +145,17 @@ window.DR = (() => {
       MAP.forEach(([o, ks]) => { const x = G[o]; if (x) { ks.forEach(k => G[k] = { v: x.v, fin: x.fin || null }); any = true; } }); if (any) { derivePers(u); ch = true; } });
     return ch;
   }
-  return { TREE, PART, init, can: canU, lvl: lvlU, treeHTML, click, setFin, migrate, migrateConges, resetProf, openOf, nEx, label, derivePers, deriveProf };
+  /* B3.31 : droits Congés par onglet et par portée ; recopie depuis B3.29 (une seule fois par profil) */
+  function migrateConges2(USERS) {
+    let ch = false; const DER = G => { if (Object.keys(G).some(k => k.startsWith('conges.cal') || k.startsWith('conges.reg'))) return false; let any = false; const on = k => G[k] && (G[k] === true || G[k].v === true), put = (k, src) => { G[k] = src === true ? true : { v: true, fin: src.fin || null }; any = true; };
+      if (on('conges.mes.v')) { put('conges.sol.v', G['conges.mes.v']); put('conges.sol.moi', G['conges.mes.v']); }
+      if (on('conges.val.ok') || on('conges.enc.ok')) { const s = G['conges.val.ok'] || G['conges.enc.ok']; ['conges.cal.v', 'conges.cal.moi', 'conges.cal.equipe', 'conges.cal.resp'].forEach(k => put(k, s)); }
+      if (on('conges.tout.v')) { ['conges.tous.v', 'conges.cal.v', 'conges.cal.tous', 'conges.cal.moi', 'conges.cal.equipe', 'conges.cal.resp', 'conges.sol.equipe', 'conges.sol.tous'].forEach(k => put(k, G['conges.tout.v'])); }
+      if (on('conges.sol.m')) { ['conges.sol.v', 'conges.sol.moi', 'conges.sol.equipe', 'conges.sol.tous', 'conges.reg.v', 'conges.reg.m'].forEach(k => put(k, G['conges.sol.m'])); }
+      return any; };
+    Object.keys(C.PROF()).forEach(code => { if (code === 'admin') return; const pr = C.PROF()[code]; if (pr.d._g && DER(pr.d._g)) { deriveProf(code); ch = true; } });
+    USERS.forEach(u => { if (u.role === 'admin') return; const G = (u.over || {})._g; if (G && DER(G)) { derivePers(u); ch = true; } });
+    return ch;
+  }
+  return { TREE, PART, init, can: canU, lvl: lvlU, treeHTML, click, setFin, migrate, migrateConges, migrateConges2, resetProf, openOf, nEx, label, derivePers, deriveProf };
 })();

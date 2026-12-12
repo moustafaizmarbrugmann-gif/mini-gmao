@@ -132,11 +132,11 @@ window.PRS = (() => {
     const cls = `pcell prs-c${st.sel.has(key) ? ' prs-sel' : ''}${sev(c) ? ' prs-abs' : ''}${P.groups && P.groups[t] ? ' prs-g0' : ''}${cg && cg.pend ? ' prs-pend' : ''}`;
     if (compact) return `<td class="${cls} prs-cp" data-day="${d}" data-tech="${esc(t)}" data-cell="1" style="${c ? 'background:' + c.col : ''}" title="${esc(t)} · ${esc(d)}${c ? ' · ' + esc(c.lib) : ''}${extra.length ? ' + ' + esc(extra.map(x => x.lib).join(', ')) : ''}${notes.length ? ' · ✎ ' + esc(notes.join(' | ')) : ''}${L.length ? ' · ' + L.length + ' intervention(s)' : ''}">${c ? `<b>${esc(c.code)}</b>` : ''}${cgB}${extra.map(x => `<i class="prs-xb" style="background:${esc(x.col)}">${esc(x.code)}</i>`).join('')}${desig.length || auto.length ? '<i class="prs-rd">◉</i>' : ''}${notes.length ? '<i class="prs-nd">✎</i>' : ''}${L.length ? `<i class="prs-in">${L.length}</i>` : ''}</td>`;
     return `<td class="${cls}" data-day="${d}" data-tech="${esc(t)}" data-cell="1" style="${c ? 'background:' + c.col : ''}">
-      ${c ? `<div class="prs-code" title="${esc(c.lib)}${c.deb ? ' ' + esc(c.deb) + '–' + esc(c.fin) : ''}"><b>${esc(c.code)}</b> ${esc(c.lib)}${c.deb ? ` <span>${esc(c.deb)}–${esc(c.fin)}</span>` : ''}</div>` : ''}
+      ${!c && window.CNG && CNG.defCode ? (dc => dc ? `<div class="prs-def" title="Horaire par défaut de l'équipe">${esc(dc.code)} ${esc(dc.lib)}</div>` : '')(CNG.defCode(t, d)) : ''}${c ? `<div class="prs-code" title="${esc(c.lib)}${c.deb ? ' ' + esc(c.deb) + '–' + esc(c.fin) : ''}"><b>${esc(c.code)}</b> ${esc(c.lib)}${c.deb ? ` <span>${esc(c.deb)}–${esc(c.fin)}</span>` : ''}</div>` : ''}
       ${cgB}${extra.map(x => `<span class="prs-x" style="background:${esc(x.col)}" title="${esc(x.lib)}">${esc(x.code)} ${esc(x.lib)}</span>`).join('')}
       ${desig.map(x => `<span class="prs-r prs-rdz" title="Ronde désignée : ${esc(x.nom)}">◉ ${esc(x.court)}</span>`).join('')}${auto.map(x => `<span class="prs-r" title="Ronde de son horaire : ${esc(x.nom)}">◷ ${esc(x.court)}</span>`).join('')}
       ${notes.map(n => `<div class="prs-note">✎ ${esc(n)}</div>`).join('')}
-      ${L.slice(0, 3).map(i => `<div class="chip" data-pi="${esc(i.id)}" ${P.canPlan ? `data-drag="${esc(i.id)}"` : ''} style="background:${C.COL[t] || '#eee'}"><span class="prs-it">${i.type === 'Préventif' ? 'P' : 'C'}</span> ${esc(i.cin || '')} ${esc(C.titleOf(i)).slice(0, 22)}</div>`).join('')}${L.length > 3 ? `<div class="mut" style="font-size:11px">+${L.length - 3} autre(s)</div>` : ''}
+      ${L.slice(0, 3).map(i => `<div class="chip" data-pi="${esc(i.id)}" style="background:${C.COL[t] || '#eee'}">${P.canPlan ? `<span class="prs-hd" data-drag="${esc(i.id)}" title="Glisser pour déplacer l'intervention" aria-label="Déplacer">⠿</span>` : ''}<span class="prs-it">${i.type === 'Préventif' ? 'P' : 'C'}</span> ${esc(i.cin || '')} ${esc(C.titleOf(i)).slice(0, 22)}</div>`).join('')}${L.length > 3 ? `<div class="mut" style="font-size:11px">+${L.length - 3} autre(s)</div>` : ''}
       ${sev(c) && L.length ? '<div class="prs-warn">⚠ intervention sur une absence</div>' : ''}</td>`;
   }
   function grid(days, techs, P) {
@@ -195,7 +195,7 @@ window.PRS = (() => {
   document.addEventListener('pointerdown', ev => {
     const td = ev.target.closest && ev.target.closest('.prs-c'); const inGrid = ev.target.closest && ev.target.closest('.prs-grid');
     if (!st.P) return;
-    if (!inGrid) { if (st.sel.size && ev.target.closest && ev.target.closest('#main') && !ev.target.closest('.prs-bar,.prs-ring,#modal,.pbk,[data-pspan],.tg,.btn')) { st.sel.clear(); refreshSel(); } return; }
+    if (!inGrid) { if (st.sel.size && ev.target.closest && !ev.target.closest('.prs-bar,.prs-ring,#modal,.pbk,[data-pspan],.tg,.btn,select,input,textarea')) { st.sel.clear(); refreshSel(); } return; }
     const hd = ev.target.closest('[data-prs-col],[data-prs-row]');
     if (hd && ev.button === 0 && hd.dataset.prsCol != null && ev.pointerType === 'mouse' && st.P.canEdit) { /* clic = sélection, glisser = déplacer la colonne */
       const t0 = hd.dataset.prsCol, x0 = ev.clientX, multi = ev.ctrlKey || ev.metaKey || st.multi; let moved = false; ev.preventDefault();
@@ -205,7 +205,7 @@ window.PRS = (() => {
         const ks = st.P.days.map(d => t0 + '|' + d), all = ks.every(k => st.sel.has(k)); if (!multi) st.sel.clear(); ks.forEach(k => all ? st.sel.delete(k) : st.sel.add(k)); refreshSel(); };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); return; }
     if (hd && ev.button === 0) { const ks = hd.dataset.prsCol != null ? st.P.days.map(d => hd.dataset.prsCol + '|' + d) : st.P.techs.map(t => t + '|' + hd.dataset.prsRow); const all = ks.every(k => st.sel.has(k)); if (!(ev.ctrlKey || ev.metaKey || st.multi)) st.sel.clear(); ks.forEach(k => all ? st.sel.delete(k) : st.sel.add(k)); refreshSel(); return; }
-    if (!td || ev.target.closest('[data-pi]') || ev.button === 2) return;
+    if (!td || ev.target.closest('[data-drag]') || ev.button === 2) return; /* seule la poignée ⠿ déplace une intervention */
     const k = keyOf(td), touch = ev.pointerType === 'touch';
     if (touch) {
       LP = { x: ev.clientX, y: ev.clientY, k, t: setTimeout(() => { LP && (LP.fired = true); if (!st.sel.has(k)) { st.sel.clear(); st.sel.add(k); refreshSel(); } openRing(ev.clientX, ev.clientY); }, 550) };
@@ -213,15 +213,17 @@ window.PRS = (() => {
       return;
     }
     if (ev.shiftKey && st.anchor) { st.sel = new Set(rect(st.anchor, k)); refreshSel(); return; }
-    if (ev.ctrlKey || ev.metaKey || st.multi) { st.sel.has(k) ? st.sel.delete(k) : st.sel.add(k); st.anchor = k; refreshSel(); return; }
-    st.sel = new Set([k]); st.anchor = k; st.drag = { a: k, base: new Set() }; refreshSel(); ev.preventDefault();
+    /* B3.31 : Ctrl maintenu + clic ou glisser = ajouter ; clic sur la seule case sélectionnée = la désélectionner */
+    if (ev.ctrlKey || ev.metaKey || st.multi) { const was = st.sel.has(k); st.drag = { a: k, base: new Set(st.sel), moved: false, toggle: was ? k : null }; st.sel.add(k); st.anchor = k; refreshSel(); ev.preventDefault(); return; }
+    const only = st.sel.size === 1 && st.sel.has(k); st.sel = new Set([k]); st.anchor = k; st.drag = { a: k, base: new Set(), moved: false, toggle: only ? k : null }; refreshSel(); ev.preventDefault();
   });
   document.addEventListener('pointermove', ev => {
     if (LP && Math.hypot(ev.clientX - LP.x, ev.clientY - LP.y) > 10) { clearTimeout(LP.t); if (!st.drag) LP = null; }
-    if (!st.drag || !st.P) return; const td = cellAt(ev.clientX, ev.clientY); if (!td) return;
+    if (!st.drag || !st.P) return; const td = cellAt(ev.clientX, ev.clientY); if (!td) return; if (keyOf(td) !== st.drag.a) st.drag.moved = true;
     const S = new Set([...st.drag.base, ...rect(st.drag.a, keyOf(td))]); if (S.size !== st.sel.size || [...S].some(x => !st.sel.has(x))) { st.sel = S; refreshSel(); }
   });
   document.addEventListener('pointerup', ev => {
+    if (st.drag && !st.drag.moved && st.drag.toggle && ev.pointerType !== 'touch') { st.sel.delete(st.drag.toggle); st.drag = null; refreshSel(); return; }
     if (LP) { clearTimeout(LP.t); const lp = LP; LP = null; if (!lp.fired && !st.drag) { const k = lp.k; if (st.multi) { st.sel.has(k) ? st.sel.delete(k) : st.sel.add(k); } else { st.sel = new Set([k]); } st.anchor = k; refreshSel(); } }
     st.drag = null;
   });
@@ -244,6 +246,7 @@ window.PRS = (() => {
     const CG = window.CNG && CNG.ready && CNG.ready();
     if (t === 'cgo') { const ci = CG && CNG.cellInfo(L[0].tech, L[0].day); if (!ci) return C.toast('Pas de demande de congé sur cette case'); return CNG.detail(ci.id); }
     if (t === 'cgh') { if (!CG) return C.toast('Module Congés non installé'); return CNG.fromPlanning(L, null, { hours: true }); }
+    if (t === 'cgx') { const cv = CG ? L.filter(x => CNG.cellInfo(x.tech, x.day)) : []; if (!cv.length) return C.toast('Pas de demande de congé sur la sélection'); return CNG.removeFromPlanning(cv); }
     if (t === 'code' && CG && code(v)?.type === 'absence') return CNG.fromPlanning(L, v);
     if (!P.canEdit) return C.toast('Votre profil ne permet pas de modifier le planning');
     const cov = CG ? L.filter(x => CNG.cellInfo(x.tech, x.day)) : [], free = cov.length ? L.filter(x => !cov.includes(x)) : L;
@@ -285,6 +288,7 @@ window.PRS = (() => {
     if (t === 'ronde') { const f = (st.P?.forms || []).find(x => x.k === v); return { lab: f ? f.court : v, col: '#dbeafe', sub: 'désigner' }; }
     if (a === 'cgh') return { lab: 'Quelques heures', col: '#fef3c7', sub: 'congé' };
     if (a === 'cgo') return { lab: 'Demande', col: '#e0e7ff', sub: 'de congé' };
+    if (a === 'cgx') return { lab: 'Annuler', col: '#fee2e2', sub: 'la demande' };
     return { lab: { note: 'Note', day: 'Ouvrir', unplan: 'Retirer', 'clear:all': 'Tout', 'clear:main': 'Horaire', 'clear:extras': 'En plus', 'clear:notes': 'Notes' }[a] || a, col: t === 'clear' || t === 'unplan' ? '#fee2e2' : '#dcfce7', sub: a === 'day' ? 'la journée' : a === 'unplan' ? 'du planning' : t === 'clear' ? 'effacer' : '' }; };
   function defaultRings() {
     const F = st.P?.forms || (window.RND && RND.formsInfo ? RND.formsInfo() : []);
@@ -292,7 +296,7 @@ window.PRS = (() => {
       { lab: 'Horaires', items: codes().filter(c => c.type === 'horaire').map(c => 'code:' + c.code) },
       { lab: 'Rondes', items: F.map(f => 'ronde:' + f.k) },
       { lab: 'Garde', items: codes().filter(c => c.type === 'autre').map(c => 'extra:' + c.code) },
-      { lab: 'Absences', items: [...codes().filter(c => c.type === 'absence').map(c => 'code:' + c.code), ...(window.CNG ? ['cgh', 'cgo'] : [])] },
+      { lab: 'Absences', items: [...codes().filter(c => c.type === 'absence').map(c => 'code:' + c.code), ...(window.CNG ? ['cgh', 'cgo', 'cgx'] : [])] },
       { lab: 'Note', items: ['note'] },
       { lab: 'Interventions', items: ['day', 'unplan'] },
       { lab: 'Effacer', items: ['clear:main', 'clear:extras', 'clear:notes', 'clear:all'] }] };
@@ -305,7 +309,7 @@ window.PRS = (() => {
   const CATCOL = { Horaires: '#fff1a8', Rondes: '#dbeafe', Garde: '#fbcfe8', Absences: '#e5e7eb', Note: '#f1f5f9', Interventions: '#dcfce7', Effacer: '#fee2e2' };
   function closeRing() { const r = document.querySelector('.prs-ring'); if (r) r.remove(); }
   const CATIC = { Horaires: '◷', Rondes: '◉', Garde: '⛨', Absences: '⊘', Note: '✎', Interventions: '⚙', Effacer: '⌫' };
-  const ACTIC = a => { const [t, v] = a.split(':'); return t === 'code' || t === 'extra' ? v : t === 'ronde' ? '◉' : t === 'note' ? '✎' : t === 'day' ? '⚙' : t === 'unplan' ? '↩' : t === 'cgh' ? '⏱' : t === 'cgo' ? '☰' : t === 'clear' ? '⌫' : '●'; };
+  const ACTIC = a => { const [t, v] = a.split(':'); return t === 'code' || t === 'extra' ? v : t === 'ronde' ? '◉' : t === 'note' ? '✎' : t === 'day' ? '⚙' : t === 'unplan' ? '↩' : t === 'cgh' ? '⏱' : t === 'cgo' ? '☰' : t === 'cgx' ? '⌫' : t === 'clear' ? '⌫' : '●'; };
   /* anneau « cockpit » : boules en verre en orbite autour d'un noyau ; 2e niveau = les éléments de la catégorie */
   function openRing(x, y, cat, ck = 'planning') {
     closeRing(); const X = CTX[ck]; if (!X || (X.ok && !X.ok())) return; const R = ringsOf(ck).filter(c => c.items && c.items.length); if (!R.length) return;
@@ -333,7 +337,7 @@ window.PRS = (() => {
   /* ---------- Paramètres › Anneaux ---------- */
   function availActions() {
     const F = st.P?.forms || (window.RND && RND.formsInfo ? RND.formsInfo() : []);
-    return [...codes().map(c => [(c.type === 'autre' ? 'extra:' : 'code:') + c.code, `${c.code} · ${c.lib}${c.type === 'autre' ? ' (en plus)' : ''}`]), ...F.map(f => ['ronde:' + f.k, 'Ronde désignée · ' + f.nom]), ['note', 'Note'], ['day', 'Interventions (ouvrir la journée)'], ['unplan', 'Retirer les interventions du planning'], ['cgh', 'Congé de quelques heures (demande)'], ['cgo', 'Ouvrir la demande de congé'], ['clear:main', 'Effacer l\'horaire'], ['clear:extras', 'Effacer les éléments en plus'], ['clear:notes', 'Effacer les notes'], ['clear:all', 'Tout effacer']];
+    return [...codes().map(c => [(c.type === 'autre' ? 'extra:' : 'code:') + c.code, `${c.code} · ${c.lib}${c.type === 'autre' ? ' (en plus)' : ''}`]), ...F.map(f => ['ronde:' + f.k, 'Ronde désignée · ' + f.nom]), ['note', 'Note'], ['day', 'Interventions (ouvrir la journée)'], ['unplan', 'Retirer les interventions du planning'], ['cgh', 'Congé de quelques heures (demande)'], ['cgo', 'Ouvrir la demande de congé'], ['cgx', 'Annuler / retirer la demande de congé'], ['clear:main', 'Effacer l\'horaire'], ['clear:extras', 'Effacer les éléments en plus'], ['clear:notes', 'Effacer les notes'], ['clear:all', 'Tout effacer']];
   }
   function renderRings(ed) {
     if (!D.ready) return '<div class="card"><h2>Anneaux</h2><p class="mut">Disponible après l\'installation des prestations (script SQL 19).</p></div>';

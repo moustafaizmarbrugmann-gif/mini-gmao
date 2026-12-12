@@ -52,8 +52,18 @@ window.CNG = (() => {
   const isChef = pid => { const m = me(); if (!m || pid === m.id) return false; const t = teamOf(pid); return !!(t && [t.resp, t.adj, t.responsable_id, t.adjoint_id].includes(m.id)); };
   /* B3.29 : droits du cadre « Congés » (Profils et droits › Congés) */
   const canMes = () => C.can('conges.mes') || isAdmin();
-  const canVal = () => C.can('conges.val.ok') || isAdmin(), canAut = () => C.can('conges.enc.ok') || isAdmin(), canSol = () => C.can('conges.sol.m') || isAdmin();
-  const canAll = () => C.can('conges.tout') || isAdmin() || canSol();
+  const canVal = () => C.can('conges.val.ok') || isAdmin(), canAut = () => C.can('conges.enc.ok') || isAdmin();
+  const canSol = () => C.can('conges.sol.m') || isAdmin(), canReg = () => C.can('conges.reg.m') || isAdmin();   /* modifier soldes / réglages */
+  const tabSol = () => C.can('conges.sol') || isAdmin(), tabReg = () => C.can('conges.reg') || isAdmin(), tabTous = () => C.can('conges.tous') || isAdmin(), tabCal = () => C.can('conges.cal') || isAdmin(), tabVal = () => C.can('conges.val') || isAdmin();
+  const canAll = () => tabTous();
+  /* portée (calendrier, soldes) : moi · équipe (collègues directs) · responsables · tout le monde */
+  function scope(part) { const m = me(); if (isAdmin()) return null; const S = new Set(); if (!m) return S; const can = a => C.can(`conges.${part}.${a}`);
+    if (can('tous')) return null; if (can('moi')) S.add(m.id);
+    if (can('equipe')) { (window.TEAMS ? TEAMS.ofPerson(m.id) : []).forEach(t => (t.membres || []).forEach(id => S.add(id))); }
+    if (part === 'cal' && can('resp')) chain(m.id).forEach(id => S.add(id));
+    if (part === 'cal' || part === 'sol') D.dem.forEach(d => { if (canValFor(d.pid)) S.add(d.pid); }); /* ses personnes à valider */
+    return S; }
+  const inScope = (part, pid) => { const S = scope(part); return !S || S.has(pid); };
   /* ligne hiérarchique de l'organigramme : N+1, N+2… jusqu'en haut */
   const chain = pid => { const out = []; let x = P(pid), n = 0; while (x && x.resp && n++ < 15 && !out.includes(x.resp) && x.resp !== pid) { out.push(x.resp); x = P(x.resp); } return out; };
   const extras = pid => cfg().valideurs[pid] || [];
@@ -61,7 +71,7 @@ window.CNG = (() => {
   const canValFor = pid => isAdmin() || (canVal() && !!me() && valideursOf(pid).includes(me().id));
   const canEncFor = pid => pid === me()?.id || canAut() || isChef(pid);
   const chefOfSome = () => !!me() && TEAMSL().some(t => [t.resp, t.adj, t.responsable_id, t.adjoint_id].includes(me().id));
-  const canCal = () => canAll() || canVal() || canAut() || chefOfSome();
+  const canCal = () => tabCal();
   /* action attendue de moi comme valideur / chef */
   function toAct(d) {
     const m = me(); if (!m || (d.pid === m.id && !isAdmin())) return null;
@@ -74,12 +84,18 @@ window.CNG = (() => {
   const myRep = () => me() ? D.dem.filter(d => ACTIVE.includes(d.st)).flatMap(d => (d.rep || []).map((r, i) => ({ d, r, i }))).filter(x => x.r.pid === me().id && x.r.st === 'attente' && ACTIVE.includes(x.d.st)) : [];
   const badge = () => D.ready ? D.dem.filter(d => toAct(d)).length + myConf().length + myRep().length : 0;
 
+  /* ---------- horaire par défaut de l'équipe (quand rien n'est encodé dans le planning) ---------- */
+  const teamDef = pid => { const H = cfg().defHor || {}; for (const t of (window.TEAMS && TEAMS.ofPerson ? TEAMS.ofPerson(pid) : [])) { const dh = H[t.id]; if (dh && dh.code) return dh; } return null; };
+  function defOf(pid, d) { const dh = teamDef(pid); if (!dh) return null; const k = new Date(d + 'T00:00').getDay(); if (!dh.jours.includes(k)) return null; return window.PRS ? PRS.code(dh.code) : null; }
+  const defCode = (name, d) => { if (!D.ready) return null; const id = pidByName(name); if (!id || (window.PRS && PRS.ferie(d))) return null; const r = window.PRS ? PRS.rowOf(name, d) : null; if (r && r.code) return null; return defOf(id, d); };
+
   /* ---------- décompte ---------- */
   function dayInfo(pid, d) {
     const name = nm(pid), r = window.PRS && PRS.ready() ? PRS.rowOf(name, d) : null, c = r && r.code ? PRS.code(r.code) : null, fer = window.PRS ? PRS.ferie(d) : null;
     if (c && c.type === 'horaire' && c.pres !== false) return { w: true, h: +c.h || cfg().hJour, c, r, fer };
     if (c && c.type === 'absence') return { w: false, abs: c, r, fer };
     const k = new Date(d + 'T00:00').getDay();
+    if (!c) { const dc = defOf(pid, d); if (dc) return fer ? { w: false, r, fer } : { w: true, h: +dc.h || cfg().hJour, c: dc, r, fer, def: true }; if (teamDef(pid)) return { w: false, r, fer, we: k === 0 || k === 6 }; }
     if (!c && k > 0 && k < 6 && !fer) return { w: true, h: cfg().hJour, c: null, r, fer };
     return { w: false, r, fer, we: k === 0 || k === 6 };
   }
@@ -162,7 +178,8 @@ window.CNG = (() => {
     else if (!o.du || !o.au || o.au < o.du) B.push('Dates incomplètes ou « au » avant « du ».');
     if (o.du === o.au && o.dd && o.df) B.push('Un seul jour : choisissez soit « commence l\'après-midi », soit « finit le midi ».');
     if (k.q <= 0 && o.du && o.au >= o.du && !o.hd) B.push('Aucun jour à décompter sur cette période (week-end, jours fériés ou déjà absent).');
-    if (t.preavis && o.du) { const n = Math.round((new Date(o.du + 'T00:00') - new Date(today + 'T00:00')) / 864e5); if (n < t.preavis) W.push(`Délai de prévenance : ${t.preavis} jours demandés, ${Math.max(n, 0)} jour(s) avant le début.`); }
+    if (o.du && o.du < today && !(isAdmin() || (canVal() && chain(o.pid).includes(me()?.id)))) B.push('Pas de congé dans le passé : seuls l\'administrateur et les responsables de la personne peuvent encoder une date passée.');
+    if (t.preavis && o.du && o.du >= today) { const n = Math.round((new Date(o.du + 'T00:00') - new Date(today + 'T00:00')) / 864e5); if (n < t.preavis) W.push(`Délai de prévenance : ${t.preavis} jours demandés, ${Math.max(n, 0)} jour(s) avant le début.`); }
     if (t.solde) { const s = solde(o.pid, o.type, +o.du.slice(0, 4)), dispo = s.dispo + (self ? self.q : 0); if (k.q > dispo + 1e-9) (t.dep === 'bloque' && !canVal() ? B : W).push(`Solde insuffisant : ${uLbl(dispo, t.u)} disponible(s), ${uLbl(k.q, t.u)} demandé(s).`); }
     cfg().bloques.forEach(b => { if (o.du <= b.au && o.au >= b.du) (canVal() ? W : B).push(`Période bloquée du ${C.fr(b.du)} au ${C.fr(b.au)}${b.lib ? ' : ' + b.lib : ''}.`); });
     D.dem.filter(d => d.pid === o.pid && d.id !== o.id && ACTIVE.includes(d.st) && d.du <= (o.hd ? o.du : o.au) && d.au >= o.du && !(o.hd && d.hd && (toMin(d.hf) <= toMin(o.hd) || toMin(d.hd) >= toMin(o.hf)))).forEach(d => B.push(`Chevauche une autre demande : ${typ(d.type).lib} du ${C.fr(d.du)} au ${C.fr(d.au)} (${STAT[d.st][0].toLowerCase()}).`));
@@ -192,7 +209,7 @@ window.CNG = (() => {
     if (!D.ready) { $m.innerHTML = `<h1>Congés</h1><div class="alert w">Module pas encore installé : exécutez le script SQL <b>22_conges.sql</b> dans Supabase, puis actualisez l'application.</div>`; return; }
     if (!(window.PRS && PRS.ready())) { $m.innerHTML = `<h1>Congés</h1><div class="alert w">Les congés s'appuient sur les codes d'absence des prestations : exécutez d'abord le script SQL 19.</div>`; return; }
     const nv = D.dem.filter(d => toAct(d)).length, nm2 = myConf().length + myRep().length;
-    const tabs = [...(canMes() || nm2 ? [['mes', `Mes congés${nm2 ? ' (' + nm2 + ')' : ''}`]] : []), ...(canVal() || chefOfSome() ? [['val', `À valider${nv ? ' (' + nv + ')' : ''}`]] : []), ...(canCal() ? [['cal', 'Calendrier']] : []), ...(canAll() ? [['tous', 'Toutes les demandes']] : []), ...(canSol() ? [['sol', 'Soldes'], ['reg', 'Réglages']] : [])];
+    const tabs = [...(canMes() || nm2 ? [['mes', `Mes congés${nm2 ? ' (' + nm2 + ')' : ''}`]] : []), ...(tabVal() || chefOfSome() || nv ? [['val', `À valider${nv ? ' (' + nv + ')' : ''}`]] : []), ...(tabCal() ? [['cal', 'Calendrier']] : []), ...(tabTous() ? [['tous', 'Toutes les demandes']] : []), ...(tabSol() ? [['sol', 'Soldes']] : []), ...(tabReg() ? [['reg', 'Réglages']] : [])];
     if (!tabs.length) { $m.innerHTML = '<h1>Congés</h1><div class="alert w">Votre profil n\'a pas accès aux congés (Profils et droits › Congés).</div>'; return; }
     if (!tabs.some(t => t[0] === st.tab)) st.tab = tabs[0][0];
     $m.innerHTML = `<h1>Congés</h1>${D.v2 ? '' : '<div class="alert w">Exécutez le script SQL <b>23_conges_v2.sql</b> pour la confirmation du concerné et les remplaçants.</div>'}<div class="tabs">${tabs.map(([k, l]) => `<button data-cgt="${k}" class="${st.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="cg_body" class="cg-body">${({ mes: vMes, val: vVal, cal: vCal, tous: vTous, sol: vSol, reg: vReg })[st.tab]()}</div>`;
@@ -244,7 +261,7 @@ window.CNG = (() => {
   /* calendrier groupé par équipe, sélection comme dans le planning, anneau */
   function calModel() {
     const [y, mo] = st.m.split('-').map(Number), n = new Date(y, mo, 0).getDate(), L = [...Array(n)].map((_, k) => `${st.m}-${String(k + 1).padStart(2, '0')}`);
-    const T = TEAMSL().filter(t => !st.team || t.id === st.team), act = pers().filter(p => p.plan !== false), used = new Set(), groups = [];
+    const T = TEAMSL().filter(t => !st.team || t.id === st.team), act = pers().filter(p => (p.plan !== false || p.id === me()?.id) && inScope('cal', p.id)), used = new Set(), groups = [];
     T.forEach(t => { const M = act.filter(p => (t.membres || []).includes(p.id) && !used.has(p.id)); M.forEach(p => used.add(p.id)); if (M.length) groups.push({ t, M }); });
     if (!st.team) { const rest = act.filter(p => !used.has(p.id)); if (rest.length) groups.push({ t: { id: '', nom: 'Sans équipe' }, M: rest }); }
     return { y, mo, L, groups, order: groups.flatMap(g => g.M.map(p => p.id)) };
@@ -278,7 +295,7 @@ window.CNG = (() => {
   }
   function vSol() {
     const T = types().filter(t => t.solde), an = st.an, ed = canSol(), q = (st.sq || '').toLowerCase();
-    let people = pers().filter(p => p.plan !== false && (!q || p.aff.toLowerCase().includes(q)));
+    let people = pers().filter(p => (p.plan !== false || p.id === me()?.id) && inScope('sol', p.id) && (!q || p.aff.toLowerCase().includes(q)));
     if (st.steam) { const tm = TEAMSL().find(t => t.id === st.steam); people = people.filter(p => tm && (tm.membres || []).includes(p.id)); }
     return `<div class="cg-tb"><label class="mut" for="cg_an">Année</label><select id="cg_an" class="cg-sel">${[an - 1, an, an + 1].map(y => `<option ${y === an ? 'selected' : ''}>${y}</option>`).join('')}</select>
       <input id="cg_sq" class="cg-sel" placeholder="Rechercher une personne" value="${esc(st.sq || '')}" aria-label="Rechercher"><select id="cg_steam" class="cg-sel"><option value="">Toutes les équipes</option>${TEAMSL().map(t => `<option value="${esc(t.id)}" ${st.steam === t.id ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>
@@ -289,8 +306,9 @@ window.CNG = (() => {
           ${['droit', 'report', 'aj'].map(f => `<td><input class="cg-in sm" inputmode="decimal" data-cgs="${esc(p.id)}|${esc(t.code)}|${f}" value="${s2.s ? num(s2.s[f]) : ''}" placeholder="0" ${ed ? '' : 'disabled'} aria-label="${f} ${esc(p.aff)} ${esc(t.code)}"></td>`).join('')}
           <td class="num">${num(s2.pris)}</td><td class="num">${num(s2.att)}</td><td class="num ${s2.dispo < 0 ? 'bad' : ''}"><b>${num(s2.dispo)}</b></td></tr><tr class="cg-brow"><td colspan="7">${sbar(s2)}</td></tr>`; }).join('')}</tbody></table></section>`).join('') || '<p class="mut">Personne.</p>'}</div>`}`;
   }
-  function vReg() {
-    const c = cfg(), T = types(true), TM = TEAMSL(), H2 = window.PRS ? PRS.codes().filter(x => x.type !== 'absence') : [];
+  function vReg() { const html = vReg0(); return canReg() ? html : `<div class="alert w">Lecture seule : vous pouvez voir les réglages mais pas les modifier.</div><fieldset disabled style="border:0;padding:0;margin:0">${html}</fieldset>`; }
+  function vReg0() {
+    const c = cfg(), T = types(true), TM = TEAMSL(), H2 = window.PRS ? PRS.codes().filter(x => x.type !== 'absence') : [], HH = window.PRS ? PRS.codes().filter(x => x.type === 'horaire') : [], ro = !canReg();
     return `<section class="cg-sec"><div class="cg-ch"><h3 style="margin:0">Types de congé</h3><span class="sp"></span><button class="btn sec" data-cgnt="1">+ Nouveau type</button></div><p class="mut cg-small">Les types sont les codes d'absence des prestations. « Validation » décochée = simple déclaration (ex. maladie).</p>
       <div class="scroll cg-frame"><table class="atab cg-tab cg-reg"><thead><tr><th></th><th>Type</th><th>Actif</th><th>Solde</th><th>Décompte</th><th>Validation</th><th>Prévenance (j)</th><th>Si solde dépassé</th><th>Certificat</th></tr></thead><tbody>${T.map(t => `<tr><td><button class="btn sec s" data-cgte="${esc(t.code)}" aria-label="Modifier ${esc(t.lib)}">✎ Modifier</button></td><td><span class="cg-code" style="background:${esc(t.col)}">${esc(t.code)}</span> ${esc(t.lib)}</td>
         <td class="ctr"><input type="checkbox" data-cgr="${esc(t.code)}|actif" ${t.actif ? 'checked' : ''} aria-label="Actif"></td><td class="ctr"><input type="checkbox" data-cgr="${esc(t.code)}|solde" ${t.solde ? 'checked' : ''} aria-label="Solde"></td>
@@ -302,10 +320,13 @@ window.CNG = (() => {
       <section class="cg-sec"><h3>Postes qui demandent un remplaçant confirmé</h3><p class="mut cg-small">Si la personne a l'un de ces codes un jour de congé, elle choisit un remplaçant qui doit accepter. À la validation, le remplaçant prend le poste.</p>
         <div class="cg-pills">${H2.map(x => `<label><input type="checkbox" data-cgrp="${esc(x.code)}" ${c.remplace.includes(x.code) ? 'checked' : ''}><span>${esc(x.code)} · ${esc(x.lib)}</span></label>`).join('')}</div></section>
       <section class="cg-sec"><h3>Par équipe</h3><p class="mut cg-small">Circuit : 1 niveau = un valideur décide ; 2 niveaux = le responsable ou l'adjoint de l'équipe donne d'abord son avis. Minimum de présents : alerte « trop d'absents » en dessous. La validation suit la ligne hiérarchique de l'organigramme (N+1, N+2…) ; des valideurs en plus se cochent dans la fiche de la personne (Paramètres › Personnes).</p>
-      <div class="scroll cg-frame"><table class="atab cg-tab"><thead><tr><th>Équipe</th><th>Circuit</th><th>Minimum de présents</th><th>Maximum d'absents</th></tr></thead><tbody>
-        <tr><td><i>Par défaut</i></td><td><select id="cg_defc" class="cg-sel"><option value="1" ${+c.defCircuit !== 2 ? 'selected' : ''}>1 niveau</option><option value="2" ${+c.defCircuit === 2 ? 'selected' : ''}>2 niveaux</option></select></td><td></td><td></td></tr>
-        ${TM.map(t => `<tr><td><span class="sw" style="background:${esc(t.couleur || t.col || '#ddd')}"></span>${esc(t.nom)} <span class="mut">(${(t.membres || []).length})</span></td><td><select class="cg-sel" data-cgc="${esc(t.id)}"><option value="">comme par défaut</option><option value="1" ${+c.circuits[t.id] === 1 ? 'selected' : ''}>1 niveau</option><option value="2" ${+c.circuits[t.id] === 2 ? 'selected' : ''}>2 niveaux</option></select></td>
-          <td><input class="cg-in" inputmode="numeric" data-cgmin="${esc(t.id)}" value="${c.minPres[t.id] || ''}" placeholder="0"></td><td><input class="cg-in" inputmode="numeric" data-cgmax="${esc(t.id)}" value="${c.maxAbs[t.id] || ''}" placeholder="0"></td></tr>`).join('')}</tbody></table></div></section>
+      <div class="scroll cg-frame"><table class="atab cg-tab"><thead><tr><th>Équipe</th><th>Horaire par défaut</th><th>Jours</th><th>Circuit</th><th>Minimum de présents</th><th>Maximum d'absents</th></tr></thead><tbody>
+        <tr><td><i>Par défaut</i></td><td></td><td></td><td><select id="cg_defc" class="cg-sel"><option value="1" ${+c.defCircuit !== 2 ? 'selected' : ''}>1 niveau</option><option value="2" ${+c.defCircuit === 2 ? 'selected' : ''}>2 niveaux</option></select></td><td></td><td></td></tr>
+        ${TM.map(t => { const dh = (c.defHor || {})[t.id] || { code: '', jours: [1, 2, 3, 4, 5] }; return `<tr><td><span class="sw" style="background:${esc(t.couleur || t.col || '#ddd')}"></span>${esc(t.nom)} <span class="mut">(${(t.membres || []).length})</span></td>
+          <td><select class="cg-sel" data-cgdh="${esc(t.id)}"><option value="">— aucun —</option>${HH.map(h => `<option value="${esc(h.code)}" ${dh.code === h.code ? 'selected' : ''}>${esc(h.code)} · ${esc(h.lib)}${h.deb ? ' ' + esc(h.deb) + '–' + esc(h.fin) : ''}</option>`).join('')}</select></td>
+          <td><div class="cg-days">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((l, i) => { const k = (i + 1) % 7; return `<label title="${['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'][i]}"><input type="checkbox" data-cgdj="${esc(t.id)}|${k}" ${dh.jours.includes(k) ? 'checked' : ''}><span>${l}</span></label>`; }).join('')}</div></td>
+          <td><select class="cg-sel" data-cgc="${esc(t.id)}"><option value="">comme par défaut</option><option value="1" ${+c.circuits[t.id] === 1 ? 'selected' : ''}>1 niveau</option><option value="2" ${+c.circuits[t.id] === 2 ? 'selected' : ''}>2 niveaux</option></select></td>
+          <td><input class="cg-in" inputmode="numeric" data-cgmin="${esc(t.id)}" value="${c.minPres[t.id] || ''}" placeholder="0"></td><td><input class="cg-in" inputmode="numeric" data-cgmax="${esc(t.id)}" value="${c.maxAbs[t.id] || ''}" placeholder="0"></td></tr>`; }).join('')}</tbody></table></div><p class="mut cg-small">Horaire par défaut : utilisé les jours cochés quand rien n'est encodé dans le planning (affiché en pâle dans Planning). On ne peut prendre congé que les jours où la personne a un horaire (planning, sinon horaire par défaut).</p></section>
       <section class="cg-sec"><h3>Périodes bloquées</h3><p class="mut cg-small">Pas de nouvelle demande sur ces dates (ex. arrêt technique). Un valideur peut passer outre, avec un avertissement.</p>
         ${c.bloques.map((b, i) => `<div class="cg-line"><b style="min-width:220px">${C.fr(b.du)} → ${C.fr(b.au)}</b><span class="cg-main">${esc(b.lib)}</span><button class="btn sec s" data-cgbd="${i}" aria-label="Supprimer">×</button></div>`).join('') || '<p class="mut">Aucune.</p>'}
         <div class="prs-fg"><div class="field"><label for="cg_b1">Du</label><input type="date" id="cg_b1"></div><div class="field"><label for="cg_b2">Au</label><input type="date" id="cg_b2"></div><div class="field"><label for="cg_bl">Motif</label><input id="cg_bl" placeholder="Arrêt technique"></div><button class="btn sec" data-cgba="1">+ Ajouter</button></div></section>`;
@@ -521,13 +542,14 @@ window.CNG = (() => {
     if (b.dataset.cgclr != null) { st.sel.clear(); return render(); }
     if (b.dataset.cgring != null) { const r = b.getBoundingClientRect(); return ringAt(r.left + r.width / 2, r.bottom + 160, 'conges_cal'); }
     if (b.dataset.cgx) return exportXlsx();
-    if (b.dataset.cgnt) return newType();
-    if (b.dataset.cgte) return editType(b.dataset.cgte);
+    if (b.dataset.cgnt) return canReg() ? newType() : C.toast('Lecture seule');
+    if (b.dataset.cgte) return canReg() ? editType(b.dataset.cgte) : C.toast('Lecture seule');
     if (b.dataset.cgcopy || b.dataset.cgrep) { if (!canSol()) return; const an = st.an, rep = !!b.dataset.cgrep; if (!confirm(rep ? `Mettre en « report » ${an} le solde disponible de ${an - 1} pour chaque personne et type ?` : `Copier les droits de ${an - 1} vers ${an} (les droits déjà encodés en ${an} sont gardés) ?`)) return; let n = 0;
       pers().forEach(p => types().filter(t => t.solde).forEach(t => { const prev = D.sol.find(x => x.pid === p.id && x.an === an - 1 && x.type === t.code); if (!prev && !rep) return; let s = D.sol.find(x => x.pid === p.id && x.an === an && x.type === t.code);
         if (!s) { s = { id: uuid(), pid: p.id, an, type: t.code, droit: 0, report: 0, aj: 0, note: '' }; D.sol.push(s); }
         if (rep) { const v = Math.max(0, solde(p.id, t.code, an - 1).dispo); if (s.report !== v) { s.report = v; n++; } } else if (!s.droit && prev) { s.droit = prev.droit; n++; } }));
       C.log('Congés', `${rep ? 'report des soldes' : 'copie des droits'} ${an - 1} → ${an} · ${n} ligne(s)`); C.toast(`${n} ligne(s) mise(s) à jour`); C.changed(); return render(); }
+    if ((b.dataset.cgba || b.dataset.cgbd) && !canReg()) return C.toast('Lecture seule');
     if (b.dataset.cgba) { const d1 = C.$('#cg_b1').value, d2 = C.$('#cg_b2').value, l = C.$('#cg_bl').value.trim(); if (!d1 || !d2 || d2 < d1) return C.toast('Dates incomplètes'); setCfg({ bloques: [...cfg().bloques, { du: d1, au: d2, lib: l }] }, `période bloquée ${C.fr(d1)} → ${C.fr(d2)} ${l}`); return render(); }
     if (b.dataset.cgbd) { setCfg({ bloques: cfg().bloques.filter((_, i) => i !== +b.dataset.cgbd) }, 'période bloquée retirée'); return render(); }
     if (b.matches('td[data-dem]') && st.tab === 'cal') return; /* le calendrier sélectionne ; double clic ouvre */
@@ -545,11 +567,13 @@ window.CNG = (() => {
     if (t.id === 'cg_steam') { st.steam = t.value; return render(); }
     if (t.dataset.cgs && canSol()) { const [pid, code, f] = t.dataset.cgs.split('|'), v = +String(t.value).replace(',', '.') || 0; let s = D.sol.find(x => x.pid === pid && x.an === st.an && x.type === code);
       if (!s) { s = { id: uuid(), pid, an: st.an, type: code, droit: 0, report: 0, aj: 0, note: '' }; D.sol.push(s); } s[f] = v; C.log('Congés', `solde ${nm(pid)} ${code} ${st.an} · ${f} = ${num(v)}`); C.changed(); return render(); }
-    if (!canSol()) return; const c = cfg(), P2 = { types: { ...c.types }, circuits: { ...c.circuits }, maxAbs: { ...c.maxAbs }, minPres: { ...c.minPres } };
+    if (!canReg()) return; const c = cfg(), P2 = { types: { ...c.types }, circuits: { ...c.circuits }, maxAbs: { ...c.maxAbs }, minPres: { ...c.minPres } };
     if (t.dataset.cgr) { const [code, f] = t.dataset.cgr.split('|'); P2.types[code] = { ...(P2.types[code] || {}), [f]: t.type === 'checkbox' ? t.checked : f === 'preavis' ? +t.value || 0 : t.value }; }
     else if (t.dataset.cgc != null) { if (t.value) P2.circuits[t.dataset.cgc] = +t.value; else delete P2.circuits[t.dataset.cgc]; }
     else if (t.dataset.cgmax != null) { const v = +t.value || 0; if (v) P2.maxAbs[t.dataset.cgmax] = v; else delete P2.maxAbs[t.dataset.cgmax]; }
     else if (t.dataset.cgmin != null) { const v = +t.value || 0; if (v) P2.minPres[t.dataset.cgmin] = v; else delete P2.minPres[t.dataset.cgmin]; }
+    else if (t.dataset.cgdh != null) { const dh = { ...(c.defHor || {}) }, cur = dh[t.dataset.cgdh] || { code: '', jours: [1, 2, 3, 4, 5] }; if (t.value) dh[t.dataset.cgdh] = { ...cur, code: t.value }; else delete dh[t.dataset.cgdh]; P2.defHor = dh; }
+    else if (t.dataset.cgdj != null) { const [tid, k] = t.dataset.cgdj.split('|'), dh = { ...(c.defHor || {}) }, cur = dh[tid] || { code: '', jours: [1, 2, 3, 4, 5] }, J = new Set(cur.jours); t.checked ? J.add(+k) : J.delete(+k); dh[tid] = { ...cur, jours: [...J].sort() }; P2.defHor = dh; }
     else if (t.dataset.cgrp != null) { const L = new Set(c.remplace); t.checked ? L.add(t.dataset.cgrp) : L.delete(t.dataset.cgrp); P2.remplace = [...L]; }
     else if (t.id === 'cg_defc') P2.defCircuit = +t.value;
     else if (t.id === 'cg_hj') P2.hJour = +String(t.value).replace(',', '.') || 7.6;
@@ -585,15 +609,15 @@ window.CNG = (() => {
   /* ---------- fiche personne (Paramètres › Personnes) ---------- */
   function personBlock(p) {
     if (!D.ready || !p) return '';
-    const ch = chain(p.id), V = extras(p.id), an = +C.iso(C.TODAY).slice(0, 4), T = types().filter(t => t.solde), ed = canSol();
+    const ch = chain(p.id), V = extras(p.id), an = +C.iso(C.TODAY).slice(0, 4), T = types().filter(t => t.solde), ed = canSol(), edV = canReg() || C.can('param.pers.m');
     const cands = pers().filter(x => x.id !== p.id && x.acces && !ch.includes(x.id)).sort((a, b) => (V.includes(b.id) ? 1 : 0) - (V.includes(a.id) ? 1 : 0) || a.aff.localeCompare(b.aff, 'fr'));
     setTimeout(bindPerson, 0);
     return `<div style="grid-column:1/-1" class="cg-frame cg-pad cg-pblock"><b style="font-size:15px">Congés</b>
       <div class="field" style="margin-top:8px"><label>Qui peut valider les congés de ${esc(p.aff)} ?</label>
         <div class="cg-chain">${ch.length ? ch.map((id, i) => `<span class="cg-hier"><i>N+${i + 1}</i>${esc(nm(id))}</span>`).join('<span class="mut">›</span>') : '<span class="mut">Pas de responsable (N+1) dans sa fiche : choisissez-le plus haut (« Responsable (N+1) »).</span>'}<span class="cg-hier adm"><i>admin</i>Administrateurs</span></div>
         <p class="mut cg-small" style="margin:6px 0">La ligne hiérarchique de l'organigramme valide d'office. Cochez ci-dessous d'autres personnes qui peuvent valider <b>en plus</b>. Chacune doit aussi avoir le droit « Congés › Validation › Valider / refuser ».</p>
-        <input id="cg_pfq" class="cg-sel" placeholder="Rechercher…" style="width:100%!important;margin-bottom:6px" aria-label="Rechercher une personne" ${ed ? '' : 'disabled'}>
-        <div class="cg-vlist" id="cg_pfv">${cands.map(x => `<label class="${V.includes(x.id) ? 'on' : ''}" data-nm="${esc(x.aff.toLowerCase())}"><input type="checkbox" data-pfv="${esc(x.id)}" ${V.includes(x.id) ? 'checked' : ''} ${ed ? '' : 'disabled'}><span>${esc(x.aff)}</span>${x.fonction ? `<span class="mut cg-small">${esc(x.fonction)}</span>` : ''}</label>`).join('') || '<span class="mut">Aucun autre utilisateur.</span>'}</div></div>
+        <input id="cg_pfq" class="cg-sel" placeholder="Rechercher…" style="width:100%!important;margin-bottom:6px" aria-label="Rechercher une personne">
+        <div class="cg-vlist" id="cg_pfv">${cands.map(x => `<label class="${V.includes(x.id) ? 'on' : ''}" data-nm="${esc(x.aff.toLowerCase())}"><input type="checkbox" data-pfv="${esc(x.id)}" ${V.includes(x.id) ? 'checked' : ''} ${edV ? '' : 'disabled'}><span>${esc(x.aff)}</span>${x.fonction ? `<span class="mut cg-small">${esc(x.fonction)}</span>` : ''}</label>`).join('') || '<span class="mut">Aucun autre utilisateur.</span>'}</div></div>
       ${T.length ? `<div class="field"><label>Soldes ${an}</label><table class="cg-ptab"><thead><tr><th>Type</th><th>Droit</th><th>Report</th><th>Ajust.</th><th>Dispo</th></tr></thead><tbody>${T.map(t => { const s = solde(p.id, t.code, an); return `<tr><td><span class="cg-code" style="background:${esc(t.col)}">${esc(t.code)}</span><span class="mut cg-small"> ${t.u === 'h' ? 'heures' : 'jours'}</span></td>${['droit', 'report', 'aj'].map(f => `<td><input class="cg-in sm" inputmode="decimal" data-pfs="${esc(t.code)}|${f}" value="${s.s ? num(s.s[f]) : ''}" placeholder="0" ${ed ? '' : 'disabled'}></td>`).join('')}<td class="num"><b>${num(s.dispo)}</b></td></tr>`; }).join('')}</tbody></table></div>` : ''}
       <p class="mut cg-small" style="margin:4px 0 0">Ses propres droits sur les congés se règlent dans Profils et droits › <b>Congés</b>, ou ci-dessous dans « Droits particuliers ».</p></div>`;
   }
@@ -604,10 +628,10 @@ window.CNG = (() => {
     const q = document.getElementById('cg_pfq'); if (q) q.addEventListener('input', () => { const v = q.value.toLowerCase(); box.querySelectorAll('label').forEach(l => { l.style.display = !v || l.dataset.nm.includes(v) || l.classList.contains('on') ? '' : 'none'; }); });
   }
   function savePerson(pid) {
-    if (!D.ready || !canSol() || !document.querySelector('[data-pfv],[data-pfs]')) return; let ch = false;
+    if (!D.ready || !document.querySelector('[data-pfv],[data-pfs]')) return; let ch = false;
     const V = [...document.querySelectorAll('[data-pfv]')].filter(x => x.checked).map(x => x.dataset.pfv), c = cfg(), old = c.valideurs[pid] || [];
-    if (V.slice().sort().join() !== old.slice().sort().join()) { const vv = { ...c.valideurs }; if (V.length) vv[pid] = V; else delete vv[pid]; setCfg({ valideurs: vv }, `valideurs en plus pour ${nm(pid)} : ${V.map(nm).join(', ') || 'aucun'}`); }
-    const an = +C.iso(C.TODAY).slice(0, 4);
+    if ((canReg() || C.can('param.pers.m')) && V.slice().sort().join() !== old.slice().sort().join()) { const vv = { ...c.valideurs }; if (V.length) vv[pid] = V; else delete vv[pid]; setCfg({ valideurs: vv }, `valideurs en plus pour ${nm(pid)} : ${V.map(nm).join(', ') || 'aucun'}`); }
+    const an = +C.iso(C.TODAY).slice(0, 4); if (!canSol()) return;
     document.querySelectorAll('[data-pfs]').forEach(inp => { const [code, f] = inp.dataset.pfs.split('|'), v = +String(inp.value).replace(',', '.') || 0; let s = D.sol.find(x => x.pid === pid && x.an === an && x.type === code);
       if (!s && !v) return; if (!s) { s = { id: uuid(), pid, an, type: code, droit: 0, report: 0, aj: 0, note: '' }; D.sol.push(s); } if (s[f] !== v) { s[f] = v; ch = true; } });
     if (ch) { C.log('Congés', `soldes ${an} de ${nm(pid)} modifiés`); C.changed(); }
@@ -678,5 +702,5 @@ window.CNG = (() => {
   const cellInfo = (name, d) => { if (!D.ready) return null; const id = pidByName(name); if (!id) return null; const x = D.dem.find(y => y.pid === id && ACTIVE.includes(y.st) && y.du <= d && y.au >= d); return x ? { type: x.type, st: x.st, pend: PEND.includes(x.st) || !x.cok, id: x.id, hrs: x.hd ? x.hd + '–' + x.hf : '' } : null; };
   /* heures de congé partiel ce jour-là (pour la disponibilité du planning) */
   const partial = (name, d) => { if (!D.ready) return 0; const id = pidByName(name); if (!id) return 0; return D.dem.filter(y => y.pid === id && y.hd && ACTIVE.includes(y.st) && y.du === d).reduce((a, y) => a + Math.max(0, (toMin(y.hf) - toMin(y.hd)) / 60), 0); };
-  return { init, render, ready: () => D.ready && !!(window.PRS && PRS.ready()), fromPlanning, removeFromPlanning, badge, cellInfo, partial, detail, personBlock, savePerson, _dump: () => D, calc, solde };
+  return { init, render, defCode, ready: () => D.ready && !!(window.PRS && PRS.ready()), fromPlanning, removeFromPlanning, badge, cellInfo, partial, detail, personBlock, savePerson, _dump: () => D, calc, solde };
 })();

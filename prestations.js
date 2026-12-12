@@ -240,7 +240,16 @@ window.PRS = (() => {
     const [t, v] = a.split(':'); const who = [...new Set(L.map(x => x.tech))].join(', '), when = [...new Set(L.map(x => x.day))].sort().map(C.fr).join(', ');
     if (t === 'day') { P.openDay(L[0].tech, L[0].day); return; }
     if (t === 'unplan') { if (!P.canPlan) return C.toast('Votre profil ne permet pas de planifier'); const I = [...new Set(L.flatMap(x => P.on(x.tech, x.day)))]; if (!I.length) return C.toast('Aucune intervention planifiée sur ces cases'); remember(I); I.forEach(i => P.unplan(i)); C.log('Planning', `${I.length} intervention(s) retirée(s) du planning · ${who}`); C.toast(`${I.length} intervention(s) renvoyée(s) dans « À planifier »`); P.rer(); C.changed(); return; }
+    /* B3.30 : les absences passent toujours par une demande de congé (même circuit que l'onglet Congés) */
+    const CG = window.CNG && CNG.ready && CNG.ready();
+    if (t === 'cgo') { const ci = CG && CNG.cellInfo(L[0].tech, L[0].day); if (!ci) return C.toast('Pas de demande de congé sur cette case'); return CNG.detail(ci.id); }
+    if (t === 'cgh') { if (!CG) return C.toast('Module Congés non installé'); return CNG.fromPlanning(L, null, { hours: true }); }
+    if (t === 'code' && CG && code(v)?.type === 'absence') return CNG.fromPlanning(L, v);
     if (!P.canEdit) return C.toast('Votre profil ne permet pas de modifier le planning');
+    const cov = CG ? L.filter(x => CNG.cellInfo(x.tech, x.day)) : [], free = cov.length ? L.filter(x => !cov.includes(x)) : L;
+    if (cov.length && t === 'clear' && (v === 'all' || v === 'main')) { if (free.length) { apply(free, { clear: v }); C.log('Prestations', `effacé · ${free.length} case(s)`); P.rer(); C.changed(); } return CNG.removeFromPlanning(cov); }
+    if (cov.length && t === 'code') { if (!free.length) return C.toast('Ces cases sont en congé : retirez d\'abord le congé (Effacer, ou l\'onglet Congés)'); C.toast(`${cov.length} case(s) en congé laissée(s) telles quelles`); }
+    if (cov.length && t === 'code') L.splice(0, L.length, ...free);
     if ((t === 'extra' || t === 'ronde') && !D.extras) return C.toast('Exécutez d\'abord le script SQL 20 (garde, rondes désignées)');
     if (t === 'note') { modal('Note', `<div class="field"><label for="prs_nt">Note pour ${L.length} case(s)</label><input id="prs_nt" placeholder="ex. remplace Peter, formation Atlas…"></div><p class="mut">${D.extras ? 'La note s\'ajoute aux notes existantes.' : 'Une case doit avoir un horaire pour recevoir une note.'}</p>`, () => { const v2 = document.getElementById('prs_nt').value.trim(); if (!v2) return false; const n = apply(L, { note: v2 }); C.log('Prestations', `note « ${v2} » · ${n} case(s) · ${who}`); P.rer(); C.changed(); }); setTimeout(() => document.getElementById('prs_nt')?.focus(), 50); return; }
     let op, lab;
@@ -274,6 +283,8 @@ window.PRS = (() => {
   const ACT_LBL = a => { const [t, v] = a.split(':'); const c = code(v);
     if (t === 'code' || t === 'extra') return { lab: c ? c.lib : v, col: c ? c.col : '#eee', sub: c?.deb ? c.deb + '–' + c.fin : (t === 'extra' ? 'en plus' : '') };
     if (t === 'ronde') { const f = (st.P?.forms || []).find(x => x.k === v); return { lab: f ? f.court : v, col: '#dbeafe', sub: 'désigner' }; }
+    if (a === 'cgh') return { lab: 'Quelques heures', col: '#fef3c7', sub: 'congé' };
+    if (a === 'cgo') return { lab: 'Demande', col: '#e0e7ff', sub: 'de congé' };
     return { lab: { note: 'Note', day: 'Ouvrir', unplan: 'Retirer', 'clear:all': 'Tout', 'clear:main': 'Horaire', 'clear:extras': 'En plus', 'clear:notes': 'Notes' }[a] || a, col: t === 'clear' || t === 'unplan' ? '#fee2e2' : '#dcfce7', sub: a === 'day' ? 'la journée' : a === 'unplan' ? 'du planning' : t === 'clear' ? 'effacer' : '' }; };
   function defaultRings() {
     const F = st.P?.forms || (window.RND && RND.formsInfo ? RND.formsInfo() : []);
@@ -281,7 +292,7 @@ window.PRS = (() => {
       { lab: 'Horaires', items: codes().filter(c => c.type === 'horaire').map(c => 'code:' + c.code) },
       { lab: 'Rondes', items: F.map(f => 'ronde:' + f.k) },
       { lab: 'Garde', items: codes().filter(c => c.type === 'autre').map(c => 'extra:' + c.code) },
-      { lab: 'Absences', items: codes().filter(c => c.type === 'absence').map(c => 'code:' + c.code) },
+      { lab: 'Absences', items: [...codes().filter(c => c.type === 'absence').map(c => 'code:' + c.code), ...(window.CNG ? ['cgh', 'cgo'] : [])] },
       { lab: 'Note', items: ['note'] },
       { lab: 'Interventions', items: ['day', 'unplan'] },
       { lab: 'Effacer', items: ['clear:main', 'clear:extras', 'clear:notes', 'clear:all'] }] };
@@ -294,7 +305,7 @@ window.PRS = (() => {
   const CATCOL = { Horaires: '#fff1a8', Rondes: '#dbeafe', Garde: '#fbcfe8', Absences: '#e5e7eb', Note: '#f1f5f9', Interventions: '#dcfce7', Effacer: '#fee2e2' };
   function closeRing() { const r = document.querySelector('.prs-ring'); if (r) r.remove(); }
   const CATIC = { Horaires: '◷', Rondes: '◉', Garde: '⛨', Absences: '⊘', Note: '✎', Interventions: '⚙', Effacer: '⌫' };
-  const ACTIC = a => { const [t, v] = a.split(':'); return t === 'code' || t === 'extra' ? v : t === 'ronde' ? '◉' : t === 'note' ? '✎' : t === 'day' ? '⚙' : t === 'unplan' ? '↩' : t === 'clear' ? '⌫' : '●'; };
+  const ACTIC = a => { const [t, v] = a.split(':'); return t === 'code' || t === 'extra' ? v : t === 'ronde' ? '◉' : t === 'note' ? '✎' : t === 'day' ? '⚙' : t === 'unplan' ? '↩' : t === 'cgh' ? '⏱' : t === 'cgo' ? '☰' : t === 'clear' ? '⌫' : '●'; };
   /* anneau « cockpit » : boules en verre en orbite autour d'un noyau ; 2e niveau = les éléments de la catégorie */
   function openRing(x, y, cat, ck = 'planning') {
     closeRing(); const X = CTX[ck]; if (!X || (X.ok && !X.ok())) return; const R = ringsOf(ck).filter(c => c.items && c.items.length); if (!R.length) return;
@@ -322,7 +333,7 @@ window.PRS = (() => {
   /* ---------- Paramètres › Anneaux ---------- */
   function availActions() {
     const F = st.P?.forms || (window.RND && RND.formsInfo ? RND.formsInfo() : []);
-    return [...codes().map(c => [(c.type === 'autre' ? 'extra:' : 'code:') + c.code, `${c.code} · ${c.lib}${c.type === 'autre' ? ' (en plus)' : ''}`]), ...F.map(f => ['ronde:' + f.k, 'Ronde désignée · ' + f.nom]), ['note', 'Note'], ['day', 'Interventions (ouvrir la journée)'], ['unplan', 'Retirer les interventions du planning'], ['clear:main', 'Effacer l\'horaire'], ['clear:extras', 'Effacer les éléments en plus'], ['clear:notes', 'Effacer les notes'], ['clear:all', 'Tout effacer']];
+    return [...codes().map(c => [(c.type === 'autre' ? 'extra:' : 'code:') + c.code, `${c.code} · ${c.lib}${c.type === 'autre' ? ' (en plus)' : ''}`]), ...F.map(f => ['ronde:' + f.k, 'Ronde désignée · ' + f.nom]), ['note', 'Note'], ['day', 'Interventions (ouvrir la journée)'], ['unplan', 'Retirer les interventions du planning'], ['cgh', 'Congé de quelques heures (demande)'], ['cgo', 'Ouvrir la demande de congé'], ['clear:main', 'Effacer l\'horaire'], ['clear:extras', 'Effacer les éléments en plus'], ['clear:notes', 'Effacer les notes'], ['clear:all', 'Tout effacer']];
   }
   function renderRings(ed) {
     if (!D.ready) return '<div class="card"><h2>Anneaux</h2><p class="mut">Disponible après l\'installation des prestations (script SQL 19).</p></div>';
@@ -430,6 +441,7 @@ window.PRS = (() => {
       saveModel(); remember(); let n = 0; const s0 = new Date(m.start + 'T00:00');
       for (let x = new Date(d1 + 'T00:00'); iso(x) <= d2; x = add(x, 1)) { const d = iso(x), fer = ferie(d), wk = Math.floor((x - s0) / (7 * 864e5)), j = (x.getDay() + 6) % 7; if (wk < 0) continue;
         m.techs.forEach((t, i) => { const c = cellOf(m, wk, i, j); if (!c || (!c.c && !c.x.length)) return; /* hors rotation : rien n'est touché */
+          if (window.CNG && CNG.cellInfo && CNG.cellInfo(t, d)) return; /* jour couvert par une demande de congé : jamais remplacé */
           const cur = codeOf(t, d); if (cur && cur.type === 'absence' && !ov) return;
           if (c.c && !fer) n += apply([{ tech: t, day: d }], { main: c.c }, true); /* jour férié : pas d'horaire, mais la garde reste */
           if (D.extras) c.x.forEach(xc => { const r = rowOf(t, d); if (!(r?.ex?.codes || []).includes(xc)) { apply([{ tech: t, day: d }], { extra: xc }, true); if (!c.c || fer) n++; } }); }); }

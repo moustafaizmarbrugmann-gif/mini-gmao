@@ -198,7 +198,7 @@ window.CNG = (() => {
     $m.innerHTML = `<h1>Congés</h1>${D.v2 ? '' : '<div class="alert w">Exécutez le script SQL <b>23_conges_v2.sql</b> pour la confirmation du concerné et les remplaçants.</div>'}<div class="tabs">${tabs.map(([k, l]) => `<button data-cgt="${k}" class="${st.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="cg_body" class="cg-body">${({ mes: vMes, val: vVal, cal: vCal, tous: vTous, sol: vSol, reg: vReg })[st.tab]()}</div>`;
     $m.onclick = click; $m.onchange = change;
   }
-  const rer = () => { render(); C.navRefresh && C.navRefresh(); };
+  const rer = () => { if (document.getElementById('cg_body') || !document.querySelector('.prs-grid')) { if (document.getElementById('cg_body')) render(); } else if (window.PRS && PRS.st.P) PRS.st.P.rer(); C.navRefresh && C.navRefresh(); };
 
   function soldeCards(pid, an) {
     const T = types().filter(t => t.solde); if (!T.length) return '';
@@ -292,7 +292,7 @@ window.CNG = (() => {
   function vReg() {
     const c = cfg(), T = types(true), TM = TEAMSL(), H2 = window.PRS ? PRS.codes().filter(x => x.type !== 'absence') : [];
     return `<section class="cg-sec"><div class="cg-ch"><h3 style="margin:0">Types de congé</h3><span class="sp"></span><button class="btn sec" data-cgnt="1">+ Nouveau type</button></div><p class="mut cg-small">Les types sont les codes d'absence des prestations. « Validation » décochée = simple déclaration (ex. maladie).</p>
-      <div class="scroll cg-frame"><table class="atab cg-tab cg-reg"><thead><tr><th>Type</th><th>Actif</th><th>Solde</th><th>Décompte</th><th>Validation</th><th>Prévenance (j)</th><th>Si solde dépassé</th><th>Certificat</th></tr></thead><tbody>${T.map(t => `<tr><td><span class="cg-code" style="background:${esc(t.col)}">${esc(t.code)}</span> ${esc(t.lib)}</td>
+      <div class="scroll cg-frame"><table class="atab cg-tab cg-reg"><thead><tr><th></th><th>Type</th><th>Actif</th><th>Solde</th><th>Décompte</th><th>Validation</th><th>Prévenance (j)</th><th>Si solde dépassé</th><th>Certificat</th></tr></thead><tbody>${T.map(t => `<tr><td><button class="btn sec s" data-cgte="${esc(t.code)}" aria-label="Modifier ${esc(t.lib)}">✎ Modifier</button></td><td><span class="cg-code" style="background:${esc(t.col)}">${esc(t.code)}</span> ${esc(t.lib)}</td>
         <td class="ctr"><input type="checkbox" data-cgr="${esc(t.code)}|actif" ${t.actif ? 'checked' : ''} aria-label="Actif"></td><td class="ctr"><input type="checkbox" data-cgr="${esc(t.code)}|solde" ${t.solde ? 'checked' : ''} aria-label="Solde"></td>
         <td><select class="cg-sel" data-cgr="${esc(t.code)}|u"><option value="j" ${t.u === 'j' ? 'selected' : ''}>jours</option><option value="h" ${t.u === 'h' ? 'selected' : ''}>heures</option></select></td>
         <td class="ctr"><input type="checkbox" data-cgr="${esc(t.code)}|valid" ${t.valid ? 'checked' : ''} aria-label="Validation"></td><td><input class="cg-in" inputmode="numeric" data-cgr="${esc(t.code)}|preavis" value="${t.preavis || 0}"></td>
@@ -505,7 +505,7 @@ window.CNG = (() => {
   /* ---------- clics et changements ---------- */
   function click(ev) {
     if (ev.target.closest('[data-cgfr]')) { st.fv = { p: '', t: '', ty: '', s: '', d1: '', d2: '' }; return render(); }
-    const b = ev.target.closest('[data-cgt],[data-cgn],[data-cgv],[data-cgref],[data-cgc],[data-cgcx],[data-cgra],[data-cgrr],[data-cgm],[data-cgx],[data-cgcopy],[data-cgrep],[data-cgba],[data-cgbd],[data-cgnt],[data-cgmulti],[data-cgclr],[data-cgring],tr[data-cgo],.cg-vcard,td[data-dem]'); if (!b) return;
+    const b = ev.target.closest('[data-cgt],[data-cgn],[data-cgv],[data-cgref],[data-cgc],[data-cgcx],[data-cgra],[data-cgrr],[data-cgm],[data-cgx],[data-cgcopy],[data-cgrep],[data-cgba],[data-cgbd],[data-cgnt],[data-cgte],[data-cgmulti],[data-cgclr],[data-cgring],tr[data-cgo],.cg-vcard,td[data-dem]'); if (!b) return;
     if (b.dataset.cgt) { st.tab = b.dataset.cgt; st.sel.clear(); return render(); }
     if (b.dataset.cgn) return form(null, b.dataset.cgn === 'autre');
     if (b.dataset.cgv) return decide(b.dataset.cgv);
@@ -522,6 +522,7 @@ window.CNG = (() => {
     if (b.dataset.cgring != null) { const r = b.getBoundingClientRect(); return ringAt(r.left + r.width / 2, r.bottom + 160, 'conges_cal'); }
     if (b.dataset.cgx) return exportXlsx();
     if (b.dataset.cgnt) return newType();
+    if (b.dataset.cgte) return editType(b.dataset.cgte);
     if (b.dataset.cgcopy || b.dataset.cgrep) { if (!canSol()) return; const an = st.an, rep = !!b.dataset.cgrep; if (!confirm(rep ? `Mettre en « report » ${an} le solde disponible de ${an - 1} pour chaque personne et type ?` : `Copier les droits de ${an - 1} vers ${an} (les droits déjà encodés en ${an} sont gardés) ?`)) return; let n = 0;
       pers().forEach(p => types().filter(t => t.solde).forEach(t => { const prev = D.sol.find(x => x.pid === p.id && x.an === an - 1 && x.type === t.code); if (!prev && !rep) return; let s = D.sol.find(x => x.pid === p.id && x.an === an && x.type === t.code);
         if (!s) { s = { id: uuid(), pid: p.id, an, type: t.code, droit: 0, report: 0, aj: 0, note: '' }; D.sol.push(s); }
@@ -554,6 +555,19 @@ window.CNG = (() => {
     else if (t.id === 'cg_hj') P2.hJour = +String(t.value).replace(',', '.') || 7.6;
     else return;
     setCfg(P2); render();
+  }
+  /* modifier un type : libellé, couleur, règles, actif (le code ne change pas : il est déjà utilisé dans les demandes et le planning) */
+  function editType(code) {
+    const t = typ(code), pc = PRS._dump().codes.find(x => x.code === code); if (!pc) return;
+    modal(`Modifier le type ${code}`, `<div class="cg-form"><section class="cg-fs"><h3><span class="cg-n2">1</span>Apparence</h3><div class="prs-fg"><div class="field"><label>Code</label><input value="${esc(code)}" disabled></div><div class="field"><label for="et_l">Libellé</label><input id="et_l" value="${esc(pc.lib)}"></div><div class="field"><label for="et_c">Couleur</label><input type="color" id="et_c" value="${esc(/^#[0-9a-f]{6}$/i.test(pc.col) ? pc.col : '#e5e7eb')}"></div></div>
+      <p class="mut cg-small">Le code ne se change pas (déjà utilisé dans les demandes et le planning). Pour un autre code : créez un nouveau type et archivez celui-ci.</p></section>
+      <section class="cg-fs"><h3><span class="cg-n2">2</span>Règles</h3><div class="prs-fg"><div class="field"><label for="et_u">Décompte</label><select id="et_u"><option value="j" ${t.u !== 'h' ? 'selected' : ''}>en jours</option><option value="h" ${t.u === 'h' ? 'selected' : ''}>en heures</option></select></div><div class="field"><label for="et_p">Prévenance (jours)</label><input id="et_p" inputmode="numeric" value="${t.preavis || 0}"></div><div class="field"><label for="et_d">Si le solde est dépassé</label><select id="et_d"><option value="alerte" ${t.dep !== 'bloque' ? 'selected' : ''}>alerter</option><option value="bloque" ${t.dep === 'bloque' ? 'selected' : ''}>bloquer</option></select></div></div>
+      <div class="cg-checks"><label class="rck"><input type="checkbox" id="et_s" ${t.solde ? 'checked' : ''}><span>Avec solde</span></label><label class="rck"><input type="checkbox" id="et_v" ${t.valid ? 'checked' : ''}><span>Demande à valider (sinon simple déclaration)</span></label><label class="rck"><input type="checkbox" id="et_ce" ${t.certif ? 'checked' : ''}><span>Certificat demandé</span></label><label class="rck"><input type="checkbox" id="et_a" ${t.actif ? 'checked' : ''}><span>Actif (décoché = archivé, gardé dans l'historique)</span></label></div></section></div>`, () => {
+      const lib = document.getElementById('et_l').value.trim(); if (!lib) { C.toast('Libellé obligatoire'); return false; }
+      const col = document.getElementById('et_c').value, act = document.getElementById('et_a').checked; pc.lib = lib; pc.col = col; pc.actif = act;
+      const c = cfg(); setCfg({ types: { ...c.types, [code]: { ...(c.types[code] || {}), u: document.getElementById('et_u').value, preavis: +document.getElementById('et_p').value || 0, dep: document.getElementById('et_d').value, solde: document.getElementById('et_s').checked, valid: document.getElementById('et_v').checked, certif: document.getElementById('et_ce').checked, actif: act } } }, `type ${code} modifié · ${lib}`);
+      C.toast(`Type ${code} enregistré`); render();
+    }, 'Enregistrer', true);
   }
   /* nouveau type = nouveau code d'absence dans les prestations */
   function newType() {
@@ -612,9 +626,57 @@ window.CNG = (() => {
     C.log('Export Excel congés', String(st.an)); C.toast('Export Excel prêt');
   }
 
+  /* ---------- B3.30 : lien avec Planning › Équipe ---------- */
+  const runs = ds => { const L = [...new Set(ds)].sort(), out = []; L.forEach(d => { const r = out[out.length - 1]; if (r && add(r.au, 1) === d) r.au = d; else out.push({ du: d, au: d }); }); return out; };
+  /* poser une absence depuis le planning = créer une demande (même circuit) */
+  function fromPlanning(cells, code, opt = {}) {
+    const m = me(); if (!m) return; const by = {}; cells.forEach(({ tech, day }) => { const id = pidByName(tech); if (id) (by[id] = by[id] || []).push(day); });
+    const ids = Object.keys(by).filter(canEncFor), refused = Object.keys(by).length - ids.length;
+    if (!ids.length) return C.toast('Votre profil ne permet pas de poser un congé pour ces personnes (Profils et droits › Congés › Encoder pour une autre personne)');
+    if (refused) C.toast(`${refused} personne(s) ignorée(s) : pas le droit d'encoder pour elles`);
+    const ty = code || (types().find(t => t.code === 'CO') || types()[0] || {}).code, list = ids.flatMap(pid => runs(by[pid]).map(r => ({ pid, ...r })));
+    if (opt.hours) { const x = list[0], i = dayInfo(x.pid, x.du), hd = i.c && i.c.deb ? i.c.deb : '08:00'; return form(null, x.pid !== m.id, { pid: x.pid, type: ty, du: x.du, au: x.du, hd, hf: fmtMin(Math.min(toMin(hd) + 120, 1439)) }); }
+    if (list.length === 1) { const x = list[0]; return form(null, x.pid !== m.id, { pid: x.pid, type: ty, du: x.du, au: x.au }); }
+    return multiNew(ty, list);
+  }
+  /* jours de congé recalculés depuis l'horaire mémorisé (congé validé : le planning montre déjà le code d'absence) */
+  function qFromAvant(d, du, au) { const t = typ(d.type); let q = 0;
+    days(du, au).forEach(day => { if (!(day in (d.avant || {}))) return; const prev = d.avant[day], c = prev && prev.code ? PRS.code(prev.code) : null; if (c && c.type !== 'horaire') return; const h = c ? +c.h || cfg().hJour : cfg().hJour;
+      let f = 1; if (day === d.du && d.dd && day === du) f -= .5; if (day === d.au && d.df && day === au) f -= .5; q += t.u === 'h' ? h * f : f; });
+    return Math.round(q * 100) / 100; }
+  /* retirer des jours depuis le planning : demande en attente → annulée ; congé validé → « ces jours seulement » (découpé) ou « tout le congé » */
+  function removeFromPlanning(cells) {
+    const by = {}; cells.forEach(({ tech, day }) => { const ci = cellInfo(tech, day); if (ci) (by[ci.id] = by[ci.id] || []).push(day); });
+    const L = Object.keys(by).map(id => D.dem.find(x => x.id === id)).filter(Boolean); if (!L.length) return;
+    const allowed = L.filter(d => d.pid === me()?.id || canValFor(d.pid) || d.by === me()?.id || isChef(d.pid)); if (!allowed.length) return C.toast('Vous ne pouvez pas modifier ces congés');
+    modal('Retirer du planning', `<p>${allowed.length} demande(s) de congé sur la sélection :</p><div class="cg-form">${allowed.map(d => `<div class="cg-line"><span class="cg-code" style="background:${esc(typ(d.type).col)}">${esc(d.type)}</span><div class="cg-main"><b>${esc(nm(d.pid))}</b> · ${when(d)} · ${uLbl(d.q, d.u)} ${chip(d.st)}<div class="mut cg-small">Jours sélectionnés : ${by[d.id].sort().map(fd).join(', ')}</div></div></div>`).join('')}</div>
+      <p class="mut cg-small">« Ces jours seulement » découpe le congé : le solde est recalculé et l'horaire d'avant revient pour les jours retirés.</p>
+      <div class="row" style="gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px"><button class="btn sec" data-rmp="days">Retirer ces jours seulement</button><button class="btn sec" data-rmp="all" style="color:var(--bad)">Annuler tout le congé</button></div>`, null);
+    const M = document.getElementById('modal'), prev = M.onclick;
+    M.onclick = ev => { const b = ev.target.closest('[data-rmp]'); if (!b) return prev && prev(ev); M.innerHTML = ''; M.onclick = null; let n = 0;
+      if (b.dataset.rmp === 'all') { if (!confirm(`Annuler ${allowed.length} congé(s) en entier ?`)) return; allowed.forEach(d => { if (cancel(d.id, true)) n++; }); C.toast(`${n} congé(s) annulé(s)`); }
+      else allowed.forEach(d => { if (splitOut(d, by[d.id])) n++; });
+      C.changed(); rer(); window.PRS && PRS.st.P && PRS.st.P.rer(); };
+  }
+  function splitOut(d, rm) {
+    const name = nm(d.pid), R = new Set(rm), all = days(d.du, d.au), keep = all.filter(x => !R.has(x));
+    if (d.hd || !keep.length) return cancel(d.id, true);
+    if (d.st === 'validee' && !canValFor(d.pid)) { C.toast('Congé validé : seul un valideur peut le modifier'); return false; }
+    if (d.st === 'validee') { PRS.remember([]); rm.forEach(day => { const prev = (d.avant || {})[day], r = PRS.rowOf(name, day); if (r && r.code === d.type) PRS.apply([{ tech: name, day }], prev && prev.code ? { main: prev.code } : { clear: 'main' }, true); });
+      Object.entries((d.avant || {})._rep || {}).forEach(([key, v]) => { const [day, pid] = key.split('|'); if (!R.has(day)) return; const to = nm(pid), r = PRS.rowOf(to, day); if (r && r.code === v.put) PRS.apply([{ tech: to, day }], v.code ? { main: v.code } : { clear: 'main' }, true); }); }
+    const parts = runs(keep), q0 = d.q, O = JSON.parse(JSON.stringify(d)), mk = (r, base) => { const o = base || { ...JSON.parse(JSON.stringify(O)), id: uuid() };
+      const av = {}; Object.entries(O.avant || {}).forEach(([k, v]) => { if (k === '_rep') return; if (k >= r.du && k <= r.au) av[k] = v; }); av._rep = Object.fromEntries(Object.entries((O.avant || {})._rep || {}).filter(([k]) => { const dd = k.split('|')[0]; return dd >= r.du && dd <= r.au; }));
+      const dd = O.dd && r.du === O.du, df = O.df && r.au === O.au;
+      Object.assign(o, { du: r.du, au: r.au, dd, df, avant: av, rep: (O.rep || []).filter(x => x.d >= r.du && x.d <= r.au) });
+      o.q = O.st === 'validee' ? qFromAvant({ ...O, dd, df }, r.du, r.au) : calc(O.pid, O.type, r.du, r.au, dd, df).q; return o; };
+    const extra = parts.slice(1).map(r => mk(r)), first = mk(parts[0], d); extra.forEach(x => D.dem.push(x));
+    const msg = `jours retirés depuis le planning : ${rm.sort().map(fd).join(', ')}${extra.length ? ` · découpé en ${parts.length} congés` : ''}`; [first, ...extra].forEach(x => H(x, msg, ''));
+    C.log('Congés', `${name} · ${d.type} · ${msg} · ${uLbl(q0, d.u)} → ${uLbl([first, ...extra].reduce((a, x) => a + x.q, 0), d.u)}`); C.toast('Jours retirés du congé'); return true;
+  }
+
   /* ---------- pour le planning ---------- */
   const cellInfo = (name, d) => { if (!D.ready) return null; const id = pidByName(name); if (!id) return null; const x = D.dem.find(y => y.pid === id && ACTIVE.includes(y.st) && y.du <= d && y.au >= d); return x ? { type: x.type, st: x.st, pend: PEND.includes(x.st) || !x.cok, id: x.id, hrs: x.hd ? x.hd + '–' + x.hf : '' } : null; };
   /* heures de congé partiel ce jour-là (pour la disponibilité du planning) */
   const partial = (name, d) => { if (!D.ready) return 0; const id = pidByName(name); if (!id) return 0; return D.dem.filter(y => y.pid === id && y.hd && ACTIVE.includes(y.st) && y.du === d).reduce((a, y) => a + Math.max(0, (toMin(y.hf) - toMin(y.hd)) / 60), 0); };
-  return { init, render, badge, cellInfo, partial, detail, personBlock, savePerson, _dump: () => D, calc, solde };
+  return { init, render, ready: () => D.ready && !!(window.PRS && PRS.ready()), fromPlanning, removeFromPlanning, badge, cellInfo, partial, detail, personBlock, savePerson, _dump: () => D, calc, solde };
 })();

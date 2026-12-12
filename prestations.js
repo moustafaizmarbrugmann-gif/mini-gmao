@@ -276,7 +276,7 @@ window.PRS = (() => {
     if (t === 'ronde') { const f = (st.P?.forms || []).find(x => x.k === v); return { lab: f ? f.court : v, col: '#dbeafe', sub: 'désigner' }; }
     return { lab: { note: 'Note', day: 'Ouvrir', unplan: 'Retirer', 'clear:all': 'Tout', 'clear:main': 'Horaire', 'clear:extras': 'En plus', 'clear:notes': 'Notes' }[a] || a, col: t === 'clear' || t === 'unplan' ? '#fee2e2' : '#dcfce7', sub: a === 'day' ? 'la journée' : a === 'unplan' ? 'du planning' : t === 'clear' ? 'effacer' : '' }; };
   function defaultRings() {
-    const F = st.P?.forms || [];
+    const F = st.P?.forms || (window.RND && RND.formsInfo ? RND.formsInfo() : []);
     return { planning: [
       { lab: 'Horaires', items: codes().filter(c => c.type === 'horaire').map(c => 'code:' + c.code) },
       { lab: 'Rondes', items: F.map(f => 'ronde:' + f.k) },
@@ -286,34 +286,38 @@ window.PRS = (() => {
       { lab: 'Interventions', items: ['day', 'unplan'] },
       { lab: 'Effacer', items: ['clear:main', 'clear:extras', 'clear:notes', 'clear:all'] }] };
   }
-  const rings = () => D.ann || defaultRings();
+  /* B3.28 : plusieurs contextes d'anneau (Planning › Équipe, Congés…) ; chaque module enregistre le sien */
+  const CTX = { planning: { nom: 'Planning › Équipe', def: () => defaultRings().planning, avail: () => availActions(), lbl: a => ACT_LBL(a), ic: a => ACTIC(a), act: a => act(a), count: () => st.sel.size, ok: () => !!st.P } };
+  const ringCtx = (k, o) => { CTX[k] = o; };
+  const ringsOf = k => (D.ann && Array.isArray(D.ann[k]) ? D.ann[k] : null) || (CTX[k] ? CTX[k].def() : []);
+  const rings = () => ({ planning: ringsOf('planning') });
   const CATCOL = { Horaires: '#fff1a8', Rondes: '#dbeafe', Garde: '#fbcfe8', Absences: '#e5e7eb', Note: '#f1f5f9', Interventions: '#dcfce7', Effacer: '#fee2e2' };
   function closeRing() { const r = document.querySelector('.prs-ring'); if (r) r.remove(); }
   const CATIC = { Horaires: '◷', Rondes: '◉', Garde: '⛨', Absences: '⊘', Note: '✎', Interventions: '⚙', Effacer: '⌫' };
   const ACTIC = a => { const [t, v] = a.split(':'); return t === 'code' || t === 'extra' ? v : t === 'ronde' ? '◉' : t === 'note' ? '✎' : t === 'day' ? '⚙' : t === 'unplan' ? '↩' : t === 'clear' ? '⌫' : '●'; };
   /* anneau « cockpit » : boules en verre en orbite autour d'un noyau ; 2e niveau = les éléments de la catégorie */
-  function openRing(x, y, cat) {
-    closeRing(); if (!st.P) return; const R = (rings().planning || []).filter(c => c.items && c.items.length);
-    const lvl2 = cat != null ? R[cat] : null;
-    const items = lvl2 ? lvl2.items.map(a => ({ a, ic: ACTIC(a), ...ACT_LBL(a) })) : R.map((c, i) => ({ cat: i, ic: CATIC[c.lab] || '●', lab: c.lab, col: c.col || CATCOL[c.lab] || '#e2e8f0', sub: c.items.length > 1 ? c.items.length + ' choix' : ACT_LBL(c.items[0]).lab }));
+  function openRing(x, y, cat, ck = 'planning') {
+    closeRing(); const X = CTX[ck]; if (!X || (X.ok && !X.ok())) return; const R = ringsOf(ck).filter(c => c.items && c.items.length); if (!R.length) return;
+    const lvl2 = cat != null ? R[cat] : null, n0 = X.count ? X.count() : 0;
+    const items = lvl2 ? lvl2.items.map(a => ({ a, ic: X.ic(a), ...X.lbl(a) })) : R.map((c, i) => ({ cat: i, ic: CATIC[c.lab] || c.ic || '●', lab: c.lab, col: c.col || CATCOL[c.lab] || '#e2e8f0', sub: c.items.length > 1 ? c.items.length + ' choix' : X.lbl(c.items[0]).lab }));
     const N = items.length, rad = Math.max(118, Math.min(190, 26 * N)), S = 2 * rad + 150, c0 = S / 2;
-    const core = lvl2 ? { ic: '←', lab: '← ' + lvl2.lab, col: lvl2.col || CATCOL[lvl2.lab] || '#e2e8f0' } : { ic: '✕', lab: st.sel.size + ' case(s)', col: '#0B57D0' };
+    const core = lvl2 ? { ic: '←', lab: '← ' + lvl2.lab, col: lvl2.col || CATCOL[lvl2.lab] || '#e2e8f0' } : { ic: '✕', lab: n0 + ' case(s)', col: '#0B57D0' };
     const el = document.createElement('div'); el.className = 'prs-ring' + (lvl2 ? ' l2' : ''); el.style.width = el.style.height = S + 'px';
-    el.innerHTML = `<div class="prs-rt">${lvl2 ? esc(lvl2.lab) : st.sel.size + ' case(s) sélectionnée(s)'}</div><div class="prs-rbg" style="--r:${rad + 70}px"></div><div class="prs-rorb" style="--r:${rad}px"></div>` + items.map((it, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / N, dx = Math.round(rad * Math.cos(a)), dy = Math.round(rad * Math.sin(a));
+    el.innerHTML = `<div class="prs-rt">${lvl2 ? esc(lvl2.lab) : (X.title ? esc(X.title()) : n0 + ' case(s) sélectionnée(s)')}</div><div class="prs-rbg" style="--r:${rad + 70}px"></div><div class="prs-rorb" style="--r:${rad}px"></div>` + items.map((it, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / N, dx = Math.round(rad * Math.cos(a)), dy = Math.round(rad * Math.sin(a));
       return `<button class="prs-ball" role="menuitem" style="--x:${dx}px;--y:${dy}px;--c:${esc(it.col)};--d:${i * 22}ms" ${it.a ? `data-ra="${esc(it.a)}"` : `data-rc="${it.cat}"`} title="${esc(it.lab)}${it.sub ? ' · ' + esc(it.sub) : ''}"><span class="ic">${esc(String(it.ic).slice(0, 3))}</span><span class="lb">${esc(String(it.lab).slice(0, 16))}</span>${it.sub ? `<span class="sb">${esc(String(it.sub).slice(0, 16))}</span>` : ''}</button>`; }).join('')
       + `<button class="prs-ball prs-core" role="menuitem" style="--x:0px;--y:0px;--c:${esc(core.col)};--d:0ms" data-rback="${lvl2 ? 1 : 0}" aria-label="${lvl2 ? 'Retour' : 'Fermer'}"><span class="ic">${esc(core.ic)}</span></button>`;
     el.setAttribute('role', 'menu'); el.setAttribute('aria-label', lvl2 ? lvl2.lab : 'Actions');
     el.style.left = Math.min(Math.max(4, x - c0), innerWidth - S - 4) + 'px'; el.style.top = Math.min(Math.max(4, y - c0), innerHeight - S - 4) + 'px';
     document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
     el.addEventListener('click', ev => { ev.stopPropagation(); const g = ev.target.closest('.prs-ball'); if (!g) { closeRing(); return; }
-      if (g.dataset.rback != null) { if (g.dataset.rback === '1') openRing(x, y); else closeRing(); return; }
-      if (g.dataset.rc != null) { const c = R[+g.dataset.rc]; if (c.items.length === 1) { closeRing(); act(c.items[0]); } else openRing(x, y, +g.dataset.rc); return; }
-      if (g.dataset.ra) { closeRing(); act(g.dataset.ra); } });
+      if (g.dataset.rback != null) { if (g.dataset.rback === '1') openRing(x, y, null, ck); else closeRing(); return; }
+      if (g.dataset.rc != null) { const c = R[+g.dataset.rc]; if (c.items.length === 1) { closeRing(); X.act(c.items[0]); } else openRing(x, y, +g.dataset.rc, ck); return; }
+      if (g.dataset.ra) { closeRing(); X.act(g.dataset.ra); } });
     el.addEventListener('contextmenu', ev => ev.preventDefault());
     el.addEventListener('keydown', ev => { const B = [...el.querySelectorAll('.prs-ball')], i = B.indexOf(document.activeElement); if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(ev.key)) { ev.preventDefault(); const k = ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? 1 : -1; B[(i + k + B.length) % B.length].focus(); } });
     setTimeout(() => el.querySelector('.prs-ball')?.focus({ preventScroll: true }), 60);
   }
-  document.addEventListener('pointerdown', ev => { if (document.querySelector('.prs-ring') && !ev.target.closest('.prs-ring')) { closeRing(); if (ev.target.closest('.prs-grid')) { ev.stopImmediatePropagation(); } } }, true);
+  document.addEventListener('pointerdown', ev => { if (document.querySelector('.prs-ring') && !ev.target.closest('.prs-ring')) { closeRing(); if (ev.target.closest('.prs-grid,.cg-cal,.cg-vcard')) { ev.stopImmediatePropagation(); } } }, true);
 
   /* ---------- Paramètres › Anneaux ---------- */
   function availActions() {
@@ -322,8 +326,10 @@ window.PRS = (() => {
   }
   function renderRings(ed) {
     if (!D.ready) return '<div class="card"><h2>Anneaux</h2><p class="mut">Disponible après l\'installation des prestations (script SQL 19).</p></div>';
-    const A = availActions(), lbl = a => (A.find(x => x[0] === a) || [, a])[1], R = rings().planning || [];
-    return `<div class="card"><h2>Anneaux (clic droit / appui long)</h2><p class="mut">Contexte : <b>Planning › Équipe</b>. Le 1er niveau montre les catégories, le 2e leurs éléments. Une catégorie avec un seul élément agit directement. ${D.ann ? '' : 'Configuration par défaut (construite depuis les codes horaires et les rondes).'}</p>
+    const ck = CTX[st.rck] ? st.rck : 'planning', X = CTX[ck], A = X.avail(), lbl = a => (A.find(x => x[0] === a) || [, a])[1], R = ringsOf(ck);
+    return `<div class="card"><h2>Anneaux (clic droit / appui long)</h2>
+      <div class="field" style="max-width:360px"><label for="ring_ctx">Contexte</label><select id="ring_ctx">${Object.entries(CTX).map(([k, o]) => `<option value="${k}" ${k === ck ? 'selected' : ''}>${esc(o.nom)}</option>`).join('')}</select></div>
+      <p class="mut">Le 1er niveau montre les catégories, le 2e leurs éléments. Une catégorie avec un seul élément agit directement. ${D.ann && D.ann[ck] ? '' : 'Configuration par défaut.'}</p>
       ${!ed ? '<div class="alert w">Lecture seule.</div>' : ''}
       <div id="ring_cfg">${R.map((c, i) => `<div class="ring-cat" data-ri="${i}"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><input value="${esc(c.lab)}" data-rlab="${i}" ${ed ? '' : 'disabled'} style="max-width:200px;font-weight:600"><input type="color" value="${esc(c.col || CATCOL[c.lab] || '#f1f5f9')}" data-rcol="${i}" ${ed ? '' : 'disabled'} aria-label="Couleur">${ed ? `<button class="btn sec s" data-rup="${i}" aria-label="Monter" ${i ? '' : 'disabled'}>↑</button><button class="btn sec s" data-rdn="${i}" aria-label="Descendre" ${i < R.length - 1 ? '' : 'disabled'}>↓</button><button class="btn sec s" data-rdel="${i}" style="color:var(--bad)">Supprimer</button>` : ''}</div>
         <div class="ring-items">${c.items.map((a, j) => `<span class="chip" style="background:var(--bg)">${esc(lbl(a))}${ed ? ` <button class="lnk" data-rix="${i}:${j}" aria-label="Retirer">×</button>` : ''}</span>`).join('')}
@@ -332,21 +338,22 @@ window.PRS = (() => {
   }
   function bindRings(rer) {
     const box = document.getElementById('ring_cfg'); if (!box) return; const root = box.closest('.card');
-    const save = (msg) => { D.ann = { planning: JSON.parse(JSON.stringify(rings().planning)) }; C.log('Anneaux', msg); C.changed(); };
-    const R = () => { if (!D.ann) D.ann = JSON.parse(JSON.stringify(rings())); return D.ann.planning; };
+    const ck = CTX[st.rck] ? st.rck : 'planning', nomC = CTX[ck].nom;
+    const R = () => { D.ann = D.ann || {}; if (!Array.isArray(D.ann[ck])) D.ann[ck] = JSON.parse(JSON.stringify(ringsOf(ck))); return D.ann[ck]; };
+    const save = (msg) => { R(); D.ann = { ...D.ann }; C.log('Anneaux', msg + ' · ' + nomC); C.changed(); };
     root.onclick = ev => { const b = ev.target.closest('[data-rup],[data-rdn],[data-rdel],[data-rix],[data-rnew],[data-rreset]'); if (!b) return; const L = R();
       if (b.dataset.rup) { const i = +b.dataset.rup; [L[i - 1], L[i]] = [L[i], L[i - 1]]; }
       if (b.dataset.rdn) { const i = +b.dataset.rdn; [L[i + 1], L[i]] = [L[i], L[i + 1]]; }
       if (b.dataset.rdel) { if (!confirm('Supprimer cette catégorie de l\'anneau ?')) return; L.splice(+b.dataset.rdel, 1); }
       if (b.dataset.rix) { const [i, j] = b.dataset.rix.split(':').map(Number); L[i].items.splice(j, 1); }
       if (b.dataset.rnew != null) L.push({ lab: 'Nouvelle catégorie', items: [] });
-      if (b.dataset.rreset != null) { if (!confirm('Rétablir l\'anneau par défaut ?')) return; D.ann = JSON.parse(JSON.stringify(defaultRings())); }
-      save('anneau du planning modifié'); rer(); };
-    root.onchange = ev => { const t = ev.target, L = R();
+      if (b.dataset.rreset != null) { if (!confirm('Rétablir l\'anneau par défaut ?')) return; D.ann = { ...(D.ann || {}) }; delete D.ann[ck]; C.log('Anneaux', 'rétabli par défaut · ' + nomC); C.changed(); return rer(); }
+      save('anneau modifié'); rer(); };
+    root.onchange = ev => { const t = ev.target; if (t.id === 'ring_ctx') { st.rck = t.value; return rer(); } const L = R();
       if (t.dataset.rlab) L[+t.dataset.rlab].lab = t.value.trim() || 'Catégorie';
       else if (t.dataset.rcol) L[+t.dataset.rcol].col = t.value;
       else if (t.dataset.radd && t.value) L[+t.dataset.radd].items.push(t.value); else return;
-      save('anneau du planning modifié'); rer(); };
+      save('anneau modifié'); rer(); };
   }
 
   /* ---------- fenêtres ---------- */
@@ -494,5 +501,5 @@ window.PRS = (() => {
   }
 
   const keep = () => { const w = document.getElementById('prs_wrap'); if (w) { st.scrollTop = w.scrollTop; st.scrollLeft = w.scrollLeft; } };
-  return { init, grid, toolbar, handle, after, keep, st, set, apply, remember, orderTechs, codeOf, hoursOf, onDuty, designated, ferie, holidays, codes, code, ready: () => D.ready, _dump: () => D, rowOf, renderRings, bindRings, undo, redo, closeRing };
+  return { init, grid, toolbar, handle, after, keep, st, set, apply, remember, orderTechs, ringCtx, openRing, closeRing, codeOf, hoursOf, onDuty, designated, ferie, holidays, codes, code, ready: () => D.ready, _dump: () => D, rowOf, renderRings, bindRings, undo, redo, closeRing };
 })();

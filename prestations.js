@@ -169,7 +169,7 @@ window.PRS = (() => {
     const n = st.sel.size, ed = P.canEdit && D.ready;
     if (!D.ready) return `<div class="alert w">Prestations pas encore installées : exécutez le script SQL <b>19_prestations.sql</b> dans Supabase pour encoder les horaires et les absences.</div>`;
     return `<div class="prs-bar">
-      <div class="row prs-r1"><b id="prs_n">${n ? `${n} case(s) sélectionnée(s)` : (MOUSE() ? (MAC ? '⌘ (ou Ctrl) + clic ou glisser pour sélectionner · ' : 'Ctrl + clic ou Ctrl + glisser pour sélectionner · ') : 'Activez « Multi » puis touchez les cases pour sélectionner · ') + 'clic droit (appui long) pour l\'anneau'}</b>
+      <div class="row prs-r1"><b id="prs_n">${n ? `${n} case(s) sélectionnée(s)` : (MOUSE() ? (MAC && !IPAD ? '⌘ (ou Ctrl) + clic ou glisser pour sélectionner · ' : 'Ctrl + clic ou Ctrl + glisser pour sélectionner · ') : 'Activez « Multi » puis touchez les cases pour sélectionner · ') + 'clic droit (appui long) pour l\'anneau'}</b>
         ${MOUSE() ? '' : `<button class="btn sec s ${st.multi ? 'on' : ''}" data-prs-multi aria-pressed="${st.multi}" title="Sur tablette : ajouter ou retirer des cases une à une (comme Ctrl + clic)">⊕ Multi</button>`}
         ${ed ? `<button class="btn sec s" data-prs-undo ${st.undo.length ? '' : 'disabled'} title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button><button class="btn sec s" data-prs-redo ${st.redo.length ? '' : 'disabled'} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>` : ''}
         <button class="btn sec s" data-prs-clear ${n ? '' : 'disabled'}>Désélectionner</button><button class="btn sec s" data-prs-day ${n === 1 ? '' : 'disabled'}>Ouvrir la journée</button>
@@ -195,13 +195,20 @@ window.PRS = (() => {
   const keyOf = td => td.dataset.tech + '|' + td.dataset.day;
   /* B3.34 : Ctrl lu uniquement sur le clic lui-même (le suivi clavier pouvait rester « bloqué » : clic simple = ajout, clic ailleurs sans effet) */
   const MAC = /Mac|iPad|iPhone/i.test(navigator.platform || '') || (navigator.userAgent.includes('Mac') && 'ontouchend' in document);
-  const ADD = ev => !!(ev.ctrlKey || ev.metaKey); /* B3.37 : uniquement la touche transmise avec le clic */
+  /* B3.38 : sur iPad, Safari laisse ⌘ « enfoncée » dans les clics (cmd=1 vu au diagnostic) → sur iPad seule Ctrl compte ;
+     Ctrl est lue sur le clic et au clavier (relâchement, changement d'appli ou d'onglet = remise à zéro) */
+  const IPAD = /iPad/i.test(navigator.userAgent) || (/Mac/i.test(navigator.platform || '') && (navigator.maxTouchPoints || 0) > 1);
+  let KC = false; const kcOff = () => { KC = false; };
+  addEventListener('keydown', e => { if (e.key === 'Control') KC = true; else if (!e.ctrlKey) KC = false; }, true);
+  addEventListener('keyup', e => { if (e.key === 'Control' || !e.ctrlKey) KC = false; }, true);
+  addEventListener('blur', kcOff); document.addEventListener('visibilitychange', kcOff);
+  const ADD = ev => !!(ev.ctrlKey || KC || (!IPAD && ev.metaKey));
   /* B3.35 : diagnostic (Safari) — affiche ce que le navigateur transmet à chaque clic ; fermeture mémorisée */
   let DIAG = null, DL = []; const diagOn = () => { try { return localStorage.getItem('gmao_diag2') !== '0'; } catch (e) { return true; } };
   function diag(type, ev) { if (!st.P || !diagOn() || !document.querySelector('.prs-grid')) return; if (!DIAG || !document.body.contains(DIAG)) { DIAG = document.createElement('div'); DIAG.id = 'prs_diag'; DIAG.innerHTML = '<div class="row" style="align-items:center;gap:6px"><b>Diagnostic sélection</b><span class="sp"></span><button type="button" class="btn sec s" data-diagx>✕ Fermer</button></div><pre></pre>'; document.body.appendChild(DIAG); DIAG.querySelector('[data-diagx]').onclick = () => { try { localStorage.setItem('gmao_diag2', '0'); } catch (e) { } DIAG.remove(); }; }
     let ms = ''; try { ms = ev.getModifierState ? `${ev.getModifierState('Control') ? 'C' : '-'}${ev.getModifierState('Meta') ? 'M' : '-'}` : 'na'; } catch (e) { ms = 'err'; }
     const td = ev.target && ev.target.closest ? ev.target.closest('.prs-c') : null;
-    const line = `${new Date().toLocaleTimeString().slice(0, 8)} ${type} ${ev.pointerType || ev.key || ''} b=${ev.button ?? ''} ctrl=${ev.ctrlKey ? 1 : 0} cmd=${ev.metaKey ? 1 : 0} mod=${ms} case=${td ? td.dataset.tech + ' ' + td.dataset.day.slice(5) : (ev.target && ev.target.tagName || '') + '.' + String(ev.target && ev.target.className || '').slice(0, 18)} sel=${st.sel.size}`;
+    const line = `${new Date().toLocaleTimeString().slice(0, 8)} ${type} ${ev.pointerType || ev.key || ''} b=${ev.button ?? ''} ctrl=${ev.ctrlKey ? 1 : 0} cmd=${ev.metaKey ? 1 : 0} mod=${ms} case=${td ? td.dataset.tech + ' ' + td.dataset.day.slice(5) : (ev.target && ev.target.tagName || '') + '.' + String(ev.target && ev.target.className || '').slice(0, 18)} kc=${KC ? 1 : 0} ipad=${IPAD ? 1 : 0} sel=${st.sel.size}`;
     const pre = DIAG.querySelector('pre'); DL.push(line); DL = DL.slice(-8); pre.textContent = DL.join('\n') + '\n' + `${navigator.platform || ''} · ${(navigator.userAgent.match(/(Edg|Chrome|CriOS|Firefox|Version)\/[\d.]+/) || [''])[0]} · tactile=${navigator.maxTouchPoints || 0} · v${C && C.version ? C.version : ''}`; }
   ['pointerdown', 'pointerup', 'contextmenu', 'keydown', 'keyup'].forEach(t => document.addEventListener(t, ev => { if (t.startsWith('key') && !/Control|Meta/.test(ev.key)) return; diag(t, ev); setTimeout(() => diag(t + '→', ev), 60); }, true));
   document.addEventListener('dragstart', ev => { if (ev.target.closest && ev.target.closest('.prs-grid')) ev.preventDefault(); }, true);

@@ -193,11 +193,8 @@ window.PRS = (() => {
   let LP = null;
   const MOUSE = () => { try { return matchMedia('(any-pointer:fine)').matches; } catch (e) { return true; } };
   const keyOf = td => td.dataset.tech + '|' + td.dataset.day;
-  /* B3.33 : état de Ctrl suivi aussi au clavier (certains postes / bureaux à distance ne le transmettent pas avec la souris) */
-  let CTRL = false; const ADD = ev => !!(ev.ctrlKey || ev.metaKey || CTRL);
-  addEventListener('keydown', e => { if (e.key === 'Control' || e.key === 'Meta') CTRL = true; }, true);
-  addEventListener('keyup', e => { if (e.key === 'Control' || e.key === 'Meta' || !(e.ctrlKey || e.metaKey)) CTRL = false; }, true);
-  addEventListener('blur', () => { CTRL = false; });
+  /* B3.34 : Ctrl lu uniquement sur le clic lui-même (le suivi clavier pouvait rester « bloqué » : clic simple = ajout, clic ailleurs sans effet) */
+  const ADD = ev => !!(ev.ctrlKey || ev.metaKey);
   document.addEventListener('dragstart', ev => { if (ev.target.closest && ev.target.closest('.prs-grid')) ev.preventDefault(); }, true);
   const cellAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('.prs-c') : null; };
   document.addEventListener('pointerdown', ev => {

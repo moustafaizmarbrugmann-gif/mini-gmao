@@ -194,7 +194,16 @@ window.PRS = (() => {
   const MOUSE = () => { try { return matchMedia('(any-pointer:fine)').matches; } catch (e) { return true; } };
   const keyOf = td => td.dataset.tech + '|' + td.dataset.day;
   /* B3.34 : Ctrl lu uniquement sur le clic lui-même (le suivi clavier pouvait rester « bloqué » : clic simple = ajout, clic ailleurs sans effet) */
-  const ADD = ev => !!(ev.ctrlKey || ev.metaKey);
+  const MAC = /Mac|iPad|iPhone/i.test(navigator.platform || '') || (navigator.userAgent.includes('Mac') && 'ontouchend' in document);
+  const ADD = ev => { let m = false; try { m = ev.getModifierState && (ev.getModifierState('Control') || ev.getModifierState('Meta')); } catch (e) { } return !!(ev.ctrlKey || ev.metaKey || m); };
+  /* B3.35 : diagnostic (Safari) — affiche ce que le navigateur transmet à chaque clic ; fermeture mémorisée */
+  let DIAG = null, DL = []; const diagOn = () => { try { return localStorage.getItem('gmao_diag') !== '0'; } catch (e) { return true; } };
+  function diag(type, ev) { if (!st.P || !diagOn() || !document.querySelector('.prs-grid')) return; if (!DIAG || !document.body.contains(DIAG)) { DIAG = document.createElement('div'); DIAG.id = 'prs_diag'; DIAG.innerHTML = '<div class="row" style="align-items:center;gap:6px"><b>Diagnostic sélection</b><span class="sp"></span><button type="button" class="btn sec s" data-diagx>✕ Fermer</button></div><pre></pre>'; document.body.appendChild(DIAG); DIAG.querySelector('[data-diagx]').onclick = () => { try { localStorage.setItem('gmao_diag', '0'); } catch (e) { } DIAG.remove(); }; }
+    let ms = ''; try { ms = ev.getModifierState ? `${ev.getModifierState('Control') ? 'C' : '-'}${ev.getModifierState('Meta') ? 'M' : '-'}` : 'na'; } catch (e) { ms = 'err'; }
+    const td = ev.target && ev.target.closest ? ev.target.closest('.prs-c') : null;
+    const line = `${new Date().toLocaleTimeString().slice(0, 8)} ${type} ${ev.pointerType || ev.key || ''} b=${ev.button ?? ''} ctrl=${ev.ctrlKey ? 1 : 0} cmd=${ev.metaKey ? 1 : 0} mod=${ms} case=${td ? td.dataset.tech + ' ' + td.dataset.day.slice(5) : (ev.target && ev.target.tagName || '') + '.' + String(ev.target && ev.target.className || '').slice(0, 18)} sel=${st.sel.size}`;
+    const pre = DIAG.querySelector('pre'); DL.push(line); DL = DL.slice(-8); pre.textContent = DL.join('\n') + '\n' + `${navigator.platform || ''} · ${(navigator.userAgent.match(/(Edg|Chrome|CriOS|Firefox|Version)\/[\d.]+/) || [''])[0]} · tactile=${navigator.maxTouchPoints || 0} · v${C && C.version ? C.version : ''}`; }
+  ['pointerdown', 'pointerup', 'contextmenu', 'keydown', 'keyup'].forEach(t => document.addEventListener(t, ev => { if (t.startsWith('key') && !/Control|Meta/.test(ev.key)) return; diag(t, ev); setTimeout(() => diag(t + '→', ev), 60); }, true));
   document.addEventListener('dragstart', ev => { if (ev.target.closest && ev.target.closest('.prs-grid')) ev.preventDefault(); }, true);
   const cellAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('.prs-c') : null; };
   document.addEventListener('pointerdown', ev => {
@@ -212,7 +221,7 @@ window.PRS = (() => {
         if (!multi) { if (st.sel.size) { st.sel.clear(); refreshSel(); } return; } /* B3.32 : clic simple sur l'en-tête = rien (sélection seulement par Ctrl ou glisser) */ const ks = st.P.days.map(d => t0 + '|' + d), all = ks.every(k => st.sel.has(k)); ks.forEach(k => all ? st.sel.delete(k) : st.sel.add(k)); refreshSel(); };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); return; }
     if (hd && ev.button === 0) { if (!(ADD(ev) || (ev.pointerType === 'touch' && st.multi))) { if (st.sel.size) { st.sel.clear(); refreshSel(); } return; } const ks = hd.dataset.prsCol != null ? st.P.days.map(d => hd.dataset.prsCol + '|' + d) : st.P.techs.map(t => t + '|' + hd.dataset.prsRow); const all = ks.every(k => st.sel.has(k)); if (!(ev.ctrlKey || ev.metaKey || st.multi)) st.sel.clear(); ks.forEach(k => all ? st.sel.delete(k) : st.sel.add(k)); refreshSel(); return; }
-    if (!td || ev.target.closest('[data-drag]') || ev.button === 2) return; /* seule la poignée ⠿ déplace une intervention */
+    if (!td || ev.target.closest('[data-drag]') || (ev.button === 2 && !(MAC && ev.ctrlKey))) return; /* seule la poignée ⠿ déplace une intervention */
     const k = keyOf(td), touch = ev.pointerType === 'touch';
     if (touch) {
       LP = { x: ev.clientX, y: ev.clientY, k, t: setTimeout(() => { LP && (LP.fired = true); if (!st.sel.has(k)) { st.sel.clear(); st.sel.add(k); refreshSel(); } openRing(ev.clientX, ev.clientY); }, 550) };
@@ -235,7 +244,7 @@ window.PRS = (() => {
     if (LP) { clearTimeout(LP.t); const lp = LP; LP = null; if (!lp.fired && !st.drag) { const k = lp.k; if (st.multi) { st.sel.has(k) ? st.sel.delete(k) : st.sel.add(k); } else { st.sel = new Set([k]); } st.anchor = k; refreshSel(); } }
     st.drag = null;
   });
-  document.addEventListener('contextmenu', ev => { const td = ev.target.closest && ev.target.closest('.prs-c'); if (!td || !st.P) return; ev.preventDefault(); if (ev.ctrlKey && ev.button === 0 && /Mac/i.test(navigator.platform || '')) return; /* Mac : Ctrl+clic = ajouter, pas l'anneau */ const k = keyOf(td); if (!st.sel.has(k)) { st.sel = new Set([k]); st.anchor = k; refreshSel(); } openRing(ev.clientX, ev.clientY); });
+  document.addEventListener('contextmenu', ev => { const td = ev.target.closest && ev.target.closest('.prs-c'); if (!td || !st.P) return; ev.preventDefault(); if (MAC && ev.ctrlKey) return; /* Mac : Ctrl+clic = ajouter, pas l'anneau */ const k = keyOf(td); if (!st.sel.has(k)) { st.sel = new Set([k]); st.anchor = k; refreshSel(); } openRing(ev.clientX, ev.clientY); });
   document.addEventListener('keydown', ev => {
     if (!st.P || !document.querySelector('.prs-grid') || ev.target.closest('input,select,textarea') || document.querySelector('#modal .modal')) return;
     const z = (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z', y = (ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase() === 'y' || (ev.shiftKey && ev.key.toLowerCase() === 'z'));

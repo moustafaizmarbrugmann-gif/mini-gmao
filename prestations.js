@@ -169,7 +169,7 @@ window.PRS = (() => {
     const n = st.sel.size, ed = P.canEdit && D.ready;
     if (!D.ready) return `<div class="alert w">Prestations pas encore installées : exécutez le script SQL <b>19_prestations.sql</b> dans Supabase pour encoder les horaires et les absences.</div>`;
     return `<div class="prs-bar">
-      <div class="row prs-r1"><b id="prs_n">${n ? `${n} case(s) sélectionnée(s)` : (MOUSE() ? (MAC ? '⌘ (ou Ctrl) + clic ou glisser pour sélectionner · ' : 'Ctrl + clic ou Ctrl + glisser pour sélectionner · ') : 'Touchez pour sélectionner · ') + 'clic droit (appui long) pour l\'anneau'}</b>
+      <div class="row prs-r1"><b id="prs_n">${n ? `${n} case(s) sélectionnée(s)` : (MOUSE() ? (MAC ? '⌘ (ou Ctrl) + clic ou glisser pour sélectionner · ' : 'Ctrl + clic ou Ctrl + glisser pour sélectionner · ') : 'Activez « Multi » puis touchez les cases pour sélectionner · ') + 'clic droit (appui long) pour l\'anneau'}</b>
         ${MOUSE() ? '' : `<button class="btn sec s ${st.multi ? 'on' : ''}" data-prs-multi aria-pressed="${st.multi}" title="Sur tablette : ajouter ou retirer des cases une à une (comme Ctrl + clic)">⊕ Multi</button>`}
         ${ed ? `<button class="btn sec s" data-prs-undo ${st.undo.length ? '' : 'disabled'} title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button><button class="btn sec s" data-prs-redo ${st.redo.length ? '' : 'disabled'} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>` : ''}
         <button class="btn sec s" data-prs-clear ${n ? '' : 'disabled'}>Désélectionner</button><button class="btn sec s" data-prs-day ${n === 1 ? '' : 'disabled'}>Ouvrir la journée</button>
@@ -195,10 +195,10 @@ window.PRS = (() => {
   const keyOf = td => td.dataset.tech + '|' + td.dataset.day;
   /* B3.34 : Ctrl lu uniquement sur le clic lui-même (le suivi clavier pouvait rester « bloqué » : clic simple = ajout, clic ailleurs sans effet) */
   const MAC = /Mac|iPad|iPhone/i.test(navigator.platform || '') || (navigator.userAgent.includes('Mac') && 'ontouchend' in document);
-  const ADD = ev => { let m = false; try { m = ev.getModifierState && (ev.getModifierState('Control') || ev.getModifierState('Meta')); } catch (e) { } return !!(ev.ctrlKey || ev.metaKey || m); };
+  const ADD = ev => !!(ev.ctrlKey || ev.metaKey); /* B3.37 : uniquement la touche transmise avec le clic */
   /* B3.35 : diagnostic (Safari) — affiche ce que le navigateur transmet à chaque clic ; fermeture mémorisée */
-  let DIAG = null, DL = []; const diagOn = () => { try { return localStorage.getItem('gmao_diag') !== '0'; } catch (e) { return true; } };
-  function diag(type, ev) { if (!st.P || !diagOn() || !document.querySelector('.prs-grid')) return; if (!DIAG || !document.body.contains(DIAG)) { DIAG = document.createElement('div'); DIAG.id = 'prs_diag'; DIAG.innerHTML = '<div class="row" style="align-items:center;gap:6px"><b>Diagnostic sélection</b><span class="sp"></span><button type="button" class="btn sec s" data-diagx>✕ Fermer</button></div><pre></pre>'; document.body.appendChild(DIAG); DIAG.querySelector('[data-diagx]').onclick = () => { try { localStorage.setItem('gmao_diag', '0'); } catch (e) { } DIAG.remove(); }; }
+  let DIAG = null, DL = []; const diagOn = () => { try { return localStorage.getItem('gmao_diag2') !== '0'; } catch (e) { return true; } };
+  function diag(type, ev) { if (!st.P || !diagOn() || !document.querySelector('.prs-grid')) return; if (!DIAG || !document.body.contains(DIAG)) { DIAG = document.createElement('div'); DIAG.id = 'prs_diag'; DIAG.innerHTML = '<div class="row" style="align-items:center;gap:6px"><b>Diagnostic sélection</b><span class="sp"></span><button type="button" class="btn sec s" data-diagx>✕ Fermer</button></div><pre></pre>'; document.body.appendChild(DIAG); DIAG.querySelector('[data-diagx]').onclick = () => { try { localStorage.setItem('gmao_diag2', '0'); } catch (e) { } DIAG.remove(); }; }
     let ms = ''; try { ms = ev.getModifierState ? `${ev.getModifierState('Control') ? 'C' : '-'}${ev.getModifierState('Meta') ? 'M' : '-'}` : 'na'; } catch (e) { ms = 'err'; }
     const td = ev.target && ev.target.closest ? ev.target.closest('.prs-c') : null;
     const line = `${new Date().toLocaleTimeString().slice(0, 8)} ${type} ${ev.pointerType || ev.key || ''} b=${ev.button ?? ''} ctrl=${ev.ctrlKey ? 1 : 0} cmd=${ev.metaKey ? 1 : 0} mod=${ms} case=${td ? td.dataset.tech + ' ' + td.dataset.day.slice(5) : (ev.target && ev.target.tagName || '') + '.' + String(ev.target && ev.target.className || '').slice(0, 18)} sel=${st.sel.size}`;
@@ -225,7 +225,7 @@ window.PRS = (() => {
     const k = keyOf(td), touch = ev.pointerType === 'touch';
     if (touch) {
       LP = { x: ev.clientX, y: ev.clientY, k, t: setTimeout(() => { LP && (LP.fired = true); if (!st.sel.has(k)) { st.sel.clear(); st.sel.add(k); refreshSel(); } openRing(ev.clientX, ev.clientY); }, 550) };
-      if (!st.multi && st.sel.has(k)) { st.drag = { a: k, base: new Set() }; }
+      if (st.multi && st.sel.has(k)) { st.drag = { a: k, base: new Set(st.sel) }; }
       return;
     }
     if (ev.shiftKey && st.anchor && ADD(ev)) { st.sel = new Set(rect(st.anchor, k)); refreshSel(); return; }
@@ -242,7 +242,7 @@ window.PRS = (() => {
   });
   document.addEventListener('pointerup', ev => {
     if (st.drag && !st.drag.moved && st.drag.toggle && ev.pointerType !== 'touch') { st.sel.delete(st.drag.toggle); st.drag = null; refreshSel(); return; }
-    if (LP) { clearTimeout(LP.t); const lp = LP; LP = null; if (!lp.fired && !st.drag) { const k = lp.k; if (st.multi) { st.sel.has(k) ? st.sel.delete(k) : st.sel.add(k); } else { st.sel = new Set([k]); } st.anchor = k; refreshSel(); } }
+    if (LP) { clearTimeout(LP.t); const lp = LP; LP = null; if (!lp.fired && !st.drag) { const k = lp.k; if (st.multi) { st.sel.has(k) ? st.sel.delete(k) : st.sel.add(k); } else { st.sel.clear(); } /* B3.37 : toucher sans « Multi » = désélectionner */ st.anchor = k; refreshSel(); } }
     st.drag = null;
   });
   document.addEventListener('contextmenu', ev => { const td = ev.target.closest && ev.target.closest('.prs-c'); if (!td || !st.P) return; ev.preventDefault(); if (MAC && ev.ctrlKey) return; /* Mac : Ctrl+clic = ajouter, pas l'anneau */ const k = keyOf(td); if (!st.sel.has(k)) { st.sel = new Set([k]); st.anchor = k; refreshSel(); } openRing(ev.clientX, ev.clientY); });

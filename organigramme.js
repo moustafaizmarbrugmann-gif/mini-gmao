@@ -194,10 +194,12 @@ window.ORG = (() => {
   function print() {
     const saved = { ...st.closed }; st.closed = {}; st.printing = true; const L2 = layout(); st.closed = saved;
     const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
-    const w = window.open('', '_blank'); if (!w) return C.toast('Autorisez les fenêtres pour imprimer');
     const land = L2.W > L2.H;
-    w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Organigramme</title><style>:root{--card:#fff;--ink:#0f1720;--mut:#5b6675;--line:#c9d1db;--vio:#6b3fa0;--pri:${v('--pri') || '#0B57D0'};--ok:#1b7f3b}@page{size:A3 ${land ? 'landscape' : 'portrait'};margin:10mm}body{font-family:system-ui;margin:0}h1{font-size:16px;margin:0 0 6px}p{font-size:11px;color:#5b6675;margin:0 0 8px}svg{max-height:${land ? 255 : 380}mm}</style></head><body>
-      <h1>Organigramme · Mini GMAO</h1><p>Imprimé le ${new Date().toLocaleDateString('fr-BE')} · trait plein = responsable principal · pointillés = responsable fonctionnel · 🔑 = utilisateur</p>${svgOf(L2, true)}${(st.printing = false, '')}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
+    const pcss = `:root{--card:#fff;--ink:#0f1720;--mut:#5b6675;--line:#c9d1db;--vio:#6b3fa0;--pri:${v('--pri') || '#0B57D0'};--ok:#1b7f3b}@page{size:A3 ${land ? 'landscape' : 'portrait'};margin:10mm}body{font-family:system-ui;margin:0}h1{font-size:16px;margin:0 0 6px}p{font-size:11px;color:#5b6675;margin:0 0 8px}svg{max-height:${land ? 255 : 380}mm;max-width:100%;height:auto}`;
+    const html = `<h1>Organigramme · Mini GMAO</h1><p>Imprimé le ${new Date().toLocaleDateString('fr-BE')} · trait plein = responsable principal · pointillés = responsable fonctionnel · 🔑 = utilisateur</p>${svgOf(L2, true)}`; st.printing = false;
+    if (window.printPage) return window.printPage('Organigramme', pcss, html);
+    const w = window.open('', '_blank'); if (!w) return C.toast('Autorisez les fenêtres pour imprimer');
+    w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Organigramme</title><style>${pcss}</style></head><body>${html}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
     w.document.close();
   }
   return { init, render, subs, manages, wouldCycle, byId, nSubs, kids };

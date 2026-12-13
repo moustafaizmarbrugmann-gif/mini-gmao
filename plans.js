@@ -192,6 +192,8 @@ window.PLN = (() => {
   }
   async function saveBlob(name, blob, msg) {
     window._lastPdf = blob;
+    /* B3.42 : smartphone / tablette → menu Partager du téléphone (Imprimer, Enregistrer dans Fichiers…) */
+    try { if (matchMedia('(pointer:coarse)').matches && navigator.canShare) { const fl = new File([blob], name, { type: 'application/pdf' }); if (navigator.canShare({ files: [fl] })) { await navigator.share({ files: [fl], title: name }); return msg('<div class="alert ok">PDF prêt : ' + esc(name) + '</div>'); } } } catch (err) { if (err && err.name === 'AbortError') return msg('<div class="alert w">Partage annulé.</div>'); }
     if (!DL) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); return msg('<div class="alert ok">PDF téléchargé : ' + esc(name) + '</div>'); }
     try { await DL.save({ filename: name, data: blob }); msg('<div class="alert ok">PDF enregistré : ' + esc(name) + '</div>'); }
     catch (err) { msg(err?.code === 'declined' ? '<div class="alert w">Téléchargement annulé.</div>' : err?.code === 'host_unavailable' ? '<div class="alert w">Cette application ne peut pas enregistrer de fichier : ouvrez la maquette dans un navigateur.</div>' : '<div class="alert bad">Téléchargement impossible (' + esc(err?.code || 'erreur') + ').</div>'); }

@@ -97,6 +97,9 @@ window.RND = (() => {
   function editUntil(f, h) { const e = f.edit; if (e === 'none' || !e) return null; const d = new Date(h.date + 'T00:00'); if (e === 'day') return h.date; if (e === 'days') { d.setDate(d.getDate() + (+f.editN || 1)); return C.iso(d); } do d.setDate(d.getDate() + 1); while (d.getDay() !== 5); return C.iso(d); }
 
   /* ---------- liste + historique + données ---------- */
+  function perSet(v) { const t = new Date(C.TODAY), d = new Date(t);
+    if (v === 'tout') { st.h.d1 = st.h.d2 = ''; } else if (v === 'auj') { st.h.d1 = st.h.d2 = C.iso(t); } else { if (v === '7' || v === '30') d.setDate(d.getDate() - (+v - 1)); if (v === 'mois') d.setDate(1); if (v === 'an') { d.setMonth(0); d.setDate(1); } st.h.d1 = C.iso(d); st.h.d2 = C.iso(t); }
+        $('#rh_d1').value = st.h.d1; $('#rh_d2').value = st.h.d2; st.h.p = 0; drawHist(); }
   function renderList() {
     autoFinish();
     const ed = C.lvl('ronde') >= 2, today = C.iso(C.TODAY);
@@ -105,7 +108,8 @@ window.RND = (() => {
       return `<button class="item" data-ronde="${esc(k)}"><div class="cat">${f.layout === 'table' ? 'TAB' : 'R'}</div><div><div class="t">${esc(f.nom)}</div><div class="mut">${n}${f.freq ? ' · ' + esc(f.freq) : ''}${l ? ` · dernière : ${C.fr(l.date)} ${esc(l.heure)} (${esc(l.par)})` : ''}</div></div>${rs === 'En cours' ? '<span class="tag s-cours">en cours</span>' : rs === 'En pause' ? '<span class="tag s-att">en pause</span>' : dn ? '<span class="tag s-real">faite aujourd\'hui</span>' : '<span></span>'}</button>`; }).join('')}</div>
     <div class="card"><div class="hhead"><h2>Données · historique</h2><div class="hbtn"><button class="btn sec" data-rblank>🖨 Fiches vierges</button><button class="btn sec" data-rprintall>🖨 Imprimer la sélection</button><button class="btn sec" data-rxls>⬇ Export Excel</button><button class="btn sec" data-rcsv>⬇ Export CSV</button></div></div>
     <div class="hfil"><label>Ronde<select id="rh_f"><option value="">Toutes les rondes</option>${CFG.order.filter(F).map(k => `<option value="${k}" ${k === st.h.f ? 'selected' : ''}>${esc(F(k).nom)}</option>`).join('')}</select></label><label>Du<input type="date" id="rh_d1" value="${esc(st.h.d1)}"></label><label>Au<input type="date" id="rh_d2" value="${esc(st.h.d2)}"></label><label class="hq">Mot-clé<input id="rh_q" type="search" value="${esc(st.h.q)}" placeholder="Technicien, note, référence, valeur…"></label></div>
-    <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><span class="mut">Période :</span>${[['auj', 'Aujourd\'hui'], ['7', '7 jours'], ['30', '30 jours'], ['mois', 'Ce mois'], ['an', 'Cette année'], ['tout', 'Tout']].map(([v, l]) => `<button class="btn sec s" data-rper="${v}">${l}</button>`).join('')}</div>
+    <div class="row rh-perb" style="gap:6px;margin-top:6px;flex-wrap:wrap"><span class="mut">Période :</span>${[['auj', 'Aujourd\'hui'], ['7', '7 jours'], ['30', '30 jours'], ['mois', 'Ce mois'], ['an', 'Cette année'], ['tout', 'Tout']].map(([v, l]) => `<button class="btn sec s" data-rper="${v}">${l}</button>`).join('')}</div>
+    <label class="rh-pers">Période<select id="rh_per" onchange="this.value&&window.RND&&RND.perSet(this.value)"><option value="">Choisir une période…</option>${[['auj', 'Aujourd\'hui'], ['7', '7 derniers jours'], ['30', '30 derniers jours'], ['mois', 'Ce mois'], ['an', 'Cette année'], ['tout', 'Tout']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
     <div id="rh_list"></div></div>`;
     drawHist(); if (window.ANA) ANA.tabs('rel');
     const M = $('#main');
@@ -118,9 +122,7 @@ window.RND = (() => {
       if (ev.target.closest('[data-rprintall]')) return printMany();
       if (ev.target.closest('[data-rcsv]')) { const L = histFiltered(); if (!L.length) return C.toast('Aucune ronde à exporter'); return dl(csvOf(L.slice().reverse()), `rondes_${st.h.f || 'toutes'}_${C.iso(C.TODAY)}.csv`); }
       const pg = ev.target.closest('[data-rpg]'); if (pg) { st.h.p = +pg.dataset.rpg; drawHist(); return $('#rh_list').scrollIntoView({ block: 'start' }); }
-      const pr = ev.target.closest('[data-rper]'); if (pr) { const v = pr.dataset.rper, t = new Date(C.TODAY), d = new Date(t);
-        if (v === 'tout') { st.h.d1 = st.h.d2 = ''; } else if (v === 'auj') { st.h.d1 = st.h.d2 = C.iso(t); } else { if (v === '7' || v === '30') d.setDate(d.getDate() - (+v - 1)); if (v === 'mois') d.setDate(1); if (v === 'an') { d.setMonth(0); d.setDate(1); } st.h.d1 = C.iso(d); st.h.d2 = C.iso(t); }
-        $('#rh_d1').value = st.h.d1; $('#rh_d2').value = st.h.d2; st.h.p = 0; return drawHist(); }
+      const pr = ev.target.closest('[data-rper]'); if (pr) return perSet(pr.dataset.rper);
       if (ev.target.closest('[data-rblank]')) return printBlank();
       if (ev.target.closest('[data-rxls]')) return exportXlsx(); };
   }
@@ -460,6 +462,7 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
 </div>`;
   }
   function printDoc(title, html) {
+    if (window.printPage) return window.printPage(title, PCSS, html);
     const w = window.open('', '_blank'); if (!w) { C.toast('Autorisez les fenêtres pour imprimer'); return; }
     w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PCSS}</style></head><body><div class="np"><button onclick="print()">Imprimer / enregistrer en PDF</button></div>${html}<script>setTimeout(function(){print()},500)<\/script></body></html>`);
     w.document.close();
@@ -941,5 +944,5 @@ ${h.alerts.length ? `<div class="al"><b>Valeurs hors seuil (${h.alerts.length})<
     });
     f._m38 = true; C.log('Rondes', 'Ronde du matin : ajustements B3.8 (titre, 5 lignes d\'appels, champ Nom retiré, libellé 14 h)'); return true;
   }
-  return { assignInfo, formsInfo, prevus, due, banner, who: h => whoTxt(h), stats, today, etat: renderEtat, byInt, stateOf, migrate, flat, num, F, _dump: () => CFG, _hist: () => HIST, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => h.etat !== 'Annulée' && (Object.values(h.eq || {}).some(x => x == e.id) || (e.cat === 'Ronde' && F(h.form) && e.nom === 'Ronde · ' + F(h.form).nom))) };
+  return { perSet, assignInfo, formsInfo, prevus, due, banner, who: h => whoTxt(h), stats, today, etat: renderEtat, byInt, stateOf, migrate, flat, num, F, _dump: () => CFG, _hist: () => HIST, init, render, renderAdmin, bindAdmin, forEq: e => HIST.filter(h => h.etat !== 'Annulée' && (Object.values(h.eq || {}).some(x => x == e.id) || (e.cat === 'Ronde' && F(h.form) && e.nom === 'Ronde · ' + F(h.form).nom))) };
 })();

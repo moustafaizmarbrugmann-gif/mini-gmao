@@ -169,11 +169,11 @@ window.PRS = (() => {
     const n = st.sel.size, ed = P.canEdit && D.ready;
     if (!D.ready) return `<div class="alert w">Prestations pas encore installées : exécutez le script SQL <b>19_prestations.sql</b> dans Supabase pour encoder les horaires et les absences.</div>`;
     return `<div class="prs-bar">
-      <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b id="prs_n">${n ? `${n} case(s) sélectionnée(s)` : (MOUSE() ? 'Glissez, ou Ctrl + clic, pour sélectionner plusieurs cases · ' : 'Touchez pour sélectionner · ') + 'clic droit (appui long) pour l\'anneau'}</b>
+      <div class="row prs-r1"><b id="prs_n">${n ? `${n} case(s) sélectionnée(s)` : (MOUSE() ? 'Glissez, ou Ctrl + clic, pour sélectionner plusieurs cases · ' : 'Touchez pour sélectionner · ') + 'clic droit (appui long) pour l\'anneau'}</b>
         ${MOUSE() ? '' : `<button class="btn sec s ${st.multi ? 'on' : ''}" data-prs-multi aria-pressed="${st.multi}" title="Sur tablette : ajouter ou retirer des cases une à une (comme Ctrl + clic)">⊕ Multi</button>`}
         ${ed ? `<button class="btn sec s" data-prs-undo ${st.undo.length ? '' : 'disabled'} title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button><button class="btn sec s" data-prs-redo ${st.redo.length ? '' : 'disabled'} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>` : ''}
-        ${n ? '<button class="btn sec s" data-prs-clear>Désélectionner</button>' : ''}${n === 1 ? '<button class="btn sec s" data-prs-day>Ouvrir la journée</button>' : ''}
-        ${ed && n ? '<button class="btn s" data-prs-ring>◎ Anneau</button>' : ''}</div>
+        <button class="btn sec s" data-prs-clear ${n ? '' : 'disabled'}>Désélectionner</button><button class="btn sec s" data-prs-day ${n === 1 ? '' : 'disabled'}>Ouvrir la journée</button>
+        ${ed ? `<button class="btn s" data-prs-ring ${n ? '' : 'disabled'}>◎ Anneau</button>` : ''}</div>
       ${!D.extras && ed ? '<div class="mut" style="font-size:12.5px;margin-top:4px">Garde, rondes désignées et notes multiples : exécutez le script SQL 20_prestations_extras.sql.</div>' : ''}
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${ed ? '<button class="btn sec s" data-prs-rot>↻ Rotations</button><button class="btn sec s" data-prs-codes>Codes horaires</button><button class="btn sec s" data-prs-fer>Jours de fermeture</button>' : ''}${ed ? `<button class="btn sec s" data-prs-cols>☰ Colonnes${(D.col?.hidden || []).length ? ` · ${D.col.hidden.length} masquée(s)` : ''}</button>` : ''}<button class="btn sec s" data-prs-xls>⬇ Export Excel</button><button class="btn sec s" data-prs-leg aria-expanded="${!!st.leg}">ⓘ Légende des codes</button></div>
       ${st.leg ? `<div class="prs-leg">${codes().map(c => `<span class="prs-lg"><b style="background:${esc(c.col)}">${esc(c.code)}</b>${esc(c.lib)}<i>${c.type === 'absence' ? 'absence' : c.type === 'autre' ? 's\'ajoute à l\'horaire' : c.deb ? esc(c.deb) + '–' + esc(c.fin) : ''}</i></span>`).join('')}<span class="prs-lg"><b class="prs-rdz">◉</b>ronde désignée<i>prioritaire</i></span><span class="prs-lg"><b style="background:#eef4fd;color:#0B57D0">◷</b>ronde de l'horaire<i>à tous</i></span></div>` : ''}
@@ -181,7 +181,8 @@ window.PRS = (() => {
   }
   function refreshSel() {
     document.querySelectorAll('.prs-c').forEach(td => td.classList.toggle('prs-sel', st.sel.has(td.dataset.tech + '|' + td.dataset.day)));
-    const b = document.querySelector('.prs-bar'); if (b && st.P) { const t = document.createElement('div'); t.innerHTML = toolbar(st.P); b.replaceWith(t.firstElementChild); }
+    const b = document.querySelector('.prs-bar'); if (b && st.P) { const g = document.querySelector('.prs-grid'), y0 = g ? g.getBoundingClientRect().top : 0; const t = document.createElement('div'); t.innerHTML = toolbar(st.P); b.replaceWith(t.firstElementChild);
+      if (g) { const dy = g.getBoundingClientRect().top - y0; if (Math.abs(dy) > 0.5) scrollBy(0, dy); } } /* B3.33 : la grille ne bouge jamais sous la souris */
   }
   const cellsOf = keys => [...keys].map(k => { const i = k.lastIndexOf('|'); return { tech: k.slice(0, i), day: k.slice(i + 1) }; });
   function rect(a, b) { const P = st.P, T = P.techs, Dy = P.days, [ta, da] = [a.slice(0, a.lastIndexOf('|')), a.slice(a.lastIndexOf('|') + 1)], [tb, db] = [b.slice(0, b.lastIndexOf('|')), b.slice(b.lastIndexOf('|') + 1)];
@@ -192,20 +193,28 @@ window.PRS = (() => {
   let LP = null;
   const MOUSE = () => { try { return matchMedia('(any-pointer:fine)').matches; } catch (e) { return true; } };
   const keyOf = td => td.dataset.tech + '|' + td.dataset.day;
+  /* B3.33 : état de Ctrl suivi aussi au clavier (certains postes / bureaux à distance ne le transmettent pas avec la souris) */
+  let CTRL = false; const ADD = ev => !!(ev.ctrlKey || ev.metaKey || CTRL);
+  addEventListener('keydown', e => { if (e.key === 'Control' || e.key === 'Meta') CTRL = true; }, true);
+  addEventListener('keyup', e => { if (e.key === 'Control' || e.key === 'Meta' || !(e.ctrlKey || e.metaKey)) CTRL = false; }, true);
+  addEventListener('blur', () => { CTRL = false; });
+  document.addEventListener('dragstart', ev => { if (ev.target.closest && ev.target.closest('.prs-grid')) ev.preventDefault(); }, true);
   const cellAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('.prs-c') : null; };
   document.addEventListener('pointerdown', ev => {
     const td = ev.target.closest && ev.target.closest('.prs-c'); const inGrid = ev.target.closest && ev.target.closest('.prs-grid');
     if (!st.P) return;
-    if (!inGrid) { if (st.sel.size && ev.target.closest && !ev.target.closest('.prs-bar,.prs-ring,#modal,.pbk,[data-pspan],.tg,.btn,select,input,textarea')) { st.sel.clear(); refreshSel(); } return; }
+    const keep = el => el.closest('.prs-ring,#modal,.pbk,button,select,input,textarea,a,label,[data-pspan],[data-prs-ring]');
+    if (!inGrid) { if (st.sel.size && ev.target.closest && !keep(ev.target) && !ADD(ev)) { st.sel.clear(); refreshSel(); } return; }
+    if (!td && !ev.target.closest('[data-prs-col],[data-prs-row]')) { if (st.sel.size && !keep(ev.target) && !ADD(ev)) { st.sel.clear(); refreshSel(); } return; } /* clic dans la grille hors des cases */
     const hd = ev.target.closest('[data-prs-col],[data-prs-row]');
     if (hd && ev.button === 0 && hd.dataset.prsCol != null && ev.pointerType === 'mouse' && st.P.canEdit) { /* clic = sélection, glisser = déplacer la colonne */
-      const t0 = hd.dataset.prsCol, x0 = ev.clientX, multi = ev.ctrlKey || ev.metaKey; let moved = false; ev.preventDefault();
+      const t0 = hd.dataset.prsCol, x0 = ev.clientX, multi = ADD(ev); let moved = false; ev.preventDefault();
       const mv = e => { if (Math.abs(e.clientX - x0) > 8) { moved = true; document.body.classList.add('dragging'); document.querySelectorAll('.prs-t').forEach(x => x.classList.toggle('over', x === document.elementFromPoint(e.clientX, e.clientY)?.closest('.prs-t') && x !== hd)); hd.classList.add('moving'); } };
       const up = e => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); document.body.classList.remove('dragging'); document.querySelectorAll('.prs-t').forEach(x => x.classList.remove('over', 'moving'));
         if (moved) { const to = document.elementFromPoint(e.clientX, e.clientY)?.closest('.prs-t'); if (to && to.dataset.prsCol !== t0) moveCol(t0, to.dataset.prsCol); return; }
         if (!multi) { if (st.sel.size) { st.sel.clear(); refreshSel(); } return; } /* B3.32 : clic simple sur l'en-tête = rien (sélection seulement par Ctrl ou glisser) */ const ks = st.P.days.map(d => t0 + '|' + d), all = ks.every(k => st.sel.has(k)); ks.forEach(k => all ? st.sel.delete(k) : st.sel.add(k)); refreshSel(); };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); return; }
-    if (hd && ev.button === 0) { if (!(ev.ctrlKey || ev.metaKey || (ev.pointerType === 'touch' && st.multi))) { if (st.sel.size) { st.sel.clear(); refreshSel(); } return; } const ks = hd.dataset.prsCol != null ? st.P.days.map(d => hd.dataset.prsCol + '|' + d) : st.P.techs.map(t => t + '|' + hd.dataset.prsRow); const all = ks.every(k => st.sel.has(k)); if (!(ev.ctrlKey || ev.metaKey || st.multi)) st.sel.clear(); ks.forEach(k => all ? st.sel.delete(k) : st.sel.add(k)); refreshSel(); return; }
+    if (hd && ev.button === 0) { if (!(ADD(ev) || (ev.pointerType === 'touch' && st.multi))) { if (st.sel.size) { st.sel.clear(); refreshSel(); } return; } const ks = hd.dataset.prsCol != null ? st.P.days.map(d => hd.dataset.prsCol + '|' + d) : st.P.techs.map(t => t + '|' + hd.dataset.prsRow); const all = ks.every(k => st.sel.has(k)); if (!(ev.ctrlKey || ev.metaKey || st.multi)) st.sel.clear(); ks.forEach(k => all ? st.sel.delete(k) : st.sel.add(k)); refreshSel(); return; }
     if (!td || ev.target.closest('[data-drag]') || ev.button === 2) return; /* seule la poignée ⠿ déplace une intervention */
     const k = keyOf(td), touch = ev.pointerType === 'touch';
     if (touch) {
@@ -215,7 +224,8 @@ window.PRS = (() => {
     }
     if (ev.shiftKey && st.anchor) { st.sel = new Set(rect(st.anchor, k)); refreshSel(); return; }
     /* B3.31 : Ctrl maintenu + clic ou glisser = ajouter ; clic sur la seule case sélectionnée = la désélectionner */
-    if (ev.ctrlKey || ev.metaKey) { const was = st.sel.has(k); st.drag = { a: k, base: new Set(st.sel), moved: false, toggle: was ? k : null }; st.sel.add(k); st.anchor = k; refreshSel(); ev.preventDefault(); return; }
+    try { getSelection().removeAllRanges(); } catch (e) { }
+    if (ADD(ev)) { const was = st.sel.has(k); st.drag = { a: k, base: new Set(st.sel), moved: false, toggle: was ? k : null }; st.sel.add(k); st.anchor = k; refreshSel(); ev.preventDefault(); return; }
     const only = st.sel.size === 1 && st.sel.has(k); st.sel = new Set([k]); st.anchor = k; st.drag = { a: k, base: new Set(), moved: false, toggle: only ? k : null }; refreshSel(); ev.preventDefault();
   });
   document.addEventListener('pointermove', ev => {
@@ -228,7 +238,7 @@ window.PRS = (() => {
     if (LP) { clearTimeout(LP.t); const lp = LP; LP = null; if (!lp.fired && !st.drag) { const k = lp.k; if (st.multi) { st.sel.has(k) ? st.sel.delete(k) : st.sel.add(k); } else { st.sel = new Set([k]); } st.anchor = k; refreshSel(); } }
     st.drag = null;
   });
-  document.addEventListener('contextmenu', ev => { const td = ev.target.closest && ev.target.closest('.prs-c'); if (!td || !st.P) return; ev.preventDefault(); const k = keyOf(td); if (!st.sel.has(k)) { st.sel = new Set([k]); st.anchor = k; refreshSel(); } openRing(ev.clientX, ev.clientY); });
+  document.addEventListener('contextmenu', ev => { const td = ev.target.closest && ev.target.closest('.prs-c'); if (!td || !st.P) return; ev.preventDefault(); if (ev.ctrlKey && ev.button === 0 && /Mac/i.test(navigator.platform || '')) return; /* Mac : Ctrl+clic = ajouter, pas l'anneau */ const k = keyOf(td); if (!st.sel.has(k)) { st.sel = new Set([k]); st.anchor = k; refreshSel(); } openRing(ev.clientX, ev.clientY); });
   document.addEventListener('keydown', ev => {
     if (!st.P || !document.querySelector('.prs-grid') || ev.target.closest('input,select,textarea') || document.querySelector('#modal .modal')) return;
     const z = (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z', y = (ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase() === 'y' || (ev.shiftKey && ev.key.toLowerCase() === 'z'));

@@ -13,7 +13,7 @@ window.CNG = (() => {
   const days = (a, b) => { const L = []; for (let d = a; d <= b && L.length < 400; d = add(d, 1)) L.push(d); return L; };
   const DN = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
   const fd = d => { const x = new Date(d + 'T00:00'); return DN[x.getDay()] + ' ' + String(x.getDate()).padStart(2, '0') + '/' + String(x.getMonth() + 1).padStart(2, '0'); };
-  const num = v => (Math.round(v * 100) / 100).toString().replace('.', ',');
+  const num = v => { const n = Math.round((Number(v) || 0) * 100) / 100; return n.toLocaleString('fr-BE', { maximumFractionDigits: 2 }); };
   const uLbl = (q, u) => u === 'h' ? num(q) + ' h' : num(q) + (Math.abs(q) > 1 ? ' jours' : ' jour');
   const uuid = () => crypto.randomUUID ? crypto.randomUUID() : 'c' + Date.now() + Math.random();
   const STAT = { demandee: ['Demandée', '#fef3c7', '#92400e'], avis_ok: ['Avis favorable', '#dbeafe', '#1e40af'], declaree: ['Déclarée', '#ede9fe', '#5b21b6'], validee: ['Validée', '#dcfce7', '#166534'], refusee: ['Refusée', '#fee2e2', '#991b1b'], annulee: ['Annulée', '#f1f5f9', '#475569'] };
@@ -213,6 +213,7 @@ window.CNG = (() => {
     if (!tabs.length) { $m.innerHTML = '<h1>Congés</h1><div class="alert w">Votre profil n\'a pas accès aux congés (Profils et droits › Congés).</div>'; return; }
     if (!tabs.some(t => t[0] === st.tab)) st.tab = tabs[0][0];
     $m.innerHTML = `<h1>Congés</h1>${D.v2 ? '' : '<div class="alert w">Exécutez le script SQL <b>23_conges_v2.sql</b> pour la confirmation du concerné et les remplaçants.</div>'}<div class="tabs">${tabs.map(([k, l]) => `<button data-cgt="${k}" class="${st.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="cg_body" class="cg-body">${({ mes: vMes, val: vVal, cal: vCal, tous: vTous, sol: vSol, reg: vReg })[st.tab]()}</div>`;
+    if (st.tab === 'cal' && innerWidth < 700) { const key = JSON.stringify(st.m || ''); if (st.calK !== key) { st.calK = key; requestAnimationFrame(() => document.querySelectorAll('.cg-calsc').forEach(s => { const t = s.querySelector('th.td'); if (t) s.scrollLeft = Math.max(0, t.offsetLeft - 100); })); } } /* B3.39 : smartphone, ouvrir sur aujourd'hui */
     $m.onclick = click; $m.onchange = change;
   }
   const rer = () => { if (document.getElementById('cg_body') || !document.querySelector('.prs-grid')) { if (document.getElementById('cg_body')) render(); } else if (window.PRS && PRS.st.P) PRS.st.P.rer(); C.navRefresh && C.navRefresh(); };
@@ -227,7 +228,7 @@ window.CNG = (() => {
   function demCard(d, opt = {}) {
     const t = typ(d.type), a = toAct(d), alerts = [];
     if (opt.full) { const k = checks({ ...d, needs: [], repSel: null }, d); k.W.forEach(x => alerts.push(['w', x])); k.B.filter(x => !/Chevauche/.test(x)).forEach(x => alerts.push(['b', x])); }
-    if (!d.cok) alerts.unshift(['w', '👤 Pas encore confirmée par ' + nm(d.pid)]);
+    if (!d.cok && ACTIVE.includes(d.st)) alerts.unshift(['w', '👤 Pas encore confirmée par ' + nm(d.pid)]);
     (d.rep || []).filter(r => r.st !== 'accepte').forEach(r => alerts.push([r.st === 'refuse' ? 'b' : 'w', `⇄ ${fd(r.d)} ${r.code} : ${r.pid ? nm(r.pid) + (r.st === 'refuse' ? ' a refusé' : ' doit confirmer') : 'remplaçant à désigner'}`]));
     return `<div class="cg-vcard ${a ? 'todo' : ''}" data-cgo="${esc(d.id)}" data-vid="${esc(d.id)}" tabindex="0"><div class="cg-vh"><span class="cg-code big" style="background:${esc(t.col)}">${esc(t.code)}</span>
         <div class="cg-main"><div class="cg-who">${esc(nm(d.pid))}${teamOf(d.pid) ? ` <span class="cg-tm">${esc(teamOf(d.pid).nom)}</span>` : ''}</div><div>${esc(t.lib)} · ${when(d)} · <b>${uLbl(d.q, d.u)}</b></div>${d.com ? `<div class="mut cg-small">« ${esc(d.com)} »</div>` : ''}</div>${chip(d.st)}</div>
@@ -245,11 +246,18 @@ window.CNG = (() => {
   }
   function fBar(f, key) {
     const T = TEAMSL();
-    return `<div class="cg-filters"><select data-cgfv="p" class="cg-sel" aria-label="Personne"><option value="">Toutes les personnes</option>${pers().map(p => `<option value="${esc(p.id)}" ${f.p === p.id ? 'selected' : ''}>${esc(p.aff)}</option>`).join('')}</select>
+    return fHead(f) + `<div class="cg-filters"><select data-cgfv="p" class="cg-sel" aria-label="Personne"><option value="">Toutes les personnes</option>${pers().map(p => `<option value="${esc(p.id)}" ${f.p === p.id ? 'selected' : ''}>${esc(p.aff)}</option>`).join('')}</select>
       <select data-cgfv="t" class="cg-sel" aria-label="Équipe"><option value="">Toutes les équipes</option>${T.map(t => `<option value="${esc(t.id)}" ${f.t === t.id ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>
       <select data-cgfv="ty" class="cg-sel" aria-label="Type"><option value="">Tous les types</option>${types(true).map(t => `<option value="${esc(t.code)}" ${f.ty === t.code ? 'selected' : ''}>${esc(t.code)} · ${esc(t.lib)}</option>`).join('')}</select>
       <select data-cgfv="s" class="cg-sel" aria-label="Statut"><option value="">Tous les statuts</option><option value="actives" ${f.s === 'actives' ? 'selected' : ''}>En cours et validées</option>${Object.entries(STAT).map(([k, v]) => `<option value="${k}" ${f.s === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
-      <input type="date" data-cgfv="d1" value="${esc(f.d1)}" aria-label="Du"><input type="date" data-cgfv="d2" value="${esc(f.d2)}" aria-label="Au">${Object.values(f).some(Boolean) ? '<button class="btn sec" data-cgfr="1">Tout afficher</button>' : ''}</div>`;
+      <label class="cg-dl"><span>Du</span><input type="date" data-cgfv="d1" value="${esc(f.d1)}" aria-label="Du"${f.d1 ? '' : ' class="vide"'}></label><label class="cg-dl"><span>Au</span><input type="date" data-cgfv="d2" value="${esc(f.d2)}" aria-label="Au"${f.d2 ? '' : ' class="vide"'}></label>${Object.values(f).some(Boolean) ? '<button class="btn sec" data-cgfr="1">Tout afficher</button>' : ''}</div></div>`;
+  }
+  /* B3.39 : sur smartphone, bouton « Filtres (n) » + panneau ; les filtres actifs en pastilles × */
+  function fHead(f, A = 'cgfv') { const S0 = A === 'cgf' ? 'actives' : '';
+    const T = TEAMSL(), L = [];
+    if (f.p) L.push(['p', P(f.p)?.aff || '?']); if (f.t) L.push(['t', (T.find(t => t.id === f.t) || {}).nom || '?']); if (f.ty) L.push(['ty', f.ty]);
+    if (f.s && f.s !== S0) L.push(['s', f.s === 'toutes' ? 'Tous les statuts' : f.s === 'actives' ? 'En cours et validées' : (STAT[f.s] || [f.s])[0]]); if (f.d1) L.push(['d1', 'Du ' + C.fr(f.d1)]); if (f.d2) L.push(['d2', 'Au ' + C.fr(f.d2)]);
+    return `<div class="cg-fwrap ${st.fopen ? 'open' : ''}"><div class="cg-fhead"><button class="btn sec s cg-fbtn" data-cgfo="1" aria-expanded="${st.fopen ? 'true' : 'false'}">⚙ Filtres${L.length ? ' (' + L.length + ')' : ''} ${st.fopen ? '▴' : '▾'}</button>${L.map(([k, v]) => `<button class="cg-fchip" data-cgfx="${A}:${k}" title="Retirer ce filtre">${esc(v)} <b>×</b></button>`).join('')}</div>`;
   }
   const fOk = (f, d) => (!f.p || d.pid === f.p) && (!f.t || teamOf(d.pid)?.id === f.t) && (!f.ty || d.type === f.ty) && (!f.s || (f.s === 'actives' ? ACTIVE.includes(d.st) : d.st === f.s)) && (!f.d1 || d.au >= f.d1) && (!f.d2 || d.du <= f.d2);
   function vVal() {
@@ -281,16 +289,16 @@ window.CNG = (() => {
         <button class="btn sec ${st.multi ? 'on' : ''}" data-cgmulti aria-pressed="${st.multi}" title="Tablette : ajouter / retirer des cases (comme Ctrl + clic)">⊕ Multi</button>${st.sel.size ? `<button class="btn sec" data-cgclr>Désélectionner (${st.sel.size})</button><button class="btn" data-cgring>◎ Anneau</button>` : ''}</div>
       <div class="cg-leg"><span><i class="pend"></i>En attente (« ? »)</span><span><i class="val"></i>Validée</span><span>👤 à confirmer par la personne</span><span>⇄ remplaçant non confirmé</span><span>⏱ quelques heures</span><span><b class="cg-sh">M</b> poste du planning</span><span class="mut">Clic, glisser, Ctrl + clic · clic droit / appui long : anneau</span></div>
       ${M.groups.map(g => `<section class="cg-team"><div class="cg-th"><span class="sw" style="background:${esc(g.t.couleur || g.t.col || '#94a3b8')}"></span><b>${esc(g.t.nom)}</b><span class="mut">${g.M.length} personne(s)${g.t.id && cfg().minPres[g.t.id] ? ` · minimum ${cfg().minPres[g.t.id]} présent(s)` : ''}</span></div>
-        <div class="scroll"><table class="cg-cal">${head}<tbody>${g.M.map(p => `<tr><th class="cg-n"><span class="sw" style="background:${C.COL[p.aff] || p.col || '#ddd'}"></span>${esc(p.aff)}</th>${M.L.map(d => cell(p, d)).join('')}</tr>`).join('')}${foot(g)}</tbody></table></div></section>`).join('') || '<p class="mut">Personne.</p>'}`;
+        <div class="scroll cg-calsc"><table class="cg-cal">${head}<tbody>${g.M.map(p => `<tr><th class="cg-n"><span class="sw" style="background:${C.COL[p.aff] || p.col || '#ddd'}"></span>${esc(p.aff)}</th>${M.L.map(d => cell(p, d)).join('')}</tr>`).join('')}${foot(g)}</tbody></table></div></section>`).join('') || '<p class="mut">Personne.</p>'}`;
   }
   function vTous() {
     const f = st.f, T = TEAMSL();
     let L = D.dem.slice().filter(d => (!f.p || d.pid === f.p) && (!f.t || (teamOf(d.pid)?.id === f.t)) && (!f.ty || d.type === f.ty) && (f.s === 'toutes' || (f.s === 'actives' ? ACTIVE.includes(d.st) : d.st === f.s)) && (!f.d1 || d.au >= f.d1) && (!f.d2 || d.du <= f.d2)).sort((a, b) => b.du.localeCompare(a.du));
-    return `<div class="cg-filters"><select data-cgf="p" class="cg-sel"><option value="">Toutes les personnes</option>${pers().map(p => `<option value="${esc(p.id)}" ${f.p === p.id ? 'selected' : ''}>${esc(p.aff)}</option>`).join('')}</select>
+    return fHead(f, 'cgf') + `<div class="cg-filters"><select data-cgf="p" class="cg-sel"><option value="">Toutes les personnes</option>${pers().map(p => `<option value="${esc(p.id)}" ${f.p === p.id ? 'selected' : ''}>${esc(p.aff)}</option>`).join('')}</select>
       <select data-cgf="t" class="cg-sel"><option value="">Toutes les équipes</option>${T.map(t => `<option value="${esc(t.id)}" ${f.t === t.id ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>
       <select data-cgf="ty" class="cg-sel"><option value="">Tous les types</option>${types(true).map(t => `<option value="${esc(t.code)}" ${f.ty === t.code ? 'selected' : ''}>${esc(t.code)} · ${esc(t.lib)}</option>`).join('')}</select>
       <select data-cgf="s" class="cg-sel"><option value="actives" ${f.s === 'actives' ? 'selected' : ''}>En cours et validées</option><option value="toutes" ${f.s === 'toutes' ? 'selected' : ''}>Tous les statuts</option>${Object.entries(STAT).map(([k, v]) => `<option value="${k}" ${f.s === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
-      <input type="date" data-cgf="d1" value="${esc(f.d1)}" aria-label="Du"><input type="date" data-cgf="d2" value="${esc(f.d2)}" aria-label="Au"><button class="btn sec" data-cgx="1">⬇ Export Excel</button></div>
+      <label class="cg-dl"><span>Du</span><input type="date" data-cgf="d1" value="${esc(f.d1)}" aria-label="Du"${f.d1 ? '' : ' class="vide"'}></label><label class="cg-dl"><span>Au</span><input type="date" data-cgf="d2" value="${esc(f.d2)}" aria-label="Au"${f.d2 ? '' : ' class="vide"'}></label><button class="btn sec" data-cgx="1">⬇ Export Excel</button></div></div>
       <div class="scroll cg-frame"><table class="atab cg-tab"><thead><tr><th>Personne</th><th>Équipe</th><th>Type</th><th>Du</th><th>Au</th><th>Quantité</th><th>Statut</th><th>Étapes</th></tr></thead><tbody>${L.map(d => `<tr data-cgo="${esc(d.id)}" class="cg-tr"><td><b>${esc(nm(d.pid))}</b></td><td>${esc(teamOf(d.pid)?.nom || '—')}</td><td><span class="cg-code" style="background:${esc(typ(d.type).col)}">${esc(d.type)}</span></td><td>${C.fr(d.du)}</td><td>${C.fr(d.au)}</td><td>${uLbl(d.q, d.u)}</td><td>${chip(d.st)}</td><td>${steps(d)}</td></tr>`).join('') || '<tr><td colspan="8" class="mut">Aucune demande.</td></tr>'}</tbody></table></div><p class="mut cg-small">${L.length} demande(s).</p>`;
   }
   function vSol() {
@@ -470,7 +478,7 @@ window.CNG = (() => {
   const RCAL = { nom: 'Congés › Calendrier', def: () => [{ lab: 'Poser un congé', ic: '+', col: '#fef3c7', items: types().map(t => 'cg:new:' + t.code) }, { lab: 'Décision', ic: '⚖', col: '#dcfce7', items: ['cg:val', 'cg:ref'] }, { lab: 'Demande', ic: '☰', col: '#e0e7ff', items: ['cg:open', 'cg:conf', 'cg:note'] }, { lab: 'Annuler', ic: '⌫', col: '#fee2e2', items: ['cg:ann'] }],
     avail: () => cgAvail(true), lbl: cgLbl, ic: cgIc, act: a => actCg(a, 'cal'), count: () => st.sel.size, ok: () => st.sel.size > 0, title: () => `${st.sel.size} case(s) · ${[...new Set([...st.sel].map(k => k.split('|')[0]))].length} personne(s)` };
   const RVAL = { nom: 'Congés › À valider', def: () => [{ lab: 'Décision', ic: '⚖', col: '#dcfce7', items: ['cg:val', 'cg:ref'] }, { lab: 'Demande', ic: '☰', col: '#e0e7ff', items: ['cg:open', 'cg:conf', 'cg:note'] }, { lab: 'Annuler', ic: '⌫', col: '#fee2e2', items: ['cg:ann'] }],
-    avail: () => cgAvail(false), lbl: cgLbl, ic: cgIc, act: a => actCg(a, 'val'), count: () => 1, ok: () => !!st.vsel, title: () => { const d = D.dem.find(x => x.id === st.vsel); return d ? nm(d.pid) + ' · ' + d.type : ''; } };
+    avail: () => cgAvail(false), lbl: cgLbl, ic: cgIc, act: a => actCg(a, 'val'), filter: a => { const d = D.dem.find(x => x.id === st.vsel); return !d || ACTIVE.includes(d.st) || a === 'cg:open'; }, count: () => 1, ok: () => !!st.vsel, title: () => { const d = D.dem.find(x => x.id === st.vsel); return d ? nm(d.pid) + ' · ' + d.type : ''; } };
   const selDems = () => [...new Set([...st.sel].map(k => { const [pid, d] = k.split('|'); return D.dem.find(x => x.pid === pid && ACTIVE.includes(x.st) && x.du <= d && x.au >= d)?.id; }).filter(Boolean))].map(id => D.dem.find(x => x.id === id));
   function actCg(a, from) {
     const L = from === 'val' ? [D.dem.find(x => x.id === st.vsel)].filter(Boolean) : selDems();
@@ -497,16 +505,18 @@ window.CNG = (() => {
   }
 
   /* ---------- sélection dans le calendrier (souris et doigt) ---------- */
-  let LP = null;
+  let LP = null, LTOUCH = 0;
+  addEventListener('scroll', () => { if (LP && !LP.fired) { clearTimeout(LP.t); LP = null; } }, true);
+  document.addEventListener('pointerdown', ev => { if (ev.pointerType === 'touch') LTOUCH = Date.now(); }, true);
   const keyOf = td => td.dataset.cp + '|' + td.dataset.cd;
   const rect = (a, b) => { const M = st.cal; if (!M) return [a]; const [pa, da] = a.split('|'), [pb, db] = b.split('|'), O = M.order, Lx = M.L, i0 = Math.min(O.indexOf(pa), O.indexOf(pb)), i1 = Math.max(O.indexOf(pa), O.indexOf(pb)), j0 = Math.min(Lx.indexOf(da), Lx.indexOf(db)), j1 = Math.max(Lx.indexOf(da), Lx.indexOf(db)), out = [];
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) out.push(O[i] + '|' + Lx[j]); return out; };
   const paintSel = () => { document.querySelectorAll('.cg-cal td[data-cp]').forEach(td => td.classList.toggle('sel', st.sel.has(keyOf(td)))); const b = document.querySelector('[data-cgclr]'); if (!!b !== st.sel.size > 0 && st.tab === 'cal') render(); else if (b) b.textContent = `Désélectionner (${st.sel.size})`; };
   const ringAt = (x, y, ck) => { if (window.PRS && PRS.openRing) PRS.openRing(x, y, null, ck); };
   document.addEventListener('pointerdown', ev => {
-    if (st.tab === 'val') { const card = ev.target.closest && ev.target.closest('.cg-vcard'); if (card && ev.pointerType === 'touch') { LP = { x: ev.clientX, y: ev.clientY, t: setTimeout(() => { LP && (LP.fired = true); st.vsel = card.dataset.vid; ringAt(ev.clientX, ev.clientY, 'conges_val'); }, 550) }; } return; }
+    if (st.tab === 'val') { const card = ev.target.closest && ev.target.closest('.cg-vcard'); if (card && ev.pointerType === 'touch') { LP = { x: ev.clientX, y: ev.clientY, t: setTimeout(() => { LP && (LP.fired = true); st.vsel = card.dataset.vid; ringAt(ev.clientX, ev.clientY, 'conges_val'); }, 650) }; } return; }
     const td = ev.target.closest && ev.target.closest('.cg-cal td[data-cp]'); if (!td || st.tab !== 'cal' || ev.button === 2) return; const k = keyOf(td);
-    if (ev.pointerType === 'touch') { LP = { x: ev.clientX, y: ev.clientY, k, t: setTimeout(() => { LP && (LP.fired = true); if (!st.sel.has(k)) { st.sel = new Set([k]); paintSel(); } ringAt(ev.clientX, ev.clientY, 'conges_cal'); }, 550) }; if (!st.multi && st.sel.has(k)) st.drag = { a: k }; return; }
+    if (ev.pointerType === 'touch') { LP = { x: ev.clientX, y: ev.clientY, k, t: setTimeout(() => { LP && (LP.fired = true); if (!st.sel.has(k)) { st.sel = new Set([k]); paintSel(); } ringAt(ev.clientX, ev.clientY, 'conges_cal'); }, 650) }; if (!st.multi && st.sel.has(k)) st.drag = { a: k }; return; }
     if (ev.shiftKey && st.anchor) { st.sel = new Set(rect(st.anchor, k)); paintSel(); return; }
     if (ev.ctrlKey || ev.metaKey || st.multi) { st.sel.has(k) ? st.sel.delete(k) : st.sel.add(k); st.anchor = k; paintSel(); return; }
     st.sel = new Set([k]); st.anchor = k; st.drag = { a: k }; paintSel(); ev.preventDefault();
@@ -517,7 +527,8 @@ window.CNG = (() => {
   });
   document.addEventListener('pointerup', () => { if (LP) { clearTimeout(LP.t); const lp = LP; LP = null; if (!lp.fired && !st.drag && lp.k) { if (st.multi) st.sel.has(lp.k) ? st.sel.delete(lp.k) : st.sel.add(lp.k); else st.sel = new Set([lp.k]); st.anchor = lp.k; paintSel(); } } st.drag = null; });
   document.addEventListener('contextmenu', ev => {
-    if (!D.ready) return; const td = ev.target.closest && ev.target.closest('.cg-cal td[data-cp]');
+    if (!D.ready) return; if ((ev.pointerType === 'touch' || Date.now() - LTOUCH < 1500) && ev.target.closest && ev.target.closest('.cg-cal td[data-cp],.cg-vcard')) { ev.preventDefault(); return; } /* au doigt : appui long 650 ms */
+    const td = ev.target.closest && ev.target.closest('.cg-cal td[data-cp]');
     if (td && st.tab === 'cal') { ev.preventDefault(); const k = keyOf(td); if (!st.sel.has(k)) { st.sel = new Set([k]); st.anchor = k; paintSel(); } ringAt(ev.clientX, ev.clientY, 'conges_cal'); return; }
     const card = ev.target.closest && ev.target.closest('.cg-vcard'); if (card && (st.tab === 'val' || st.tab === 'mes')) { ev.preventDefault(); st.vsel = card.dataset.vid; ringAt(ev.clientX, ev.clientY, 'conges_val'); }
   });
@@ -525,6 +536,8 @@ window.CNG = (() => {
 
   /* ---------- clics et changements ---------- */
   function click(ev) {
+    if (ev.target.closest('[data-cgfo]')) { st.fopen = !st.fopen; return render(); }
+    if (ev.target.closest('[data-cgfx]')) { const [A, k] = ev.target.closest('[data-cgfx]').dataset.cgfx.split(':'); if (A === 'cgf') st.f[k] = k === 's' ? 'actives' : ''; else st.fv[k] = ''; return render(); }
     if (ev.target.closest('[data-cgfr]')) { st.fv = { p: '', t: '', ty: '', s: '', d1: '', d2: '' }; return render(); }
     const b = ev.target.closest('[data-cgt],[data-cgn],[data-cgv],[data-cgref],[data-cgc],[data-cgcx],[data-cgra],[data-cgrr],[data-cgm],[data-cgx],[data-cgcopy],[data-cgrep],[data-cgba],[data-cgbd],[data-cgnt],[data-cgte],[data-cgmulti],[data-cgclr],[data-cgring],tr[data-cgo],.cg-vcard,td[data-dem]'); if (!b) return;
     if (b.dataset.cgt) { st.tab = b.dataset.cgt; st.sel.clear(); return render(); }

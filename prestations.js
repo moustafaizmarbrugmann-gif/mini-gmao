@@ -175,7 +175,7 @@ window.PRS = (() => {
         <button class="btn sec s" data-prs-clear ${n ? '' : 'disabled'}>Désélectionner</button><button class="btn sec s" data-prs-day ${n === 1 ? '' : 'disabled'}>Ouvrir la journée</button>
         ${ed ? `<button class="btn s" data-prs-ring ${n ? '' : 'disabled'}>◎ Anneau</button>` : ''}</div>
       ${!D.extras && ed ? '<div class="mut" style="font-size:12.5px;margin-top:4px">Garde, rondes désignées et notes multiples : exécutez le script SQL 20_prestations_extras.sql.</div>' : ''}
-      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${ed ? '<button class="btn sec s" data-prs-rot>↻ Rotations</button><button class="btn sec s" data-prs-codes>Codes horaires</button><button class="btn sec s" data-prs-fer>Jours de fermeture</button>' : ''}${ed ? `<button class="btn sec s" data-prs-cols>☰ Colonnes${(D.col?.hidden || []).length ? ` · ${D.col.hidden.length} masquée(s)` : ''}</button>` : ''}<button class="btn sec s" data-prs-xls>⬇ Export Excel</button><button class="btn sec s" data-prs-leg aria-expanded="${!!st.leg}">ⓘ Légende des codes</button></div>
+      <div class="row hs" style="gap:6px;flex-wrap:wrap;margin-top:6px">${ed ? '<button class="btn sec s" data-prs-rot>↻ Rotations</button><button class="btn sec s" data-prs-codes>Codes horaires</button><button class="btn sec s" data-prs-fer>Jours de fermeture</button>' : ''}${ed ? `<button class="btn sec s" data-prs-cols>☰ Colonnes${(D.col?.hidden || []).length ? ` · ${D.col.hidden.length} masquée(s)` : ''}</button>` : ''}<button class="btn sec s" data-prs-xls>⬇ Export Excel</button><button class="btn sec s" data-prs-leg aria-expanded="${!!st.leg}">ⓘ Légende des codes</button></div>
       ${st.leg ? `<div class="prs-leg">${codes().map(c => `<span class="prs-lg"><b style="background:${esc(c.col)}">${esc(c.code)}</b>${esc(c.lib)}<i>${c.type === 'absence' ? 'absence' : c.type === 'autre' ? 's\'ajoute à l\'horaire' : c.deb ? esc(c.deb) + '–' + esc(c.fin) : ''}</i></span>`).join('')}<span class="prs-lg"><b class="prs-rdz">◉</b>ronde désignée<i>prioritaire</i></span><span class="prs-lg"><b style="background:#eef4fd;color:#0B57D0">◷</b>ronde de l'horaire<i>à tous</i></span></div>` : ''}
     </div>`;
   }
@@ -190,7 +190,9 @@ window.PRS = (() => {
     for (let i = t0; i <= t1; i++) for (let j = d0; j <= d1; j++) out.push(T[i] + '|' + Dy[j]); return out; }
 
   /* ---------- souris et doigt : clic, glisser, Ctrl + clic, clic droit, appui long ---------- */
-  let LP = null;
+  let LP = null, LTOUCH = 0; /* B3.39 : appui long 650 ms, annulé si le doigt bouge > 10 px ou si la page défile */
+  addEventListener('scroll', () => { if (LP && !LP.fired) { clearTimeout(LP.t); LP = null; } }, true);
+  document.addEventListener('pointerdown', ev => { if (ev.pointerType === 'touch') LTOUCH = Date.now(); }, true);
   const MOUSE = () => { try { return matchMedia('(any-pointer:fine)').matches; } catch (e) { return true; } };
   const keyOf = td => td.dataset.tech + '|' + td.dataset.day;
   /* B3.34 : Ctrl lu uniquement sur le clic lui-même (le suivi clavier pouvait rester « bloqué » : clic simple = ajout, clic ailleurs sans effet) */
@@ -203,14 +205,6 @@ window.PRS = (() => {
   addEventListener('keyup', e => { if (e.key === 'Control' || !e.ctrlKey) KC = false; }, true);
   addEventListener('blur', kcOff); document.addEventListener('visibilitychange', kcOff);
   const ADD = ev => !!(ev.ctrlKey || KC || (!IPAD && ev.metaKey));
-  /* B3.35 : diagnostic (Safari) — affiche ce que le navigateur transmet à chaque clic ; fermeture mémorisée */
-  let DIAG = null, DL = []; const diagOn = () => { try { return localStorage.getItem('gmao_diag2') !== '0'; } catch (e) { return true; } };
-  function diag(type, ev) { if (!st.P || !diagOn() || !document.querySelector('.prs-grid')) return; if (!DIAG || !document.body.contains(DIAG)) { DIAG = document.createElement('div'); DIAG.id = 'prs_diag'; DIAG.innerHTML = '<div class="row" style="align-items:center;gap:6px"><b>Diagnostic sélection</b><span class="sp"></span><button type="button" class="btn sec s" data-diagx>✕ Fermer</button></div><pre></pre>'; document.body.appendChild(DIAG); DIAG.querySelector('[data-diagx]').onclick = () => { try { localStorage.setItem('gmao_diag2', '0'); } catch (e) { } DIAG.remove(); }; }
-    let ms = ''; try { ms = ev.getModifierState ? `${ev.getModifierState('Control') ? 'C' : '-'}${ev.getModifierState('Meta') ? 'M' : '-'}` : 'na'; } catch (e) { ms = 'err'; }
-    const td = ev.target && ev.target.closest ? ev.target.closest('.prs-c') : null;
-    const line = `${new Date().toLocaleTimeString().slice(0, 8)} ${type} ${ev.pointerType || ev.key || ''} b=${ev.button ?? ''} ctrl=${ev.ctrlKey ? 1 : 0} cmd=${ev.metaKey ? 1 : 0} mod=${ms} case=${td ? td.dataset.tech + ' ' + td.dataset.day.slice(5) : (ev.target && ev.target.tagName || '') + '.' + String(ev.target && ev.target.className || '').slice(0, 18)} kc=${KC ? 1 : 0} ipad=${IPAD ? 1 : 0} sel=${st.sel.size}`;
-    const pre = DIAG.querySelector('pre'); DL.push(line); DL = DL.slice(-8); pre.textContent = DL.join('\n') + '\n' + `${navigator.platform || ''} · ${(navigator.userAgent.match(/(Edg|Chrome|CriOS|Firefox|Version)\/[\d.]+/) || [''])[0]} · tactile=${navigator.maxTouchPoints || 0} · v${C && C.version ? C.version : ''}`; }
-  ['pointerdown', 'pointerup', 'contextmenu', 'keydown', 'keyup'].forEach(t => document.addEventListener(t, ev => { if (t.startsWith('key') && !/Control|Meta/.test(ev.key)) return; diag(t, ev); setTimeout(() => diag(t + '→', ev), 60); }, true));
   document.addEventListener('dragstart', ev => { if (ev.target.closest && ev.target.closest('.prs-grid')) ev.preventDefault(); }, true);
   const cellAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('.prs-c') : null; };
   document.addEventListener('pointerdown', ev => {
@@ -231,7 +225,7 @@ window.PRS = (() => {
     if (!td || ev.target.closest('[data-drag]') || (ev.button === 2 && !(MAC && ev.ctrlKey))) return; /* seule la poignée ⠿ déplace une intervention */
     const k = keyOf(td), touch = ev.pointerType === 'touch';
     if (touch) {
-      LP = { x: ev.clientX, y: ev.clientY, k, t: setTimeout(() => { LP && (LP.fired = true); if (!st.sel.has(k)) { st.sel.clear(); st.sel.add(k); refreshSel(); } openRing(ev.clientX, ev.clientY); }, 550) };
+      LP = { x: ev.clientX, y: ev.clientY, k, t: setTimeout(() => { LP && (LP.fired = true); if (!st.sel.has(k)) { st.sel.clear(); st.sel.add(k); refreshSel(); } openRing(ev.clientX, ev.clientY); }, 650) };
       if (st.multi && st.sel.has(k)) { st.drag = { a: k, base: new Set(st.sel) }; }
       return;
     }
@@ -252,7 +246,7 @@ window.PRS = (() => {
     if (LP) { clearTimeout(LP.t); const lp = LP; LP = null; if (!lp.fired && !st.drag) { const k = lp.k; if (st.multi) { st.sel.has(k) ? st.sel.delete(k) : st.sel.add(k); } else { st.sel.clear(); } /* B3.37 : toucher sans « Multi » = désélectionner */ st.anchor = k; refreshSel(); } }
     st.drag = null;
   });
-  document.addEventListener('contextmenu', ev => { const td = ev.target.closest && ev.target.closest('.prs-c'); if (!td || !st.P) return; ev.preventDefault(); if (MAC && ev.ctrlKey) return; /* Mac : Ctrl+clic = ajouter, pas l'anneau */ const k = keyOf(td); if (!st.sel.has(k)) { st.sel = new Set([k]); st.anchor = k; refreshSel(); } openRing(ev.clientX, ev.clientY); });
+  document.addEventListener('contextmenu', ev => { const td = ev.target.closest && ev.target.closest('.prs-c'); if (!td || !st.P) return; ev.preventDefault(); if (ev.pointerType === 'touch' || Date.now() - LTOUCH < 1500) return; /* au doigt : seul l'appui long (650 ms) ouvre l'anneau */ if (MAC && ev.ctrlKey) return; /* Mac : Ctrl+clic = ajouter, pas l'anneau */ const k = keyOf(td); if (!st.sel.has(k)) { st.sel = new Set([k]); st.anchor = k; refreshSel(); } openRing(ev.clientX, ev.clientY); });
   document.addEventListener('keydown', ev => {
     if (!st.P || !document.querySelector('.prs-grid') || ev.target.closest('input,select,textarea') || document.querySelector('#modal .modal')) return;
     const z = (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z', y = (ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase() === 'y' || (ev.shiftKey && ev.key.toLowerCase() === 'z'));
@@ -337,7 +331,7 @@ window.PRS = (() => {
   const ACTIC = a => { const [t, v] = a.split(':'); return t === 'code' || t === 'extra' ? v : t === 'ronde' ? '◉' : t === 'note' ? '✎' : t === 'day' ? '⚙' : t === 'unplan' ? '↩' : t === 'cgh' ? '⏱' : t === 'cgo' ? '☰' : t === 'cgx' ? '⌫' : t === 'clear' ? '⌫' : '●'; };
   /* anneau « cockpit » : boules en verre en orbite autour d'un noyau ; 2e niveau = les éléments de la catégorie */
   function openRing(x, y, cat, ck = 'planning') {
-    closeRing(); const X = CTX[ck]; if (!X || (X.ok && !X.ok())) return; const R = ringsOf(ck).filter(c => c.items && c.items.length); if (!R.length) return;
+    closeRing(); const X = CTX[ck]; if (!X || (X.ok && !X.ok())) return; const R = ringsOf(ck).map(c => X.filter && c.items ? { ...c, items: c.items.filter(X.filter) } : c).filter(c => c.items && c.items.length); if (!R.length) return;
     const lvl2 = cat != null ? R[cat] : null, n0 = X.count ? X.count() : 0;
     const items = lvl2 ? lvl2.items.map(a => ({ a, ic: X.ic(a), ...X.lbl(a) })) : R.map((c, i) => ({ cat: i, ic: CATIC[c.lab] || c.ic || '●', lab: c.lab, col: c.col || CATCOL[c.lab] || '#e2e8f0', sub: c.items.length > 1 ? c.items.length + ' choix' : X.lbl(c.items[0]).lab }));
     const N = items.length, rad = Math.max(118, Math.min(190, 26 * N)), S = 2 * rad + 150, c0 = S / 2;
@@ -347,7 +341,11 @@ window.PRS = (() => {
       return `<button class="prs-ball" role="menuitem" style="--x:${dx}px;--y:${dy}px;--c:${esc(it.col)};--d:${i * 22}ms" ${it.a ? `data-ra="${esc(it.a)}"` : `data-rc="${it.cat}"`} title="${esc(it.lab)}${it.sub ? ' · ' + esc(it.sub) : ''}"><span class="ic">${esc(String(it.ic).slice(0, 3))}</span><span class="lb">${esc(String(it.lab).slice(0, 16))}</span>${it.sub ? `<span class="sb">${esc(String(it.sub).slice(0, 16))}</span>` : ''}</button>`; }).join('')
       + `<button class="prs-ball prs-core" role="menuitem" style="--x:0px;--y:0px;--c:${esc(core.col)};--d:0ms" data-rback="${lvl2 ? 1 : 0}" aria-label="${lvl2 ? 'Retour' : 'Fermer'}"><span class="ic">${esc(core.ic)}</span></button>`;
     el.setAttribute('role', 'menu'); el.setAttribute('aria-label', lvl2 ? lvl2.lab : 'Actions');
-    el.style.left = Math.min(Math.max(4, x - c0), innerWidth - S - 4) + 'px'; el.style.top = Math.min(Math.max(4, y - c0), innerHeight - S - 4) + 'px';
+    /* B3.39 : sur smartphone l'anneau tient dans 300 px (au plus 85 % de l'écran) */
+    const vis = rad + 70, small = Math.min(innerWidth, innerHeight) < 700, k = small ? Math.min(1, Math.min(300, 0.85 * Math.min(innerWidth, innerHeight)) / (2 * vis)) : 1;
+    if (k < 1) { el.style.transform = `scale(${k.toFixed(3)})`; el.style.transformOrigin = '50% 50%'; el.classList.add('sm'); }
+    const hv = Math.max(vis, c0 * 0.62) * k, cx = Math.min(Math.max(hv + 4, x), innerWidth - hv - 4), cy = Math.min(Math.max(hv + 4, y), innerHeight - hv - 4);
+    el.style.left = (k < 1 ? cx - c0 : Math.min(Math.max(4, x - c0), innerWidth - S - 4)) + 'px'; el.style.top = (k < 1 ? cy - c0 : Math.min(Math.max(4, y - c0), innerHeight - S - 4)) + 'px';
     document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
     el.addEventListener('click', ev => { ev.stopPropagation(); const g = ev.target.closest('.prs-ball'); if (!g) { closeRing(); return; }
       if (g.dataset.rback != null) { if (g.dataset.rback === '1') openRing(x, y, null, ck); else closeRing(); return; }

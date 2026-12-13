@@ -169,7 +169,7 @@ window.PRS = (() => {
     const n = st.sel.size, ed = P.canEdit && D.ready;
     if (!D.ready) return `<div class="alert w">Prestations pas encore installées : exécutez le script SQL <b>19_prestations.sql</b> dans Supabase pour encoder les horaires et les absences.</div>`;
     return `<div class="prs-bar">
-      <div class="row prs-r1"><b id="prs_n">${n ? `${n} case(s) sélectionnée(s)` : (MOUSE() ? 'Glissez, ou Ctrl + clic, pour sélectionner plusieurs cases · ' : 'Touchez pour sélectionner · ') + 'clic droit (appui long) pour l\'anneau'}</b>
+      <div class="row prs-r1"><b id="prs_n">${n ? `${n} case(s) sélectionnée(s)` : (MOUSE() ? (MAC ? '⌘ (ou Ctrl) + clic ou glisser pour sélectionner · ' : 'Ctrl + clic ou Ctrl + glisser pour sélectionner · ') : 'Touchez pour sélectionner · ') + 'clic droit (appui long) pour l\'anneau'}</b>
         ${MOUSE() ? '' : `<button class="btn sec s ${st.multi ? 'on' : ''}" data-prs-multi aria-pressed="${st.multi}" title="Sur tablette : ajouter ou retirer des cases une à une (comme Ctrl + clic)">⊕ Multi</button>`}
         ${ed ? `<button class="btn sec s" data-prs-undo ${st.undo.length ? '' : 'disabled'} title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button><button class="btn sec s" data-prs-redo ${st.redo.length ? '' : 'disabled'} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>` : ''}
         <button class="btn sec s" data-prs-clear ${n ? '' : 'disabled'}>Désélectionner</button><button class="btn sec s" data-prs-day ${n === 1 ? '' : 'disabled'}>Ouvrir la journée</button>
@@ -228,11 +228,12 @@ window.PRS = (() => {
       if (!st.multi && st.sel.has(k)) { st.drag = { a: k, base: new Set() }; }
       return;
     }
-    if (ev.shiftKey && st.anchor) { st.sel = new Set(rect(st.anchor, k)); refreshSel(); return; }
+    if (ev.shiftKey && st.anchor && ADD(ev)) { st.sel = new Set(rect(st.anchor, k)); refreshSel(); return; }
     /* B3.31 : Ctrl maintenu + clic ou glisser = ajouter ; clic sur la seule case sélectionnée = la désélectionner */
     try { getSelection().removeAllRanges(); } catch (e) { }
     if (ADD(ev)) { const was = st.sel.has(k); st.drag = { a: k, base: new Set(st.sel), moved: false, toggle: was ? k : null }; st.sel.add(k); st.anchor = k; refreshSel(); ev.preventDefault(); return; }
-    const only = st.sel.size === 1 && st.sel.has(k); st.sel = new Set([k]); st.anchor = k; st.drag = { a: k, base: new Set(), moved: false, toggle: only ? k : null }; refreshSel(); ev.preventDefault();
+    /* B3.36 : clic gauche simple (ou glisser sans Ctrl) = tout désélectionner ; on ne sélectionne qu'avec Ctrl / ⌘ */
+    if (st.sel.size) { st.sel.clear(); refreshSel(); } st.drag = null; ev.preventDefault();
   });
   document.addEventListener('pointermove', ev => {
     if (LP && Math.hypot(ev.clientX - LP.x, ev.clientY - LP.y) > 10) { clearTimeout(LP.t); if (!st.drag) LP = null; }

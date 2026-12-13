@@ -169,8 +169,8 @@ window.PRS = (() => {
     const n = st.sel.size, ed = P.canEdit && D.ready;
     if (!D.ready) return `<div class="alert w">Prestations pas encore installées : exécutez le script SQL <b>19_prestations.sql</b> dans Supabase pour encoder les horaires et les absences.</div>`;
     return `<div class="prs-bar">
-      <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b id="prs_n">${n ? `${n} case(s) sélectionnée(s)` : 'Cliquez ou glissez pour sélectionner · clic droit (appui long) pour l\'anneau'}</b>
-        <button class="btn sec s ${st.multi ? 'on' : ''}" data-prs-multi aria-pressed="${st.multi}" title="Sur tablette : ajouter ou retirer des cases une à une (comme Ctrl + clic)">⊕ Multi</button>
+      <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b id="prs_n">${n ? `${n} case(s) sélectionnée(s)` : (MOUSE() ? 'Glissez, ou Ctrl + clic, pour sélectionner plusieurs cases · ' : 'Touchez pour sélectionner · ') + 'clic droit (appui long) pour l\'anneau'}</b>
+        ${MOUSE() ? '' : `<button class="btn sec s ${st.multi ? 'on' : ''}" data-prs-multi aria-pressed="${st.multi}" title="Sur tablette : ajouter ou retirer des cases une à une (comme Ctrl + clic)">⊕ Multi</button>`}
         ${ed ? `<button class="btn sec s" data-prs-undo ${st.undo.length ? '' : 'disabled'} title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button><button class="btn sec s" data-prs-redo ${st.redo.length ? '' : 'disabled'} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>` : ''}
         ${n ? '<button class="btn sec s" data-prs-clear>Désélectionner</button>' : ''}${n === 1 ? '<button class="btn sec s" data-prs-day>Ouvrir la journée</button>' : ''}
         ${ed && n ? '<button class="btn s" data-prs-ring>◎ Anneau</button>' : ''}</div>
@@ -190,6 +190,7 @@ window.PRS = (() => {
 
   /* ---------- souris et doigt : clic, glisser, Ctrl + clic, clic droit, appui long ---------- */
   let LP = null;
+  const MOUSE = () => { try { return matchMedia('(any-pointer:fine)').matches; } catch (e) { return true; } };
   const keyOf = td => td.dataset.tech + '|' + td.dataset.day;
   const cellAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('.prs-c') : null; };
   document.addEventListener('pointerdown', ev => {
@@ -198,13 +199,13 @@ window.PRS = (() => {
     if (!inGrid) { if (st.sel.size && ev.target.closest && !ev.target.closest('.prs-bar,.prs-ring,#modal,.pbk,[data-pspan],.tg,.btn,select,input,textarea')) { st.sel.clear(); refreshSel(); } return; }
     const hd = ev.target.closest('[data-prs-col],[data-prs-row]');
     if (hd && ev.button === 0 && hd.dataset.prsCol != null && ev.pointerType === 'mouse' && st.P.canEdit) { /* clic = sélection, glisser = déplacer la colonne */
-      const t0 = hd.dataset.prsCol, x0 = ev.clientX, multi = ev.ctrlKey || ev.metaKey || st.multi; let moved = false; ev.preventDefault();
+      const t0 = hd.dataset.prsCol, x0 = ev.clientX, multi = ev.ctrlKey || ev.metaKey; let moved = false; ev.preventDefault();
       const mv = e => { if (Math.abs(e.clientX - x0) > 8) { moved = true; document.body.classList.add('dragging'); document.querySelectorAll('.prs-t').forEach(x => x.classList.toggle('over', x === document.elementFromPoint(e.clientX, e.clientY)?.closest('.prs-t') && x !== hd)); hd.classList.add('moving'); } };
       const up = e => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); document.body.classList.remove('dragging'); document.querySelectorAll('.prs-t').forEach(x => x.classList.remove('over', 'moving'));
         if (moved) { const to = document.elementFromPoint(e.clientX, e.clientY)?.closest('.prs-t'); if (to && to.dataset.prsCol !== t0) moveCol(t0, to.dataset.prsCol); return; }
-        const ks = st.P.days.map(d => t0 + '|' + d), all = ks.every(k => st.sel.has(k)); if (!multi) st.sel.clear(); ks.forEach(k => all ? st.sel.delete(k) : st.sel.add(k)); refreshSel(); };
+        if (!multi) { if (st.sel.size) { st.sel.clear(); refreshSel(); } return; } /* B3.32 : clic simple sur l'en-tête = rien (sélection seulement par Ctrl ou glisser) */ const ks = st.P.days.map(d => t0 + '|' + d), all = ks.every(k => st.sel.has(k)); ks.forEach(k => all ? st.sel.delete(k) : st.sel.add(k)); refreshSel(); };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); return; }
-    if (hd && ev.button === 0) { const ks = hd.dataset.prsCol != null ? st.P.days.map(d => hd.dataset.prsCol + '|' + d) : st.P.techs.map(t => t + '|' + hd.dataset.prsRow); const all = ks.every(k => st.sel.has(k)); if (!(ev.ctrlKey || ev.metaKey || st.multi)) st.sel.clear(); ks.forEach(k => all ? st.sel.delete(k) : st.sel.add(k)); refreshSel(); return; }
+    if (hd && ev.button === 0) { if (!(ev.ctrlKey || ev.metaKey || (ev.pointerType === 'touch' && st.multi))) { if (st.sel.size) { st.sel.clear(); refreshSel(); } return; } const ks = hd.dataset.prsCol != null ? st.P.days.map(d => hd.dataset.prsCol + '|' + d) : st.P.techs.map(t => t + '|' + hd.dataset.prsRow); const all = ks.every(k => st.sel.has(k)); if (!(ev.ctrlKey || ev.metaKey || st.multi)) st.sel.clear(); ks.forEach(k => all ? st.sel.delete(k) : st.sel.add(k)); refreshSel(); return; }
     if (!td || ev.target.closest('[data-drag]') || ev.button === 2) return; /* seule la poignée ⠿ déplace une intervention */
     const k = keyOf(td), touch = ev.pointerType === 'touch';
     if (touch) {
@@ -214,7 +215,7 @@ window.PRS = (() => {
     }
     if (ev.shiftKey && st.anchor) { st.sel = new Set(rect(st.anchor, k)); refreshSel(); return; }
     /* B3.31 : Ctrl maintenu + clic ou glisser = ajouter ; clic sur la seule case sélectionnée = la désélectionner */
-    if (ev.ctrlKey || ev.metaKey || st.multi) { const was = st.sel.has(k); st.drag = { a: k, base: new Set(st.sel), moved: false, toggle: was ? k : null }; st.sel.add(k); st.anchor = k; refreshSel(); ev.preventDefault(); return; }
+    if (ev.ctrlKey || ev.metaKey) { const was = st.sel.has(k); st.drag = { a: k, base: new Set(st.sel), moved: false, toggle: was ? k : null }; st.sel.add(k); st.anchor = k; refreshSel(); ev.preventDefault(); return; }
     const only = st.sel.size === 1 && st.sel.has(k); st.sel = new Set([k]); st.anchor = k; st.drag = { a: k, base: new Set(), moved: false, toggle: only ? k : null }; refreshSel(); ev.preventDefault();
   });
   document.addEventListener('pointermove', ev => {

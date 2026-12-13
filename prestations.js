@@ -141,6 +141,12 @@ window.PRS = (() => {
   }
   function grid(days, techs, P) {
     st.P = P; const today = C.iso(C.TODAY), compact = st.span === 'annee';
+    if (days.length === 1 && !compact && innerWidth < 700) { /* B3.40 : smartphone, vue Jour en cartes (une carte par technicien) */
+      const d = days[0], fer = ferie(d), G = P.groups || {};
+      return `<div class="prs-wrap prs-cardsw" id="prs_wrap"><div class="prs-grid prs-cards"><div class="prs-cday${d === today ? ' td' : ''}"><button class="btn sec s" data-pn="-1" aria-label="Jour précédent">←</button><span class="prs-cdl">${new Date(d + 'T00:00').toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long' })}${d === today ? ' <span class="prs-now">aujourd\'hui</span>' : ''}${fer ? ` · <span class="prs-ferl">${esc(fer)}</span>` : ''}</span><button class="btn sec s" data-pn="1" aria-label="Jour suivant">→</button></div>
+        ${techs.map(t => `<div class="prs-crd">${G[t] ? `<div class="prs-cgr" style="${G[t].col ? '--gc:' + esc(G[t].col) : ''}">${esc(G[t].nom)}</div>` : ''}<div class="prs-cn"><span class="sw" style="background:${esc(C.COL[t] || '#ddd')}"></span>${esc(t)}</div>${cellHTML(t, d, P).replace(/^\s*<td/, '<div').replace(/<\/td>\s*$/, '</div>')}</div>`).join('')}
+        ${(P.sousTraitance ? P.sousTraitance(d) : []).length ? `<div class="prs-crd"><div class="prs-cn">Sous-traitance</div><div class="prs-st">${P.sousTraitance(d).map(i => `<div class="chip" data-pi="${esc(i.id)}" style="background:var(--bg)">${esc(i.cin || '')} ${esc(C.titleOf(i)).slice(0, 40)}${i.t1 ? ' · ' + esc(i.t1) : ''}</div>`).join('')}</div></div>` : ''}</div></div>`;
+    }
     const G = P.groups || {}, ncol = techs.length + 1 + (compact ? 0 : 1);
     const head = `<tr><th class="prs-d">Jour</th>${techs.map(t => `<th class="prs-t${G[t] ? ' prs-g0' : ''}" data-prs-col="${esc(t)}" title="Clic : sélectionner la colonne${P.canEdit ? ' · glisser : déplacer la colonne' : ''}">${G[t] ? `<span class="prs-grp" style="${G[t].col ? '--gc:' + esc(G[t].col) : ''}">${esc(G[t].nom)}</span>` : ''}<span class="sw" style="background:${C.COL[t] || '#ddd'}"></span>${esc(t)}</th>`).join('')}${compact ? '' : '<th class="prs-st">Sous-traitance</th>'}</tr>`;
     let prevW = null, wi = 0;
@@ -170,12 +176,12 @@ window.PRS = (() => {
     if (!D.ready) return `<div class="alert w">Prestations pas encore installées : exécutez le script SQL <b>19_prestations.sql</b> dans Supabase pour encoder les horaires et les absences.</div>`;
     return `<div class="prs-bar">
       <div class="row prs-r1"><b id="prs_n">${n ? `${n} case(s) sélectionnée(s)` : (MOUSE() ? (MAC && !IPAD ? '⌘ (ou Ctrl) + clic ou glisser pour sélectionner · ' : 'Ctrl + clic ou Ctrl + glisser pour sélectionner · ') : 'Activez « Multi » puis touchez les cases pour sélectionner · ') + 'clic droit (appui long) pour l\'anneau'}</b>
-        ${MOUSE() ? '' : `<button class="btn sec s ${st.multi ? 'on' : ''}" data-prs-multi aria-pressed="${st.multi}" title="Sur tablette : ajouter ou retirer des cases une à une (comme Ctrl + clic)">⊕ Multi</button>`}
+        ${MOUSE() ? '' : `<button class="btn sec s ${st.multi ? 'on' : ''}" data-prs-multi aria-pressed="${st.multi}" title="Sur tablette : ajouter ou retirer des cases une à une (comme Ctrl + clic)">⊕<span class="prs-ml2"> Multi</span></button>`}
         ${ed ? `<button class="btn sec s" data-prs-undo ${st.undo.length ? '' : 'disabled'} title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button><button class="btn sec s" data-prs-redo ${st.redo.length ? '' : 'disabled'} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>` : ''}
-        <button class="btn sec s" data-prs-clear ${n ? '' : 'disabled'}>Désélectionner</button><button class="btn sec s" data-prs-day ${n === 1 ? '' : 'disabled'}>Ouvrir la journée</button>
-        ${ed ? `<button class="btn s" data-prs-ring ${n ? '' : 'disabled'}>◎ Anneau</button>` : ''}</div>
+        <button class="btn sec s prs-dk" data-prs-clear ${n ? '' : 'disabled'}>Désélectionner</button><button class="btn sec s prs-dk" data-prs-day ${n === 1 ? '' : 'disabled'}>Ouvrir la journée</button>
+        ${ed ? `<button class="btn s" data-prs-ring ${n ? '' : 'disabled'}>◎ Anneau</button>` : ''}<button class="btn sec s prs-more" data-prs-more aria-expanded="${!!st.more}" aria-label="Plus d'outils" title="Plus d'outils">⋯</button></div>
       ${!D.extras && ed ? '<div class="mut" style="font-size:12.5px;margin-top:4px">Garde, rondes désignées et notes multiples : exécutez le script SQL 20_prestations_extras.sql.</div>' : ''}
-      <div class="row hs" style="gap:6px;flex-wrap:wrap;margin-top:6px">${ed ? '<button class="btn sec s" data-prs-rot>↻ Rotations</button><button class="btn sec s" data-prs-codes>Codes horaires</button><button class="btn sec s" data-prs-fer>Jours de fermeture</button>' : ''}${ed ? `<button class="btn sec s" data-prs-cols>☰ Colonnes${(D.col?.hidden || []).length ? ` · ${D.col.hidden.length} masquée(s)` : ''}</button>` : ''}<button class="btn sec s" data-prs-xls>⬇ Export Excel</button><button class="btn sec s" data-prs-leg aria-expanded="${!!st.leg}">ⓘ Légende des codes</button></div>
+      <div class="row hs prs-r2${st.more ? ' open' : ''}" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sec s prs-mo" data-prs-clear ${n ? '' : 'disabled'}>Désélectionner</button><button class="btn sec s prs-mo" data-prs-day ${n === 1 ? '' : 'disabled'}>Ouvrir la journée</button>${ed ? '<button class="btn sec s" data-prs-rot>↻ Rotations</button><button class="btn sec s" data-prs-codes>Codes horaires</button><button class="btn sec s" data-prs-fer>Jours de fermeture</button>' : ''}${ed ? `<button class="btn sec s" data-prs-cols>☰ Colonnes${(D.col?.hidden || []).length ? ` · ${D.col.hidden.length} masquée(s)` : ''}</button>` : ''}<button class="btn sec s" data-prs-xls>⬇ Export Excel</button><button class="btn sec s" data-prs-leg aria-expanded="${!!st.leg}">ⓘ Légende des codes</button></div>
       ${st.leg ? `<div class="prs-leg">${codes().map(c => `<span class="prs-lg"><b style="background:${esc(c.col)}">${esc(c.code)}</b>${esc(c.lib)}<i>${c.type === 'absence' ? 'absence' : c.type === 'autre' ? 's\'ajoute à l\'horaire' : c.deb ? esc(c.deb) + '–' + esc(c.fin) : ''}</i></span>`).join('')}<span class="prs-lg"><b class="prs-rdz">◉</b>ronde désignée<i>prioritaire</i></span><span class="prs-lg"><b style="background:#eef4fd;color:#0B57D0">◷</b>ronde de l'horaire<i>à tous</i></span></div>` : ''}
     </div>`;
   }
@@ -285,9 +291,11 @@ window.PRS = (() => {
     P.rer(); C.changed();
   }
   function handle(ev, P, rer) { /* clics sur la barre d'outils */
-    const b = ev.target.closest('[data-prs-multi],[data-prs-clear],[data-prs-day],[data-prs-rot],[data-prs-codes],[data-prs-fer],[data-prs-xls],[data-prs-undo],[data-prs-redo],[data-prs-ring],[data-prs-cols],[data-prs-leg]'); if (!b) return false;
+    const b = ev.target.closest('[data-prs-more],[data-prs-multi],[data-prs-clear],[data-prs-day],[data-prs-rot],[data-prs-codes],[data-prs-fer],[data-prs-xls],[data-prs-undo],[data-prs-redo],[data-prs-ring],[data-prs-cols],[data-prs-leg]'); if (!b) return false;
     if (b.dataset.prsCols != null) { editCols(); return true; }
     if (b.dataset.prsLeg != null) { st.leg = !st.leg; refreshSel(); return true; }
+    if (b.dataset.prsMore != null) { st.more = !st.more; refreshSel(); return true; }
+    if (st.more && b.closest('.prs-r2') && b.dataset.prsLeg == null) st.more = false;
     if (b.dataset.prsMulti != null) { st.multi = !st.multi; refreshSel(); return true; }
     if (b.dataset.prsClear != null) { st.sel.clear(); refreshSel(); return true; }
     if (b.dataset.prsDay != null) { act('day'); return true; }

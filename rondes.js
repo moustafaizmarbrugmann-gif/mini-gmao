@@ -252,17 +252,30 @@ window.RND = (() => {
   function input(x, v, ed, attr) {
     const a = `${attr} ${ed ? '' : 'disabled'} aria-label="${esc(x.label)}"`;
     if (x.type === 'select') return `<select ${a}><option value=""></option>${(x.options || []).map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
-    if (x.type === 'combo') return `<input ${a} value="${esc(v || '')}" list="dl_${esc(x.key)}" placeholder="${esc(x.placeholder || 'Choisir ou encoder')}"><datalist id="dl_${esc(x.key)}">${(x.options || []).map(o => `<option value="${esc(o)}">`).join('')}</datalist>`;
+    if (x.type === 'combo') return `<input ${a} enterkeyhint="next" value=""${esc(v || '')}" list="dl_${esc(x.key)}" placeholder="${esc(x.placeholder || 'Choisir ou encoder')}"><datalist id="dl_${esc(x.key)}">${(x.options || []).map(o => `<option value="${esc(o)}">`).join('')}</datalist>`;
     if (x.type === 'textarea') return `<textarea ${a} rows="3" placeholder="${esc(x.placeholder || '')}">${esc(v || '')}</textarea>`;
     if (x.type === 'checkbox') return x.inTable ? `<label class="rck rck-t" title="${esc(x.label || '')}"><input type="checkbox" ${a} ${v === 'Oui' || v === true ? 'checked' : ''} aria-label="${esc(x.label || 'Cocher')}"></label>` : `<label class="rck"><input type="checkbox" ${a} ${v === 'Oui' || v === true ? 'checked' : ''}><span>Cocher</span></label>`;
     /* B3.20 (essai) : champ « nombre » → la tablette affiche un pavé numérique avec le signe − ; une ancienne valeur non numérique (ex. « 0°dH ») reste en champ texte pour rester visible */
     const isN = x.type === 'number', sv = String(v ?? '').trim(), nOk = isN && (sv === '' || /^[-−]?\d+([.,]\d+)?$/.test(sv));
-    const inp = `<input ${a} value="${esc(nOk ? sv.replace(',', '.').replace('−', '-') : (v || ''))}" type="${x.type === 'time' ? 'time' : x.type === 'date' ? 'date' : nOk ? 'number' : 'text'}" ${nOk ? 'step="any" lang="fr"' : isN ? 'inputmode="decimal"' : ''} placeholder="${esc(x.placeholder || (x.min != null || x.max != null ? (x.min != null ? 'min ' + fmt(x.min) : '') + (x.min != null && x.max != null ? ' – ' : '') + (x.max != null ? 'max ' + fmt(x.max) : '') : ''))}">`;
+    const inp = `<input ${a} enterkeyhint="next" value=""${esc(nOk ? sv.replace(',', '.').replace('−', '-') : (v || ''))}" type="${x.type === 'time' ? 'time' : x.type === 'date' ? 'date' : nOk ? 'number' : 'text'}" ${nOk ? 'step="any" lang="fr"' : isN ? 'inputmode="decimal"' : ''} placeholder="${esc(x.placeholder || (x.min != null || x.max != null ? (x.min != null ? 'min ' + fmt(x.min) : '') + (x.min != null && x.max != null ? ' – ' : '') + (x.max != null ? 'max ' + fmt(x.max) : '') : ''))}">`;
     /* B3.19 : le pavé décimal des tablettes n'a pas de signe moins → bouton ± qui inverse le signe */
     return x.type === 'number' && ed ? `<span class="rnum">${inp}<button type="button" class="rpm" data-rpm tabindex="-1" aria-label="Changer le signe (positif / négatif)">±</button></span>` : inp;
   }
   function box(f, d, x, prev, ed, bad) {
     return `<div class="rf${x.wide ? ' rf-w' : ''}${bad.has(x.key) ? ' rf-bad' : ''}"><div class="rf-l"><label>${esc(x.label)}</label>${x.unit ? `<span class="unit">${esc(x.unit)}</span>` : ''}</div>${input(x, d.vals[x.key], ed, `data-rk="${esc(x.key)}"`)}${bad.has(x.key) && x.oos && (x.oos.msg || x.oos.ck) ? `<div class="roos">${x.oos.msg ? `<b>${esc(x.oos.msg)}</b>` : ''}${x.oos.ck ? `<label class="rck"><input type="checkbox" data-rk="${esc(x.key)}__ok" ${d.vals[x.key + '__ok'] === 'Oui' ? 'checked' : ''} ${ed ? '' : 'disabled'}> ${esc(x.oos.ck)}</label>` : ''}</div>` : ''}<div class="rf-f"><span data-hp="${esc(x.key)}">${hint(f, d, x, prev)}</span><span class="rts" data-ts="${esc(x.key)}">${d.ts[x.key] ? 'encodé ' + esc(d.ts[x.key]) : ''}</span></div></div>`;
+  }
+  /* B3.41 : smartphone — en-tête replié, sommaire des sections, tableaux en cartes par ligne */
+  const PH = () => innerWidth < 700;
+  function tocOpen(k) {
+    const f = F(k), d = D(k); document.querySelectorAll('.rtoc').forEach(x => x.remove());
+    const el = document.createElement('div'); el.className = 'rtoc'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Sections de la ronde');
+    const sec = f.sections.map(s => { const keys = s.mode === 'matrice' ? [...s.cols.flatMap(c => s.rows.filter(r => !na(r, c)).map(r => c.key + '_' + r.key)), ...s.fields.map(x => x.key)] : s.mode === 'appels' ? [] : s.fields.map(x => x.key);
+      const nf = s.mode === 'appels' ? (d.appels[s.id] || []).filter(a => a.probleme_solution || a.bon).length : keys.filter(x => filled(d.vals[x])).length, tot = s.mode === 'appels' ? (d.appels[s.id] || []).length : keys.length;
+      return `<button class="rtoc-i" data-tocs="${esc(s.id)}"><span>${esc(s.title)}</span><span class="tag ${nf && nf === tot ? 's-real' : nf ? 's-cours' : 's-plan'}">${nf} / ${tot}</span></button>`; }).join('');
+    el.innerHTML = `<div class="rtoc-b"><div class="row" style="align-items:center"><b style="font-size:17px">Sections</b><span class="sp"></span><button class="btn sec s" data-tocx>✕ Fermer</button></div><div class="rtoc-l">${sec}</div></div>`;
+    el.addEventListener('click', ev => { const b = ev.target.closest('[data-tocs],[data-tocx]'); if (!b && ev.target !== el) return; el.remove(); if (!b || b.dataset.tocx != null) return;
+      const id = b.dataset.tocs; st.closed[k][id] = false; const h = document.querySelector(`.rsh[data-sec="${CSS.escape(id)}"]`); if (!h) return; const sc = h.closest('.rsec'); if (sc.classList.contains('closed')) h.click(); setTimeout(() => sc.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); });
+    document.body.appendChild(el);
   }
   function renderForm(k) {
     const f = F(k), run = attachRun(k), rs = run ? stateOf(run) : null, d = D(k), prev = d.edit ? lastOf(k, HIST.find(h => h.id === d.edit)) : lastOf(k, run), ed0 = K('ronde.rel.m'), ed = ed0 && (!!d.edit || rs === 'En cours'), edH = ed0 && !run;
@@ -270,7 +283,8 @@ window.RND = (() => {
     const al = f.layout === 'table' ? check(f, { __rows: d.rows }) : check(f, d.vals), bad = new Set(al.map(a => a.key));
     const people = C.people(); const eqDl = `<datalist id="rd_eq">${C.EQ().filter(e => e.statut !== 'Démonté').map(e => `<option value="${esc(C.eqCode(e) + ' · ' + e.nom)}">`).join('')}</datalist>`;
     const eqLab = i => { const e = C.EQ().find(x => x.id == i); return e ? C.eqCode(e) + ' · ' + e.nom : ''; };
-    const head = `<div class="card rhead"><div class="rmeta"><div class="field"><label for="rf_type">Type de ronde</label><select id="rf_type">${CFG.order.filter(F).map(x => `<option value="${x}" ${x === k ? 'selected' : ''}>${esc(F(x).nom)}</option>`).join('')}</select></div>
+    const hcol = PH() && (run || d.edit) && !st.hdOpen;
+    const head = `<div class="card rhead${hcol ? ' rcol' : ''}">${PH() && (run || d.edit) ? `<button class="rhsum" data-ra="hd" aria-expanded="${!hcol}"><span><b>${esc(C.fr(d.date))}</b> · ${esc(d.tech || '')}${d.note ? ' · ' + esc(d.note) : ''}</span><span class="chev">${hcol ? '▸ modifier' : '▾'}</span></button>` : ''}<div class="rmeta"><div class="field"><label for="rf_type">Type de ronde</label><select id="rf_type">${CFG.order.filter(F).map(x => `<option value="${x}" ${x === k ? 'selected' : ''}>${esc(F(x).nom)}</option>`).join('')}</select></div>
       <div class="field"><label for="rf_date">Date de ronde</label><input id="rf_date" type="date" value="${esc(d.date)}" ${edH || d.edit ? '' : 'disabled'}></div>
       <div class="field"><label for="rf_tech">Technicien</label><select id="rf_tech" ${edH || d.edit ? '' : 'disabled'}>${window.PERS && PERS.sortNames ? PERS.sortNames([...new Set([d.tech, ...PERS.all().map(p => p.aff)])].filter(Boolean), [d.tech]).map(p => PERS.nameOpt(p, d.tech)).join('') : [...new Set([d.tech, ...people])].filter(Boolean).map(p => `<option ${p === d.tech ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
       <div class="field" style="grid-column:1/-1"><label for="rf_note">Note facultative</label><input id="rf_note" value="${esc(d.note)}" placeholder="Ex : ronde normale, contrôle complémentaire…" ${ed0 ? '' : 'disabled'}></div></div>
@@ -278,7 +292,17 @@ window.RND = (() => {
       <div class="row" style="margin-top:10px">${ed0 && !run && !d.edit && Object.keys(d.vals).length > 1 ? '<button class="btn sec" data-ra="clear">Effacer brouillon</button>' : ''}${f.layout !== 'table' ? '<button class="btn sec" data-ra="fold">Tout replier</button><button class="btn sec" data-ra="unfold">Tout déplier</button>' : ''}<button class="btn sec" data-ra="csv">⬇ CSV</button></div>
       <p class="mut" style="margin:8px 0 0">${d.edit ? 'Modification de ' + esc(HIST.find(h => h.id === d.edit)?.ref) + ' · ' : run ? 'Chaque saisie est enregistrée : la ronde peut être reprise depuis un autre appareil.' : ''}${prev ? ` · valeurs précédentes : ${C.fr(prev.date)} ${esc(prev.heure)} (${esc(prev.par)})` : ''}</p></div>`;
     let body;
-    if (f.layout === 'table') {
+    if (f.layout === 'table' && PH() && d.rows.length) {
+      st.trow = st.trow || {}; const j = Math.min(Math.max(0, st.trow[k] || 0), d.rows.length - 1); st.trow[k] = j; const r = d.rows[j];
+      const done = rr => f.columns.filter(c => !c.fixe).every(c => filled(rr[c.key])), nd = d.rows.filter(done).length;
+      const fieldRow = c => `<div class="rf${bad.has(c.key + '#' + j) ? ' rf-bad' : ''}"><div class="rf-l"><label>${esc(c.label)}</label>${c.unit ? `<span class="unit">${esc(c.unit)}</span>` : ''}</div>${input(c, r[c.key], ed, `data-rr="${j}" data-c="${esc(c.key)}"`)}</div>`;
+      body = `<div class="card rtcard"><div class="rtnav"><button class="btn sec" data-ra="trow" data-d="-1" ${j ? '' : 'disabled'} aria-label="Ligne précédente">←</button><select class="rtsel" data-rtj aria-label="Aller à la ligne">${d.rows.map((x, i) => `<option value="${i}" ${i === j ? 'selected' : ''}>${i + 1}. ${esc(x.nom || '')}${done(x) ? ' ✓' : ''}</option>`).join('')}</select><button class="btn sec" data-ra="trow" data-d="1" ${j < d.rows.length - 1 ? '' : 'disabled'} aria-label="Ligne suivante">→</button></div>
+        <div class="rtprog"><b>Ligne ${j + 1} / ${d.rows.length}</b> · ${nd} complète(s)</div>
+        <h3 style="margin:6px 0 2px">${esc(r.nom || '')}</h3><div class="mut">${esc([C.locBat(r.lieu), C.locCode(r.lieu)].filter(Boolean).join(' · '))}${r._note ? ' · ' + esc(r._note) : ''}</div>
+        <div class="rgrid">${f.columns.map(fieldRow).join('')}</div>
+        ${j < d.rows.length - 1 ? `<button class="btn big" data-ra="trow" data-d="1" style="width:100%;margin-top:10px">Ligne suivante →</button>` : ''}
+        ${ed ? '<button class="btn sec" data-ra="addrow" style="margin-top:10px">+ Ajouter une ligne</button>' : ''}</div>`;
+    } else if (f.layout === 'table') {
       const lastLine = r => { for (let j = HIST.length - 1; j >= 0; j--) { const h = HIST[j]; if (h.form !== k) continue; const x = h.rows.find(y => y.lieu === r.lieu && y.nom === r.nom && f.columns.some(c => filled(y[c.key]) && !c.fixe)); if (x) return h.date; } return null; };
       const salt = f.columns.find(c => c.key === 'sel_kg'); const kg = salt ? d.rows.reduce((s, r) => s + (num(r.sel_kg) || 0), 0) : 0, sacs = Math.ceil(kg / 25), stock = salt ? C.OUT.consList().find(x => x.ref === 'SEL-25') : null;
       body = `<div class="card"><div class="scroll"><table class="rtab"><thead><tr><th>Installation</th><th>Bâtiment</th><th>Local</th>${f.columns.map(c => `<th>${esc(c.label)}${c.unit ? ' (' + esc(c.unit) + ')' : ''}</th>`).join('')}<th>Dernier encodage</th></tr></thead><tbody>${d.rows.map((r, j) => `<tr><td><b>${esc(r.nom || '')}</b>${r._note ? `<div class="mut">${esc(r._note)}</div>` : ''}</td><td>${esc(C.locBat(r.lieu))}</td><td>${esc(C.locCode(r.lieu))}</td>${f.columns.map(c => `<td class="${bad.has(c.key + '#' + j) ? 'rbad' : ''}">${input(c, r[c.key], ed, `data-rr="${j}" data-c="${esc(c.key)}"`)}${pvc(prev && prev.rows && prev.rows[j] ? prev.rows[j][c.key] : null, r[c.key], c.type)}<div class="rts">${d.ts[j + '.' + c.key] ? esc(d.ts[j + '.' + c.key]) : ''}</div></td>`).join('')}<td class="mut">${lastLine(r) ? C.fr(lastLine(r)) : '—'}</td></tr>`).join('')}</tbody></table></div>
@@ -299,7 +323,8 @@ window.RND = (() => {
     }
     $('#main').innerHTML = `<button class="back" data-back>← Rondes</button><div class="rhero"><div><h1 style="margin:0">${esc(f.nom)}</h1><div>${esc([f.source, f.freq].filter(Boolean).join(' · '))}</div></div></div>${eqDl}${head}${body}
       ${f.layout === 'table' && al.length ? al.map(a => `<div class="alert bad">Hors seuil : ${esc(a.txt)}</div>`).join('') : ''}
-      ${ed0 && (d.edit || run) ? `<div class="rfoot">${d.edit ? '<button class="btn big" data-rsave>Enregistrer les modifications</button>' : (K('ronde.rel.finish') ? '<button class="btn big" data-ra="finish">✓ Terminer la ronde</button>' : '<span class="mut">Votre profil ne permet pas de terminer la ronde.</span>')}<span class="mut">${(() => { const fl = flat(f); const n = f.layout === 'table' ? d.rows.reduce((s, r) => s + f.columns.filter(c => filled(r[c.key])).length, 0) : fl.filter(x => filled(d.vals[x.key])).length; const t = f.layout === 'table' ? d.rows.length * f.columns.length : fl.length; return `${n} / ${t} valeurs`; })()}</span></div>` : ed0 ? '' : '<p class="mut">Lecture seule.</p>'}`;
+      ${ed0 && (d.edit || run) ? `<div class="rfoot">${PH() && f.layout !== 'table' ? '<button class="btn sec rtocb" data-ra="toc">☰ Sections</button>' : ''}${d.edit ? '<button class="btn big" data-rsave>Enregistrer les modifications</button>' : (K('ronde.rel.finish') ? '<button class="btn big" data-ra="finish">✓ Terminer la ronde</button>' : '<span class="mut">Votre profil ne permet pas de terminer la ronde.</span>')}<span class="mut">${(() => { const fl = flat(f); const n = f.layout === 'table' ? d.rows.reduce((s, r) => s + f.columns.filter(c => filled(r[c.key])).length, 0) : fl.filter(x => filled(d.vals[x.key])).length; const t = f.layout === 'table' ? d.rows.length * f.columns.length : fl.length; return `${n} / ${t} valeurs`; })()}</span></div>` : ed0 ? '' : '<p class="mut">Lecture seule.</p>'}`;
+    document.body.classList.toggle('rsaisie', !!(PH() && ed0 && (d.edit || run)));
     bindForm(k);
   }
   function stamp(d, key) { if (!d.ts[key]) { d.ts[key] = now(); const t = document.querySelector(`[data-ts="${CSS.escape(key)}"]`); if (t) t.textContent = 'encodé ' + d.ts[key]; } d.at = C.fr(C.iso(new Date())) + ' ' + now(); }
@@ -320,9 +345,13 @@ window.RND = (() => {
       if (t.dataset.rr) { const j = +t.dataset.rr, c = t.dataset.c; d.rows[j][c] = t.value; if (!d.ts[j + '.' + c]) d.ts[j + '.' + c] = now(); push(k); if (ev.type === 'change' && (c === 'sel_kg' || f.columns.find(x => x.key === c && (x.min != null || x.max != null)))) rerSoon(); return; }
       if (t.dataset.ap) { const [s, j, ck] = t.dataset.ap.split('|'); d.appels[s][+j][ck] = t.value; push(k); if (t.tagName === 'TEXTAREA') fitRow(t.closest('tr')); return; }
     };
+    M.onkeydown = ev => { if (ev.key !== 'Enter' || !ev.target.matches('input[data-rk],input[data-rr],select[data-rk]')) return; ev.preventDefault();
+      const L = [...M.querySelectorAll('input[data-rk]:not([type=checkbox]):not([disabled]),input[data-rr]:not([type=checkbox]):not([disabled]),select[data-rk]:not([disabled])')].filter(x => x.offsetParent), i = L.indexOf(ev.target);
+      const n = L[i + 1]; if (n) { n.focus(); n.scrollIntoView({ block: 'center', behavior: 'smooth' }); } else ev.target.blur(); };
     M.oninput = onv; M.querySelectorAll('.rcalls tbody tr').forEach(fitRow);
     M.onchange = ev => { const t = ev.target; onv(ev);
       if (t.id === 'rf_type') { return C.go('ronde', t.value, false); }
+      if (t.dataset.rtj != null) { st.trow = st.trow || {}; st.trow[k] = +t.value; return renderForm(k); }
       if (t.id === 'rf_date') d.date = t.value; if (t.id === 'rf_tech') d.tech = t.value; if (t.id === 'rf_note') d.note = t.value; if (/^rf_(date|tech|note)$/.test(t.id)) push(k);
       if (t.dataset.req) { const e = C.EQ().find(x => t.value.startsWith(C.eqCode(x))); d.eq[t.dataset.req] = e ? e.id : null; if (t.value && !e) C.toast('Équipement introuvable : choisissez dans la liste'); }
       if (t.dataset.ap && t.dataset.ap.endsWith('probleme_solution')) rerSoon();
@@ -331,6 +360,9 @@ window.RND = (() => {
       if (b.dataset.sec) { st.closed[k][b.dataset.sec] = !st.closed[k][b.dataset.sec]; const sec = b.closest('.rsec'); sec.classList.toggle('closed'); b.querySelector('.chev').textContent = sec.classList.contains('closed') ? '▸' : '▾'; b.setAttribute('aria-expanded', !sec.classList.contains('closed')); return; }
       const a = b.dataset.ra;
       if (a === 'start') return start(k);
+      if (a === 'hd') { st.hdOpen = !st.hdOpen; return renderForm(k); }
+      if (a === 'toc') return tocOpen(k);
+      if (a === 'trow') { st.trow[k] = (st.trow[k] || 0) + +b.dataset.d; renderForm(k); window.scrollTo({ top: (document.querySelector('.rtcard')?.offsetTop || 0) - 70 }); return; }
       if (a === 'take') { const h = HIST.find(x => x.id === d.run), i = intOf(h); if (!i) return; const x = i.sessions.at(-1), prevQ = x && x.qui ? x.qui.join(', ') : ''; if (x && !x.fin) x.fin = Date.now(); i.sessions.push({ deb: Date.now(), qui: [C.me()] }); i.etat = ['En cours', 's-cours']; if (i.t1 !== C.me() && !i.t2) i.t2 = C.me();
         C.log('Ronde reprise', `${h.ref} · ${C.me()} reprend la ronde de ${prevQ}`); C.toast('Ronde reprise à votre nom'); push(k); return renderForm(k); }
       if (a === 'pause' || a === 'resume') { const h = HIST.find(x => x.id === d.run), i = intOf(h); if (!i) return;

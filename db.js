@@ -73,7 +73,12 @@ window.DB = (() => {
     if (!data?.access_token) throw new Error(data?.error || 'Identifiant ou mot de passe incorrect.');
     const { data: s, error: e2 } = await sb.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token }); if (e2) throw e2; return s.session;
   }
-  async function logout() { await sb.auth.signOut(); }
+  /* B3.44 : déconnexion possible même sans réseau — on essaie de prévenir le serveur (5 s max), puis on efface toujours la session de l'appareil */
+  async function logout() {
+    try { const r = await Promise.race([sb.auth.signOut(), new Promise(res => setTimeout(() => res({ error: 'timeout' }), 5000))]); if (r && r.error) throw r.error; }
+    catch (e) { try { await Promise.race([sb.auth.signOut({ scope: 'local' }), new Promise(res => setTimeout(res, 1500))]); } catch (e2) { } }
+    try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) { }
+  }
 
   /* ---------- chargement complet ---------- */
   const TABLES = [['profils'], ['personnes', 'aff'], ['parametres'], ['lieux'], ['techniques'], ['plans'], ['rondes_config', 'ordre'], ['equipements', 'id'], ['interventions', 'ref'], ['sessions', 'debut'], ['materiel_intervention'], ['anomalies', 'ref'], ['ordres_travail', 'ref'], ['rondes', 'date_ronde'], ['fichiers', 'created_at'], ['outils', 'ref'], ['outils_affectations', 'id'], ['emprunts'], ['epi_dotations'], ['epc'], ['consommables', 'ref'], ['mouvements_stock', 'at'], ['fiches_outillage'], ['sous_traitants', 'nom'], ['st_contacts', 'nom'], ['st_contrats', 'created_at'], ['st_contrats_fin'], ['st_liens'], ['st_documents', 'created_at'], ['st_evaluations'], ['st_couts', 'date_cout'], ['equipes', 'nom'], ['equipe_lieux'], ['equipe_techniques'], ['equipe_membres'], ['ronde_vues', 'nom'], ['horaires', 'ordre'], ['prestations', 'jour'], ['jours_fermes', 'jour'], ['conges_demandes', 'du'], ['conges_soldes', 'annee']];

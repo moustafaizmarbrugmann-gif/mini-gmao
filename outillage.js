@@ -387,10 +387,12 @@ window.OUT = (() => {
   const langT = () => `<div class="tg"><button data-lg="FR" class="${st.lang === 'FR' ? 'on' : ''}">FR</button><button data-lg="NL" class="${st.lang === 'NL' ? 'on' : ''}">NL</button></div>`;
 
   /* ---------- rendu + événements ---------- */
-  const ALLTABS = [['Tableau de bord', tabDash, 'o_dash'], ['Par technicien', tabTech, 'o_tech'], ['Outillage commun', tabCommun, 'o_com'], ['Emprunts', tabEmprunts, 'o_emp'], ['Catalogue', tabCatalogue, 'o_cat'], ['EPI', tabEPI, 'o_epi'], ['EPC', tabEPC, 'o_epc'], ['Consommables', tabCons, 'o_cons'], ['Listes', tabListes, 'o_list']];
+  /* B3.46 : nouveau catalogue (articles), exemplaires et réglages (outil2.js) dès que le script 25 est exécuté */
+  const V2 = () => window.OUT2 && OUT2.ready();
+  const ALLTABS = [['Tableau de bord', tabDash, 'o_dash'], ['Par technicien', tabTech, 'o_tech'], ['Outillage commun', tabCommun, 'o_com'], ['Emprunts', tabEmprunts, 'o_emp'], ['Catalogue', () => V2() ? OUT2.tabCatalogue() : tabCatalogue(), 'o_cat'], ['Exemplaires', () => OUT2.tabExemplaires(), 'o_cat', true], ['EPI', tabEPI, 'o_epi'], ['EPC', tabEPC, 'o_epc'], ['Consommables', tabCons, 'o_cons'], ['Réglages', () => V2() ? OUT2.tabReglages(tabListes) : tabListes(), 'o_list']];
   function render() {
     const late = EMP.filter(e => e.st === 'En cours' && dleft(e.prev || e.sortie) < 0).length;
-    const TABS = ALLTABS.filter(t => lv(t[2]) >= 1); if (!TABS.length) { $('#main').innerHTML = '<h1>Outillage</h1><div class="alert w">Votre profil n\'a accès à aucune partie de l\'outillage.</div>'; return; } if (st.tab >= TABS.length) st.tab = 0;
+    const TABS = ALLTABS.filter(t => lv(t[2]) >= 1 && (!t[3] || V2())); if (!TABS.length) { $('#main').innerHTML = '<h1>Outillage</h1><div class="alert w">Votre profil n\'a accès à aucune partie de l\'outillage.</div>'; return; } if (st.tab >= TABS.length) st.tab = 0;
     $('#main').innerHTML = `<h1>Outillage</h1><p class="mut">Catalogue et affectations repris du classeur ; emprunts, EPI, EPC et consommables se saisissent dans l'application.</p>
     ${lv('o_cat') < 2 ? '<div class="alert w">Accès limité : vous voyez uniquement ce que votre profil autorise. Les droits se règlent dans Paramètres.</div>' : ''}
     <div class="grid" style="margin-top:12px"><div class="kpi"><b>${AFF.filter(a => a.st === 'Actif').length}</b><span>outils attribués (actifs)</span></div><div class="kpi"><b>${EMP.filter(e => e.st === 'En cours').length}</b><span>emprunts en cours</span></div><div class="kpi"><b style="color:var(--bad)">${late}</b><span>retours en retard</span></div><div class="kpi"><b style="color:var(--org)">${anomalies().mism.length + anomalies().dupKeys.length + anomalies().miss.length}</b><span>lignes à corriger</span></div></div>
@@ -398,17 +400,19 @@ window.OUT = (() => {
     bind();
   }
   function bind() {
+    if (window.OUT2) OUT2.bind();
     const on = (id, fn) => { const e = $('#' + id); if (e) e.onchange = () => { fn(e); render(); }; };
     on('olang', e => st.lang = e.value[0] === 'N' ? 'NL' : 'FR'); on('otech', e => st.tech = e.value); on('omet', e => st.met = e.value); on('ofilt', e => st.filt = e.value); on('oonly', e => st.only = e.value);
     on('oq', e => { st.q = e.value.toLowerCase(); st.lim = 50; }); on('ocat', e => { st.cat = e.value; st.scat = ''; }); on('oscat', e => st.scat = e.value); on('otype', e => st.type = e.value); on('oanom', e => st.anom = e.checked); on('oepi', e => st.epiP = e.value);
     $('#main').onclick = ev => {
+      const b2 = ev.target.closest('[data-o2]'); if (b2 && window.OUT2) return OUT2.click(b2);
       const b = ev.target.closest('[data-ot],[data-o],[data-lg],[data-ef]'); if (!b) return;
       if (b.dataset.ot) { st.tab = +b.dataset.ot; return render(); }
       if (b.dataset.lg) { st.lang = b.dataset.lg; return render(); }
       if (b.dataset.ef) { st.empF = b.dataset.ef; return render(); }
       const o = b.dataset.o, c = CATM[b.dataset.r];
       const A = {
-        catNew: () => catForm(null), catEdit: () => catForm(c), comNew: () => catForm(null, { type: 'Outil commun empruntable', aff: 'Commun', lieu: 'Atelier général' }), epiType: () => catForm(null, { cat: 'EPI / Sécurité', scat: 'Protection individuelle' }),
+        catNew: () => V2() ? OUT2.artForm(null) : catForm(null), catEdit: () => catForm(c), comNew: () => V2() ? OUT2.artForm(null, { type: 'Outil' }) : catForm(null, { type: 'Outil commun empruntable', aff: 'Commun', lieu: 'Atelier général' }), epiType: () => V2() ? OUT2.artForm(null, { type: 'EPI', categorie: 'EPI / Sécurité' }) : catForm(null, { cat: 'EPI / Sécurité', scat: 'Protection individuelle' }),
         more: () => { st.lim += 50; render(); }, add: addAff, dot: dotation, sign: signature, fDel: () => { const f = FICHES.find(x => x.id === b.dataset.id); confirm(`Supprimer la fiche signée du ${fr(f.date)} (${f.rows.length} outils, ${esc(f.id)}) ? La suppression est tracée dans le journal.`, () => { FICHES.splice(FICHES.indexOf(f), 1); C.log('Fiche signée supprimée', f.id + ' · ' + f.tech); toast('Fiche supprimée'); }, 'Supprimer'); },
         fView: () => viewFiche(FICHES.find(f => f.id === b.dataset.id)), fPdf: () => savePdf(FICHES.find(f => f.id === b.dataset.id)),
         affEdit: () => editAff(AFF.find(a => a.id === b.dataset.id)),
@@ -425,7 +429,7 @@ window.OUT = (() => {
         consM: () => { const x = CONS.find(y => y.id === b.dataset.id); const d = +b.dataset.d; x.qte = Math.max(0, x.qte + d); MVT.unshift({ at: now(), ref: x.ref, nom: x.nom, q: d, u: x.u, qui: me().name, src: d > 0 ? 'Entrée manuelle' : 'Sortie manuelle', intId: null, reste: x.qte }); render(); },
         lAdd: () => { const k = b.dataset.l, v = $('#ln_' + k).value.trim(); if (!v) return; if (L[k].includes(v)) return toast('Valeur déjà présente'); L[k].push(v); toast('Ajouté à la liste'); render(); },
         lDel: () => { const k = b.dataset.l, v = L[k][+b.dataset.i]; const inUse = k === 'techniciens' ? AFF.some(a => a.tech === v && a.st === 'Actif') : k === 'metiers' ? CAT.some(c => c.fam === v) : k === 'lieux' ? CAT.some(c => c.lieu === v) || AFF.some(a => a.lieu === v) : false; confirm(`Retirer « ${esc(v)} » de la liste ?${inUse ? ' <b>Cette valeur est encore utilisée</b> : les lignes existantes la gardent, mais elle ne sera plus proposée.' : ''}`, () => L[k].splice(+b.dataset.i, 1), 'Retirer'); },
-        go: () => { st.tab = +b.dataset.t; render(); }, goAnom: () => { st.tab = 4; st.anom = true; render(); },
+        go: () => { st.tab = +b.dataset.t; render(); }, goAnom: () => { st.tab = 4; st.anom = true; if (V2()) OUT2.setAnom(true); render(); },
         goDup: () => { const k = anomalies().dupKeys[0]; if (k) { st.tab = 1; st.tech = k.split('|')[0]; st.filt = 'Actif'; } render(); }
       };
       A[o] && A[o]();
@@ -435,6 +439,8 @@ window.OUT = (() => {
   /* ---------- API pour les interventions ---------- */
   return {
     _dump: () => ({ CAT, AFF, EMP, EPID, EPC, CONS, L, MVT, FICHES }),
+    /* B3.46 : le nouveau catalogue recopie ici ses articles « à l'unité » pour les écrans pas encore migrés */
+    catPut: o => { let c = CATM[o.ref]; if (c) Object.assign(c, o); else { c = { d2: o.fr, lieu: null, type: 'Affectation technicien', aff: 'Individuel', etat: 'Bon', etal: null, arch: false, ...o }; CAT.unshift(c); CATM[c.ref] = c; } return c; },
     init, render, _build: f => buildPdf(f), _fiches: () => FICHES,
     availableCommun: () => communs().filter(c => !openLoan(c.ref) && !KO.includes(c.etat)).map(c => ({ ref: c.ref, nom: c.fr })),
     consList: () => CONS.map(x => ({ ref: x.ref, nom: x.nom, qte: x.qte, u: x.u, min: x.min })),

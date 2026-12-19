@@ -248,6 +248,7 @@ window.OUT = (() => {
   function buildPdf(f) {
     const { jsPDF } = window.jspdf; const doc = new jsPDF({ unit: 'mm', format: 'a4' }); const nl = f.lang === 'NL';
     const M = 14, W = 210 - 2 * M; let y = 18;
+    if (window.OUTV && OUTV.LOGO.img()) { OUTV.LOGO.pdf(doc, 210 - M, 6, 14); y = 24; doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(OUTV.LOGO.txt(), M, 12); }
     doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(nl ? 'AFGIFTE- / TERUGGAVEFICHE GEREEDSCHAP' : "FICHE DE REMISE / RESTITUTION D'OUTILLAGE", M, y); y += 9;
     doc.setFontSize(10);
     [[nl ? 'Technicus' : 'Technicien', f.tech], [nl ? 'Beroep' : 'Métier', f.met], [nl ? 'Afdrukdatum' : 'Date impression', frd(f.date)], [nl ? 'Weergave' : 'Afficher les outils', f.filt], [nl ? 'Taal' : 'Langue', nl ? 'Nederlands' : 'Français'], ['N°', f.id]].forEach(([k, v]) => { doc.setFont('helvetica', 'normal'); doc.text(k, M, y); doc.setFont('helvetica', 'bold'); doc.text(String(v), M + 42, y); y += 5.5; });

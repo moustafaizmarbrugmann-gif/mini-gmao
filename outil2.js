@@ -229,7 +229,7 @@ window.OUT2 = (() => {
       && (!q || [a.id, a.fr, a.en, a.nl, a.marque, a.modele, a.ref_fabricant, a.ancienne_ref].join(' ').toLowerCase().includes(q)));
     const nA = D.ART.filter(a => !a.archive).length, nE = D.EXE.filter(e => !e.date_sortie).length;
     st.lastCodes = list.map(a => a.id);
-    return `${migBanner()}<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Catalogue</h2><span class="sp"></span><button class="btn sec" data-o2="scan">Scanner</button>${window.OUTX ? '<button class="btn sec" data-o5="xl">📊 Excel</button>' : ''}${canEdit() ? '<button class="btn" data-o2="artNew">+ Nouvel article</button>' : ''}</div>
+    return `${migBanner()}<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Catalogue</h2><span class="sp"></span><button class="btn sec" data-o2="scan">Scanner</button>${canEdit() ? '<button class="btn" data-o2="artNew">+ Nouvel article</button>' : ''}</div>
       <p class="mut">${nA} articles actifs · ${nE} matériels numérotés en service · le catalogue décrit ce qui existe, sans personne ni lieu ; chaque outil physique d'un article « à l'unité » est dans l'onglet Matériel.</p>
       ${fBtn()}<div class="filters o2fil${st.fopen ? ' open' : ''}"><input id="o2q" placeholder="Rechercher (FR, EN, NL, réf., marque, modèle, ART-…)" value="${esc(st.q)}">
         <select id="o2type"><option value="">Tous les types</option>${opt(TYPES, st.type)}</select>
@@ -255,7 +255,7 @@ window.OUT2 = (() => {
       && (!q || [e.id, e.num_serie, a.fr, a.marque, a.modele, holder(e)].join(' ').toLowerCase().includes(q)); });
     const late = D.EXE.filter(e => !e.date_sortie && [nextEtal(e), nextVca(e)].some(d => d && dleft(d) < 0)).length;
     st.lastCodes = list.map(e => e.id);
-    return `${migBanner()}<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Matériel</h2><span class="sp"></span><button class="btn sec" data-o2="scan">Scanner</button>${window.OUTX ? '<button class="btn sec" data-o5="xl">📊 Excel</button>' : ''}${canEdit() ? '<button class="btn" data-o2="exeNew">+ Nouveau matériel</button>' : ''}</div>
+    return `${migBanner()}<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Matériel</h2><span class="sp"></span><button class="btn sec" data-o2="scan">Scanner</button>${canEdit() ? '<button class="btn" data-o2="exeNew">+ Nouveau matériel</button>' : ''}</div>
       <p class="mut">${D.EXE.filter(e => !e.date_sortie).length} outils en service · ${D.EXE.filter(e => e.date_sortie).length} sortis (rebut, perte…) · <b style="color:${late ? 'var(--bad)' : 'inherit'}">${late}</b> contrôle${late > 1 ? 's' : ''} dépassé${late > 1 ? 's' : ''}</p>
       ${fBtn()}<div class="filters o2fil${st.fopen ? ' open' : ''}"><input id="o2eq" placeholder="Rechercher (OT-…, n° de série, outil, technicien)" value="${esc(st.eq)}">
         <select id="o2elieu"><option value="">Tous les lieux</option>${opt([...D.LST.map(l => [l.id, l.nom]), ['-', 'Sans lieu']], st.elieu)}</select>
@@ -279,12 +279,13 @@ window.OUT2 = (() => {
       ['lieux', '🏬', 'Lieux de stockage', `${D.LST.filter(l => l.actif !== false).length} lieux actifs`, 'Magasins, ateliers, camionnettes, armoires, responsables'],
       ['fou', '🏢', 'Sociétés', `${SOC().filter(f => isFou(f) && f.actif !== false).length} fournisseurs`, V28() ? 'Fournisseurs et sous-traitants : une seule liste pour toute l\'application' : 'Coordonnées, n° client, délai de livraison'],
       ...(window.OUTX && V28() ? [['refs', '🔢', 'Références', 'Tranches de ' + (refsCfg().taille).toLocaleString('fr-BE') + ' par technique', 'Notre référence : magasin-métier-numéro'],
-        ['excel', '📊', 'Export / import Excel', 'Corriger en masse', 'Exporter, corriger dans Excel, réimporter avec aperçu ; fusion des doublons'],
+        ['excel', '📊', 'Export / import Excel', 'Corriger en masse', 'Par technicien, Outillage commun, Catalogue, Stock… : exporter, corriger, réimporter avec aperçu (droit dédié)'],
         ['qualite', '🧹', 'Qualité des données', OUTX.qualCount() + ' point(s) à vérifier', 'Doublons et informations en double entre les tables']] : []),
       ...(window.OUTR ? [['anneaux', '⭕', 'Anneaux de choix', ann ? 'Activés' : 'Désactivés', 'Anneau par champ, couleur, icône et ordre des choix']] : []),
       ['etq', '🏷️', 'Étiquettes', (FMT[o.fmt] || FMT['a4-3x8']).l.split(' (')[0], 'Format par défaut, ligne d\'en-tête'],
       ...(stockReady() ? [['stock', '📦', 'Stock', o.lieuDefaut ? 'Lieu par défaut : ' + (lieu(o.lieuDefaut)?.nom || '—') : 'Pas de lieu par défaut', 'Lieu utilisé pour les sorties des interventions et des rondes']] : []),
       ...(ach ? [['achats', '🛒', 'Achats', '2e validation au-delà de ' + eur(o.seuil2 ?? 500), 'Règles de validation des demandes d\'achat']] : []),
+      ...(window.OUTV ? OUTV.tiles() : []),
       ['ancien', '📁', 'Anciennes listes', 'Ancien outillage', 'Métiers, lieux et listes de l\'ancien outillage']];
     const head = `${migBanner()}`;
     if (!st.reg || !T.some(t => t[0] === st.reg)) {
@@ -293,7 +294,7 @@ window.OUT2 = (() => {
         <div class="o4tiles">${T.map(([k, ic, t, sub, d]) => `<button type="button" class="o4tile" data-o2="reg" data-k="${k}"><span class="o4ti" aria-hidden="true">${ic}</span><b>${esc(t)}</b><span class="o4ts">${esc(sub)}</span><span class="mut">${esc(d)}</span></button>`).join('')}</div>`;
     }
     const cur = T.find(t => t[0] === st.reg);
-    const body = st.reg === 'refs' ? OUTX.regRefs() : st.reg === 'excel' ? OUTX.regExcel() : st.reg === 'qualite' ? OUTX.regQualite() : st.reg === 'achats' ? OUT3.regAchats() : st.reg === 'anneaux' ? OUTR.regAnneaux() : st.reg === 'etq' ? regEtq('etq') : st.reg === 'stock' ? regEtq('stock') : st.reg === 'lieux' ? regLieux() : st.reg === 'fou' ? regFou() : st.reg === 'ancien' ? (oldListes ? oldListes() : '') : regListes();
+    const vb = window.OUTV ? OUTV.body(st.reg) : null; const body = vb != null ? vb : st.reg === 'refs' ? OUTX.regRefs() : st.reg === 'excel' ? OUTX.regExcel() : st.reg === 'qualite' ? OUTX.regQualite() : st.reg === 'achats' ? OUT3.regAchats() : st.reg === 'anneaux' ? OUTR.regAnneaux() : st.reg === 'etq' ? regEtq('etq') : st.reg === 'stock' ? regEtq('stock') : st.reg === 'lieux' ? regLieux() : st.reg === 'fou' ? regFou() : st.reg === 'ancien' ? (oldListes ? oldListes() : '') : regListes();
     return `${head}<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn sec s" data-o2="reg" data-k="">← Réglages</button><h2 style="margin:0">${cur[1]} ${esc(cur[2])}</h2><span class="sp"></span>
       <div class="tabs o4mini" style="margin:0">${T.map(([k, ic, t]) => `<button data-o2="reg" data-k="${k}" class="${st.reg === k ? 'on' : ''}" title="${esc(t)}" aria-label="${esc(t)}">${ic}</button>`).join('')}</div></div>
       ${canReg() ? '' : '<p class="mut">Lecture seule : les droits se règlent dans Paramètres › Profils et droits › Outillage › Réglages.</p>'}</div>${body}`;
@@ -698,7 +699,7 @@ window.OUT2 = (() => {
       } else {
         const qs = f.h - 2 * pad; drawQr(doc, qrUrl(it.code), x + pad, y + pad, qs, 'M');
         const tx = x + pad + qs + 1.5, tw = f.w - (tx - x) - pad; let ty = y + pad + 2.2;
-        if (logo) { doc.setFont('helvetica', 'normal'); doc.setFontSize(5.2); doc.setTextColor(90, 90, 90); doc.text(doc.splitTextToSize(logo, tw)[0], tx, ty); doc.setTextColor(20, 20, 20); ty += 3.4; }
+        if (logo) { let lw = 0; const im = window.OUTV && OUTV.LOGO.img(); if (im) { try { const p = doc.getImageProperties(im), h = 3, w = Math.min(tw * 0.45, h * p.width / p.height); doc.addImage(im, p.fileType || 'PNG', tx, ty - 2.4, w, w * p.height / p.width); lw = w + 1; } catch (e) { lw = 0; } } doc.setFont('helvetica', 'normal'); doc.setFontSize(5.2); doc.setTextColor(90, 90, 90); doc.text(doc.splitTextToSize(logo, tw - lw)[0], tx + lw, ty); doc.setTextColor(20, 20, 20); ty += 3.4; }
         doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(it.code, tx, ty + 1); ty += 4.2;
         doc.setFont('helvetica', 'normal'); doc.setFontSize(7); const tl = doc.splitTextToSize(it.t, tw).slice(0, 2); doc.text(tl, tx, ty); ty += tl.length * 2.9;
         doc.setFontSize(5.8); doc.setTextColor(90, 90, 90); [it.s, it.l].filter(Boolean).slice(0, f.h < 32 ? 1 : 2).forEach(t => { doc.text(doc.splitTextToSize(t, tw)[0], tx, ty); ty += 2.4; }); doc.setTextColor(20, 20, 20);
@@ -776,7 +777,7 @@ window.OUT2 = (() => {
 
   const fBtn = () => `<button class="btn sec s o2fbtn" data-o2="ftog" aria-expanded="${st.fopen ? 'true' : 'false'}">${st.fopen ? 'Masquer les filtres' : 'Filtres et recherche'}</button>`;
   /* accès interne pour outil3.js */
-  function _x() { return { D, st, sheet, close, opt, fld, inp, val, numv, art, lieu, fou, exOf, addMvt, qTot, qAt, stockMap, pmpAll, pmpOf, seuil, qArts, nextId, nowTs, eur, num2, tvac, fq, r3, dleft, addMonths, nextEtal, nextVca, holder, canPrix, canEdit, canStk, canReg, exeForm, artForm, stockSheet, mvtForm, labelDialog, scan, mirror, rer, meName, OP, setOP, stockOn, lv, V28, SOC, isFou, socId, afou, setAfou, fouOpts, TECHS, refsCfg, techRoot, nextNumero, notreRef, metCode, lieuCode, slug3, geoOpts, L, invRows, FMT, labelInfo }; }
+  function _x() { return { can: k => !!(C.can && C.can(k)), isAdmin: () => !!(C.isAdmin && C.isAdmin()), D, st, sheet, close, opt, fld, inp, val, numv, art, lieu, fou, exOf, addMvt, qTot, qAt, stockMap, pmpAll, pmpOf, seuil, qArts, nextId, nowTs, eur, num2, tvac, fq, r3, dleft, addMonths, nextEtal, nextVca, holder, canPrix, canEdit, canStk, canReg, exeForm, artForm, stockSheet, mvtForm, labelDialog, scan, mirror, rer, meName, OP, setOP, stockOn, lv, V28, SOC, isFou, socId, afou, setAfou, fouOpts, TECHS, refsCfg, techRoot, nextNumero, notreRef, metCode, lieuCode, slug3, geoOpts, L, invRows, FMT, labelInfo }; }
   /* ---------- bannières ---------- */
   function notReady() { return `<div class="card"><div class="alert w"><b>Nouveau catalogue pas encore installé.</b> Exécutez le script SQL « 25_outillage_socle.sql » dans Supabase (SQL Editor), puis rechargez l'application.</div></div>`; }
   function migBanner() {

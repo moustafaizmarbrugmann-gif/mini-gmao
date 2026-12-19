@@ -110,7 +110,7 @@ window.OUTX = (() => {
     const TYPES = ['Outil', 'Appareil de mesure', 'EPI', 'EPC', 'Consommable', 'Pièce de rechange'];
     const ro = (h, get, w = 18) => ({ h, get, ro: true, w });
     const S = [];
-    S.push({ k: 'cat', name: 'Catalogue', rows: () => d.ART, keyOf: o => o.id, canEdit: () => x.canEdit(), canCreate: true, merge: 'art',
+    S.push({ k: 'cat', name: 'Catalogue', rows: () => d.ART, keyOf: o => o.id, canView: () => lv('o_cat') >= 1, canEdit: () => x.canEdit(), canCreate: true, merge: 'art',
       create: () => ({ id: x.nextId(d.ART, 'ART-', 6), type: 'Outil', suivi: 'unite', tva: 21, unite: 'pc', archive: false, ancienne_ref: null, cree: x.nowTs(), modif: x.nowTs() }), add: o => { d.ART.unshift(o); },
       after: o => { if (x.V28() && o.numero == null) { const nb = x.nextNumero(o); if (nb) o.numero = nb; } x.mirror(o); }, need: o => !o.fr ? 'Description FR obligatoire' : null,
       cols: [ro('Notre réf.', o => x.notreRef(o)), ro('Notre n°', o => o.numero ?? '', 10),
@@ -128,18 +128,38 @@ window.OUTX = (() => {
         { h: 'VCA requise', list: () => ON, get: o => o.vca_requise ? 'Oui' : 'Non', set: (o, v) => { o.vca_requise = v === 'Oui'; }, w: 10 }, { h: 'VCA tous les (mois)', num: 1, get: o => o.vca_mois, set: (o, v) => { o.vca_mois = v; }, w: 10 },
         { h: 'Durée de vie (mois)', num: 1, get: o => o.duree_vie_mois, set: (o, v) => { o.duree_vie_mois = v; }, w: 10 }, { h: 'Remarque', get: o => o.remarque, set: (o, v) => { o.remarque = v; }, w: 30 },
         { h: 'Fusionner dans', merge: 1, get: () => null, w: 14 }] });
-    S.push({ k: 'exe', name: 'Matériel', rows: () => d.EXE, keyOf: o => o.id, canEdit: () => x.canEdit(), canCreate: true,
-      create: () => ({ id: x.nextId(d.EXE, 'OT-', 6), usage: 'Individuel', etat: 'Bon', origine: 'Neuf', ancienne_affectation: null, cree: x.nowTs(), modif: x.nowTs() }), add: o => { d.EXE.unshift(o); },
-      after: o => { const a = x.art(o.article_id); if (a) x.mirror(a); }, need: o => !o.article_id || !x.art(o.article_id) ? 'Article (réf.) inconnu' : null,
-      cols: [{ h: 'Article (réf.)', get: o => o.article_id, set: (o, v) => { o.article_id = v; }, w: 13 }, ro('Article', o => (x.art(o.article_id) || {}).fr, 34), ro('Notre réf.', o => x.notreRef(x.art(o.article_id), o.lieu_id)),
+    const exeCols = () => [{ h: 'Article (réf.)', get: o => o.article_id, set: (o, v) => { o.article_id = v; }, w: 13 }, ro('Article', o => (x.art(o.article_id) || {}).fr, 34), ro('Notre réf.', o => x.notreRef(x.art(o.article_id), o.lieu_id)),
         { h: 'Statut', list: () => ['En service', 'Sorti'], get: o => o.date_sortie ? 'Sorti' : 'En service', set: (o, v) => { if (v === 'En service') { o.date_sortie = null; o.motif_sortie = null; } else if (!o.date_sortie) o.date_sortie = new Date().toISOString().slice(0, 10); }, w: 11 },
         { h: 'N° de série', get: o => o.num_serie, set: (o, v) => { o.num_serie = v; } }, { h: 'Lieu', list: lieuN, get: o => (x.lieu(o.lieu_id) || {}).nom, conv: lieu2id, set: (o, v) => { o.lieu_id = v; } },
         { h: 'Usage', list: () => ['Individuel', 'Commun'], get: o => o.usage, set: (o, v) => { o.usage = v; }, w: 11 }, { h: 'État', list: () => L('etat'), lt: 'etat', get: o => o.etat, set: (o, v) => { o.etat = v || 'Bon'; }, w: 12 }, { h: 'Origine', list: () => ['Neuf', 'Récupération'], get: o => o.origine, set: (o, v) => { o.origine = v; }, w: 12 },
         { h: 'Date d\'entrée', date: 1, get: o => o.date_entree, set: (o, v) => { o.date_entree = v; }, w: 12 }, ...(x.canPrix() ? [{ h: 'Prix d\'achat HTVA', num: 1, get: o => o.prix_achat_htva, set: (o, v) => { o.prix_achat_htva = v; }, w: 11 }] : []),
         { h: 'Fin de garantie', date: 1, get: o => o.fin_garantie, set: (o, v) => { o.fin_garantie = v; }, w: 12 }, { h: 'Dernier étalonnage', date: 1, get: o => o.dernier_etal, set: (o, v) => { o.dernier_etal = v; }, w: 12 }, { h: 'Dernière VCA', date: 1, get: o => o.dernier_vca, set: (o, v) => { o.dernier_vca = v; }, w: 12 },
-        { h: 'Date de sortie', date: 1, get: o => o.date_sortie, set: (o, v) => { o.date_sortie = v; }, w: 12 }, { h: 'Motif de sortie', list: () => L('motif'), lt: 'motif', get: o => o.motif_sortie, set: (o, v) => { o.motif_sortie = v; } }, { h: 'Remarque', get: o => o.remarque, set: (o, v) => { o.remarque = v; }, w: 30 }] });
+        { h: 'Date de sortie', date: 1, get: o => o.date_sortie, set: (o, v) => { o.date_sortie = v; }, w: 12 }, { h: 'Motif de sortie', list: () => L('motif'), lt: 'motif', get: o => o.motif_sortie, set: (o, v) => { o.motif_sortie = v; } }, { h: 'Remarque', get: o => o.remarque, set: (o, v) => { o.remarque = v; }, w: 30 }];
+    const where = o => window.OUTS && OUTS.on() ? (() => { const p = OUTS.empOf(o); return OUTS.ETLAB[p.type] + (p.lib ? ' : ' + p.lib : ''); })() : (x.lieu(o.lieu_id) || {}).nom || '';
+    const exeDef = (k, name, filt, usage, view) => ({ k, name, rows: () => d.EXE.filter(filt), keyOf: o => o.id, canView: view, canEdit: () => x.canEdit(), canCreate: true,
+      create: () => ({ id: x.nextId(d.EXE, 'OT-', 6), usage, etat: 'Bon', origine: 'Neuf', ancienne_affectation: null, cree: x.nowTs(), modif: x.nowTs() }), add: o => { d.EXE.unshift(o); },
+      after: o => { const a = x.art(o.article_id); if (a) x.mirror(a); }, need: o => !o.article_id || !x.art(o.article_id) ? 'Article (réf.) inconnu' : null,
+      cols: (() => { const c = exeCols(); c.splice(3, 0, ro('Où est-il ?', where, 26)); return c; })() });
+    S.push(exeDef('exe', 'Matériel', () => true, 'Individuel', () => lv('o_cat') >= 1));
+    S.push(exeDef('com', 'Outillage commun', o => o.usage === 'Commun', 'Commun', () => lv('o_com') >= 1 || lv('o_cat') >= 1));
+    /* Par technicien : attributions (ancienne table, toujours utilisée pour la fiche de remise et la liste de départ) */
+    const O1 = () => (window.OUT ? OUT._dump() : { AFF: [], CAT: [], L: {} });
+    const techL = () => (window.OUT && OUT.techList ? OUT.techList() : persN());
+    const refConv = n => { const C1 = O1().CAT; if (C1.some(c => c.ref === n)) return n; const a = d.ART.find(z => z.id === n || (x.notreRef(z) && x.notreRef(z) === n)); return a && a.ancienne_ref && C1.some(c => c.ref === a.ancienne_ref) ? a.ancienne_ref : '§' + n; };
+    const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    S.push({ k: 'aff', name: 'Par technicien', rows: () => O1().AFF, keyOf: o => o.id, canView: () => lv('o_tech') >= 1, canEdit: () => lv('o_tech') >= 2, canCreate: true,
+      create: () => ({ id: 'AFF-XL-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase(), src: 'Import Excel', aff: 'Individuel', q: 1, st: 'Actif', in: today(), out: null, lieu: null, rem: null, cree: today(), modif: x.nowTs() }),
+      add: o => { const c = O1().CAT.find(k => k.ref === o.ref) || {}; if (!o.fr) o.fr = c.fr || null; if (!o.nl) o.nl = c.nl || null; if (!o.met) o.met = c.fam || null; O1().AFF.unshift(o); },
+      after: o => { d.EXE.filter(e => e.ancienne_affectation === o.id && e.emp_type === 'Technicien').forEach(e => { if (o.st !== 'Actif') { e.emp_type = null; e.emp_id = null; e.emp_lib = null; } else e.emp_lib = o.tech; e.modif = x.nowTs(); }); },
+      need: o => !o.tech ? 'Technicien obligatoire' : !o.ref || !O1().CAT.some(c => c.ref === o.ref) ? 'Outil (réf.) inconnu (ancienne réf. CHU-… ou ART-… d\'un article qui en a une)' : null,
+      cols: [{ h: 'Technicien', list: techL, soft: 1, get: o => o.tech, set: (o, v) => { o.tech = v; }, w: 20 }, { h: 'Outil (réf.)', newOnly: 1, get: o => o.ref, conv: refConv, set: (o, v) => { o.ref = v; }, w: 14 },
+        ro('Outil', o => (O1().CAT.find(c => c.ref === o.ref) || {}).fr || o.fr, 34), ro('N° matériel', o => d.EXE.filter(e => e.ancienne_affectation === o.id).map(e => e.id).join(', '), 14),
+        { h: 'Métier', list: () => O1().L.metiers || [], soft: 1, get: o => o.met, set: (o, v) => { o.met = v; } }, { h: 'Affectation', list: () => ['Individuel', 'Commun'], soft: 1, get: o => o.aff, set: (o, v) => { o.aff = v; }, w: 12 },
+        { h: 'Quantité', num: 1, get: o => o.q, set: (o, v) => { o.q = Math.max(1, parseInt(v) || 1); }, w: 9 }, { h: 'Entrée', date: 1, get: o => o.in, set: (o, v) => { o.in = v; }, w: 12 }, { h: 'Sortie', date: 1, get: o => o.out, set: (o, v) => { o.out = v; }, w: 12 },
+        { h: 'Statut', list: () => ['Actif', 'Sorti'], get: o => o.st, set: (o, v) => { o.st = v; if (v === 'Sorti' && !o.out) o.out = today(); if (v === 'Actif') o.out = null; }, w: 10 },
+        { h: 'Lieu', list: () => O1().L.lieux || [], soft: 1, get: o => o.lieu, set: (o, v) => { o.lieu = v; } }, { h: 'Remarque', get: o => o.rem, set: (o, v) => { o.rem = v; }, w: 30 }] });
     if (x.stockOn()) S.push({ k: 'stk', name: 'Stock', rows: () => { const M = x.stockMap(), R = new Map(); M.forEach((v, k) => { if (v !== 0) R.set(k, { id: k, article_id: k.split('@')[0], lieu_id: k.split('@')[1] }); }); d.SEU.forEach(s => R.set(s.id, { id: s.id, article_id: s.article_id, lieu_id: s.lieu_id })); return [...R.values()].filter(r => x.art(r.article_id) && r.lieu_id); },
-      keyOf: o => o.id, canEdit: () => x.canStk(), canCreate: true, create: () => ({ id: null }), add: o => { o.id = o.article_id + '@' + o.lieu_id; },
+      keyOf: o => o.id, canView: () => lv('o_cons') >= 1, canEdit: () => x.canStk(), canCreate: true, create: () => ({ id: null }), add: o => { o.id = o.article_id + '@' + o.lieu_id; },
       need: o => !x.art(o.article_id) ? 'Article (réf.) inconnu' : !x.lieu(o.lieu_id) ? 'Lieu inconnu' : null, virt: 1,
       cols: [{ h: 'Article (réf.)', newOnly: 1, get: o => o.article_id, set: (o, v) => { o.article_id = v; }, w: 13 }, ro('Article', o => (x.art(o.article_id) || {}).fr, 34), { h: 'Lieu', newOnly: 1, list: lieuN, get: o => (x.lieu(o.lieu_id) || {}).nom, conv: lieu2id, set: (o, v) => { o.lieu_id = v; } },
         ro('Notre réf.', o => x.notreRef(x.art(o.article_id), o.lieu_id)), ro('Réf. fournisseur', o => (x.art(o.article_id) || {}).ref_fournisseur), ro('Stock actuel', o => x.qAt(o.article_id, o.lieu_id), 10),
@@ -173,10 +193,19 @@ window.OUTX = (() => {
   function renameList(o, old, v) { if (!old || old === v) return; const f = { categorie: 'categorie', sous_categorie: 'sous_categorie', famille: 'famille', sous_famille: 'sous_famille' }[o.type]; if (f) D().ART.forEach(a => { if (a[f] === old) { a[f] = v; a.modif = X().nowTs(); } }); if (o.type === 'etat') D().EXE.forEach(e => { if (e.etat === old) e.etat = v; }); }
   const cell = (def, c, o) => { const v = c.get(o); return v == null ? '' : v; };
 
-  async function exportX() {
+  /* groupes proposés dans Réglages › Export / import Excel (= onglets de l'outillage) */
+  const GROUPS = [['tech', 'Par technicien', ['aff']], ['com', 'Outillage commun', ['com']], ['cat', 'Catalogue', ['cat']], ['stock', 'Stock (quantités et matériel numéroté)', ['stk', 'exe']], ['reg', 'Réglages (lieux de stockage, sociétés, listes)', ['lst', 'soc', 'lis']]];
+  const canX = () => X().isAdmin() || X().can('stock.list.xlx');
+  const canI = () => X().isAdmin() || X().can('stock.list.xli');
+  const XS = { g: null, bk: true };
+  const visGroups = () => { const S = defs(); return GROUPS.map(g => [g[0], g[1], g[2].filter(k => S.some(d => d.k === k && (!d.canView || d.canView())))]).filter(g => g[2].length); };
+  const selKeys = () => { const V = visGroups(); if (!XS.g) XS.g = new Set(V.map(g => g[0])); return V.filter(g => XS.g.has(g[0])).flatMap(g => g[2]); };
+  async function exportX(keys, prefix) {
+    if (!canX()) return toast('Export Excel non autorisé pour votre profil (Profils et droits › Outillage › Réglages › Exporter vers Excel)');
     const w0 = $('#x_w'); if (w0) w0.textContent = 'Préparation du fichier…';
     let XL; try { XL = await loadX(); } catch (e) { return toast('Export impossible : ' + e.message); }
-    const S = defs(), wb = new XL.Workbook(); wb.creator = 'Mini GMAO'; wb.created = new Date();
+    keys = keys || selKeys(); if (!keys.length) return toast('Cochez au moins une partie à exporter');
+    const ORD = GROUPS.flatMap(g => g[2]), S = defs().filter(d => keys.includes(d.k) && (!d.canView || d.canView())).sort((p, q) => ORD.indexOf(p.k) - ORD.indexOf(q.k)), wb = new XL.Workbook(); wb.creator = 'Mini GMAO'; wb.created = new Date();
     const rd = wb.addWorksheet('Lisez-moi');
     [['Mini GMAO — export de l\'Outillage du ' + new Date().toLocaleString('fr-BE')], [''], ['Comment corriger en masse :'],
       ['1. Corrigez les cellules blanches. Les colonnes grises sont des informations (elles ne sont pas réimportées).'],
@@ -191,7 +220,7 @@ window.OUTX = (() => {
       const ws = wb.addWorksheet(def.name, { views: [{ state: 'frozen', xSplit: 1, ySplit: 1 }] }), R = def.rows();
       const cols = [{ h: 'Réf', ro: true, key: 1, w: 16 }, ...def.cols];
       ws.columns = cols.map(c => ({ header: c.h + (c.ro && !c.key ? ' (info)' : c.newOnly ? ' (nouvelle ligne)' : ''), width: c.w || 18 }));
-      R.forEach(o => ws.addRow(cols.map(c => { if (c.key) return def.keyOf(o); const v = cell(def, c, o); return c.date && v ? new Date(v + 'T00:00:00') : v; })));
+      R.forEach(o => ws.addRow(cols.map(c => { if (c.key) return def.keyOf(o); const v = cell(def, c, o); return c.date && v ? new Date(v + 'T00:00:00Z') : v; })));
       const hr = ws.getRow(1); hr.font = { bold: true }; hr.alignment = { vertical: 'middle', wrapText: true }; hr.height = 32;
       cols.forEach((c, i) => { const col = ws.getColumn(i + 1); if (c.ro || c.key) { col.eachCell({ includeEmpty: false }, (ce, rn) => { ce.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rn === 1 ? 'FFD9D9D9' : 'FFF2F2F2' } }; }); } else ws.getRow(1).getCell(i + 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCE6F2' } };
         if (c.date) col.numFmt = 'dd/mm/yyyy';
@@ -203,7 +232,7 @@ window.OUTX = (() => {
       /* copie cachée des valeurs exportées : à l'import, seules les cellules modifiées dans Excel sont appliquées */
       const og = wb.addWorksheet('_orig_' + def.k, { state: 'veryHidden' }); og.addRow(cols.map(c => c.h)); R.forEach(o => og.addRow(cols.map(c => { if (c.key) return String(def.keyOf(o)); const v = cell(def, c, o); return v == null ? '' : String(v); })));
     });
-    const buf = await wb.xlsx.writeBuffer(), blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name = 'Outillage_export_' + new Date().toISOString().slice(0, 10) + '.xlsx';
+    const buf = await wb.xlsx.writeBuffer(), blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name = (prefix || 'Outillage_export_') + new Date().toISOString().slice(0, 10) + (prefix ? '_' + new Date().toTimeString().slice(0, 5).replace(':', 'h') : '') + '.xlsx';
     try { if (matchMedia('(pointer:coarse)').matches && navigator.canShare) { const fl = new File([blob], name, { type: blob.type }); if (navigator.canShare({ files: [fl] })) { await navigator.share({ files: [fl], title: name }); return toast('Fichier Excel partagé : ' + name); } } } catch (e) { if (e && e.name === 'AbortError') return; }
     const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = name; document.body.appendChild(l); l.click(); setTimeout(() => { URL.revokeObjectURL(l.href); l.remove(); }, 4000);
     toast('Export Excel prêt : ' + name);
@@ -211,6 +240,7 @@ window.OUTX = (() => {
 
   let PLAN = null;
   async function importX(file) {
+    if (!canI()) return toast('Import Excel non autorisé pour votre profil (Profils et droits › Outillage › Réglages › Importer depuis Excel)');
     let XL; try { XL = await loadX(); } catch (e) { return toast('Import impossible : ' + e.message); }
     const wb = new XL.Workbook(); try { await wb.xlsx.load(await file.arrayBuffer()); } catch (e) { return toast('Fichier illisible : ' + (e.message || e)); }
     const S = defs(), P = { sheets: [], file: file.name, createLists: false };
@@ -239,7 +269,7 @@ window.OUTX = (() => {
           if (typeof nv === 'string' && nv.startsWith('§')) { const raw = nv.slice(1); if (c.lt) { (sh.missing[c.lt] = sh.missing[c.lt] || new Set()).add(raw); nv = raw; } else { sh.errors.push(`Ligne ${rn} (${ref}) : « ${raw} » n'est pas une valeur permise pour « ${c.h} »`); return; } }
           if (c.h === 'Article (réf.)' && nv && !X().art(nv)) { sh.errors.push(`Ligne ${rn} (${ref}) : article « ${nv} » inconnu`); return; }
           if (c.count) { if (nv != null) sh.changes.push({ o, c, ref, old: 'stock ' + X().qAt(o.article_id, o.lieu_id), nv, label: 'compté ' + nv }); return; }
-          if (c.list && !c.lt && nv != null && !c.conv && !c.list().includes(nv)) { sh.errors.push(`Ligne ${rn} (${ref}) : « ${nv} » n'est pas une valeur permise pour « ${c.h} »`); return; }
+          if (c.list && !c.lt && !c.soft && nv != null && !c.conv && !c.list().includes(nv)) { sh.errors.push(`Ligne ${rn} (${ref}) : « ${nv} » n'est pas une valeur permise pour « ${c.h} »`); return; }
           if (c.lt && nv != null && !c.list().includes(nv)) (sh.missing[c.lt] = sh.missing[c.lt] || new Set()).add(nv);
           const parse = v => { if (v === undefined || v === null || v === '') return null; if (c.date) v = iso10(v); else if (c.num) v = numN(v); else v = String(v).trim(); if (v != null && c.conv && !(typeof v === 'string' && v.startsWith('§'))) v = c.conv(v); return v; };
           const om = ORIG.get(String(ref)); if (om && c.h in om) { const ov = parse(om[c.h]); if (String(ov ?? '') === String(nv ?? '')) return; const curRaw = c.get(o), cur = parse(curRaw == null ? null : (c.date || c.num ? curRaw : String(curRaw))); if (String(cur ?? '') !== String(ov ?? '')) { sh.conflicts.push(`${ref} · ${c.h} : modifié dans l'application depuis l'export (maintenant « ${curRaw ?? '—'} », Excel « ${n2s(nv, c)} ») — non appliqué`); return; } }
@@ -252,7 +282,7 @@ window.OUTX = (() => {
       const mf = new Set(sh.merges.map(m => m.from)); sh.merges = sh.merges.filter(m => !mf.has(m.to));
       P.sheets.push(sh);
     });
-    if (!P.sheets.length) return toast('Aucune feuille reconnue (Catalogue, Matériel, Stock, Lieux de stockage, Sociétés, Listes)');
+    if (!P.sheets.length) return toast('Aucune feuille reconnue (Par technicien, Outillage commun, Catalogue, Stock, Matériel, Lieux de stockage, Sociétés, Listes)');
     PLAN = P; preview();
   }
   function preview() {
@@ -269,12 +299,20 @@ window.OUTX = (() => {
         ${(h.conflicts || []).length ? `<div class="alert w" style="margin-top:6px"><b>${h.conflicts.length} conflit(s)</b> : ces cellules ont été modifiées dans l'application depuis l'export ; votre valeur Excel n'est pas appliquée (réexportez pour repartir des valeurs actuelles).<ul style="margin:4px 0 0 18px">${h.conflicts.slice(0, 15).map(t => `<li>${esc(t)}</li>`).join('')}${h.conflicts.length > 15 ? `<li>… et ${h.conflicts.length - 15} autre(s)</li>` : ''}</ul></div>` : ''}
         ${h.threeWay === false ? '<p class="mut">Fichier sans copie d\'origine (pas exporté par la Mini GMAO) : toutes les cellules différentes de l\'application sont considérées comme des modifications.</p>' : ''}
         ${h.errors.length ? `<ul style="margin:6px 0 0 18px;color:var(--bad)">${h.errors.slice(0, 30).map(e => `<li>${esc(e)}</li>`).join('')}${h.errors.length > 30 ? `<li>… et ${h.errors.length - 30} autre(s)</li>` : ''}</ul>` : ''}</div>`).join('')}
+      ${tot ? `<label class="row" style="min-height:44px;gap:8px;margin-top:10px"><input type="checkbox" id="x_bk" ${XS.bk ? 'checked' : ''} style="width:22px;height:22px"> Télécharger d'abord une copie de sécurité des feuilles concernées (état avant l'import) — recommandé</label>
+      <div class="alert w" style="margin-top:6px">L'import ne supprime aucune ligne. Les cellules modifiées remplacent les valeurs actuelles ; chaque changement est inscrit dans l'historique (qui, quand, avant → après).</div>` : ''}
       <div id="x_w"></div><div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" data-x5="x">Annuler</button><span class="sp"></span><button class="btn" data-x5="ok" ${tot ? '' : 'disabled'}>Appliquer ${tot} modification(s)</button></div>`, true);
-    $('#modal').onchange = ev => { if (ev.target.id === 'x_ml') PLAN.createLists = ev.target.checked; };
-    $('#modal').onclick = ev => { const b = ev.target.closest('[data-x5]'); if (!b) return; if (b.dataset.x5 === 'x') { PLAN = null; return x.close(); } apply(); };
+    $('#modal').onchange = ev => { if (ev.target.id === 'x_ml') PLAN.createLists = ev.target.checked; if (ev.target.id === 'x_bk') XS.bk = ev.target.checked; };
+    $('#modal').onclick = ev => { const b = ev.target.closest('[data-x5]'); if (!b) return; if (b.dataset.x5 === 'x') { PLAN = null; return x.close(); } if (b.disabled) return; b.disabled = true; applySafe(); };
   }
   const n2s = (v, c) => v == null ? '—' : String(displayNew({ nv: v, c }) ?? v);
   function displayNew(c) { const v = c.nv; if (v == null) return null; if (c.c.h === 'Fournisseur') return (X().fou(v) || {}).nom || v; if (c.c.h === 'Lieu') return (X().lieu(v) || {}).nom || v; if (c.c.h === 'Technique') return ((window.EQV ? EQV._dump().TECH : []).find(t => t.id === v) || {}).nom || v; if (c.c.h === 'Responsable') return ((window.PERS ? PERS._dump() : []).find(p => p.id === v) || {}).aff || v; if (c.c.h === 'Emplacement sur le site') return window.EQV ? EQV.locPath(v) : v; if (c.c.h === 'Suivi') return v === 'unite' ? 'À l\'unité' : 'En quantité'; return v; }
+  async function applySafe() {
+    const P = PLAN; if (!P) return;
+    if (XS.bk) { const keys = P.sheets.filter(h => !h.denied && (h.changes.length || h.news.length || h.merges.length)).map(h => h.def.k); const w = $('#x_w'); if (w) w.innerHTML = '<p class="mut">Copie de sécurité en cours…</p>';
+      try { await exportX(keys, 'Outillage_copie_avant_import_'); } catch (e) { if (!window.confirm('La copie de sécurité a échoué (' + (e.message || e) + '). Appliquer quand même ?')) { const b = document.querySelector('[data-x5="ok"]'); if (b) b.disabled = false; return; } } }
+    apply();
+  }
   function apply() {
     const x = X(), P = PLAN; if (!P) return; let nc = 0, nn = 0, nm = 0;
     if (P.createLists) P.sheets.forEach(h => Object.entries(h.missing).forEach(([t, set]) => set.forEach(v => { if (!x.L(t).some(l => l.fr === v)) { D().LIS.push({ id: (t.slice(0, 3) + '-' + x.slug3(v) + '-' + Math.random().toString(36).slice(2, 7)), type: t, fr: v, en: null, nl: null, parent: null, ordre: 0, actif: true, ...(x.V28() ? { code: null } : {}) }); } })));
@@ -304,16 +342,21 @@ window.OUTX = (() => {
       from.actif = false; from.rem = [from.rem, 'Fusionnée dans ' + to.nom].filter(Boolean).join(' · '); return true; }
     return false;
   }
+  document.addEventListener('change', ev => { const g = ev.target.dataset && ev.target.dataset.xg; if (!g) return; selKeys(); if (ev.target.checked) XS.g.add(g); else XS.g.delete(g); });
   function regExcel() {
-    const x = X(), S = defs();
-    return `<div class="card"><h3>Corriger en masse avec Excel</h3><ol style="margin:4px 0 0 18px"><li><b>Exporter</b> : un fichier avec une feuille par table (${esc(S.map(s => s.name).join(', '))}).</li><li><b>Corriger</b> dans Excel les cellules blanches. Les colonnes grises sont des informations. Les colonnes à choix ont une liste déroulante.</li><li><b>Importer</b> le fichier corrigé : un aperçu montre chaque modification (avant → après), les nouvelles lignes, les fusions et les erreurs. Rien n'est appliqué sans votre confirmation.</li></ol>
-      <ul class="mut" style="margin:8px 0 0 18px"><li>La colonne « Réf » relie chaque ligne à la base : ne la modifiez pas. Réf vide = nouvelle ligne.</li><li>Une ligne supprimée dans Excel ne supprime rien. Pour retirer une ligne : Statut = Masqué (récupérable).</li><li>Doublon : écrivez la Réf à garder dans « Fusionner dans » sur la ligne en trop.</li><li>Stock : « Stock compté » crée une correction d'inventaire (écart = compté − stock actuel).</li><li>Chaque modification est inscrite dans l'historique : qui, quand, ancienne → nouvelle valeur.</li></ul>
-      <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn" data-o5="exp">📤 Exporter en Excel</button><label class="btn sec" style="cursor:pointer">📥 Importer un fichier Excel<input type="file" id="o5imp" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none"></label></div><div id="x_w" class="mut" style="margin-top:8px"></div></div>`;
+    const x = X(), V = visGroups(); selKeys();
+    if (!canX() && !canI()) return `<div class="card"><h3>Corriger en masse avec Excel</h3><div class="alert w">Votre profil n'a pas accès à l'export / import Excel. Droits : Paramètres › Profils et droits › Outillage › Réglages › « Exporter vers Excel » et « Importer depuis Excel ».</div></div>`;
+    return `<div class="card"><h3>Corriger en masse avec Excel</h3><ol style="margin:4px 0 0 18px"><li><b>Choisir</b> les parties à exporter (une feuille Excel par partie).</li><li><b>Corriger</b> dans Excel les cellules blanches. Les colonnes grises sont des informations. Les colonnes à choix ont une liste déroulante.</li><li><b>Importer</b> le fichier corrigé : un aperçu montre chaque modification (avant → après), les nouvelles lignes, les fusions et les erreurs. Rien n'est appliqué sans votre confirmation, et une copie de sécurité est téléchargée juste avant.</li></ol>
+      ${canX() ? `<h3 style="margin-top:14px">Parties à exporter</h3><div class="o7chk">${V.map(g => `<label class="row" style="min-height:44px;gap:8px"><input type="checkbox" data-xg="${g[0]}" ${XS.g.has(g[0]) ? 'checked' : ''} style="width:22px;height:22px"> <span><b>${esc(g[1])}</b> <span class="mut">· feuille${g[2].length > 1 ? 's' : ''} ${esc(defs().filter(d => g[2].includes(d.k)).map(d => d.name).join(', '))}</span></span></label>`).join('')}</div>` : ''}
+      <ul class="mut" style="margin:8px 0 0 18px"><li>La colonne « Réf » relie chaque ligne à la base : ne la modifiez pas. Réf vide = nouvelle ligne.</li><li>Une ligne supprimée dans Excel ne supprime rien. Pour retirer une ligne : Statut = Masqué / Sorti (récupérable).</li><li>Doublon : écrivez la Réf à garder dans « Fusionner dans » sur la ligne en trop (Catalogue, Lieux, Sociétés).</li><li>Stock : « Stock compté » crée une correction d'inventaire (écart = compté − stock actuel).</li><li>Une cellule modifiée dans l'application depuis l'export n'est pas écrasée : elle est signalée comme conflit.</li><li>Chaque modification est inscrite dans l'historique : qui, quand, ancienne → nouvelle valeur.</li></ul>
+      <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">${canX() ? '<button class="btn" data-o5="exp">📤 Exporter en Excel</button>' : ''}${canI() ? '<label class="btn sec" style="cursor:pointer">📥 Importer un fichier Excel<input type="file" id="o5imp" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none"></label>' : ''}</div>
+      ${canI() ? '' : '<p class="mut" style="margin-top:8px">Import réservé : droit « Importer depuis Excel » (Profils et droits › Outillage › Réglages).</p>'}
+      <div id="x_w" class="mut" style="margin-top:8px"></div></div>`;
   }
   function bind() { const f = $('#o5imp'); if (f) f.onchange = () => { const file = f.files[0]; f.value = ''; if (file) importX(file); }; const rb = document.querySelectorAll('[data-rb]'); /* rien à lier */ void rb; }
   function click(k, b) {
     const x = X();
-    if (k === 'xl') { x.sheet(regExcel().replace('<div class="card">', '<div>') + '<div class="row" style="margin-top:12px"><button class="btn sec" data-o5="xlx">Fermer</button></div>', true); bind(); $('#modal').onclick = ev => { const b = ev.target.closest('[data-o5]'); if (b) click(b.dataset.o5, b); }; return true; }
+    if (k === 'xl') { x.st.reg = 'excel'; if (window.OUT && OUT.goTab) OUT.goTab('Réglages'); x.rer(); return true; }
     if (k === 'xlx') { x.close(); return true; }
     if (k === 'exp') { exportX(); return true; }
     if (k === 'numAll') { numAll(); return true; }

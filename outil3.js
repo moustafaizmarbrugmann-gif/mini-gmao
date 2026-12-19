@@ -172,6 +172,7 @@ window.OUT3 = (() => {
   function cmdPdf(c) {
     if (!window.jspdf) return toast('Générateur PDF indisponible');
     const x = X(), { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' }), f = x.fou(cfou(c)) || {}, Ls = cmdLines(c);
+    if (window.OUTV) OUTV.LOGO.pdf(doc, 195, 8, 16);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text('Bon de commande ' + c.id, 15, 20);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
     doc.text([x.OP().logoTxt || 'CHU Brugmann – Régie technique', 'Date : ' + fr(c.date_cmd || iso(TODAY)) + (c.date_prevue ? ' · livraison souhaitée : ' + fr(c.date_prevue) : ''), 'Établi par : ' + (c.par || x.meName())], 15, 28);
@@ -196,7 +197,7 @@ window.OUT3 = (() => {
     const nV = D().DA.filter(d => d.etat === 'Demandée').length, nC = D().DA.filter(d => d.etat === 'Validée' && !d.commande_id).length, nR = D().CMD.filter(c => ['Envoyée', 'Reçue partiellement'].includes(c.etat)).length, late = D().CMD.filter(c => ['Envoyée', 'Reçue partiellement'].includes(c.etat) && c.date_prevue && dl(c.date_prevue) < 0).length;
     const badge = e => `<span class="tag ${e === 'Demandée' ? 's-att' : e === 'Validée' ? 's-afaire' : e === 'Commandée' || e === 'Envoyée' ? 's-plan' : e.startsWith('Reçue') ? 's-real' : 's-retard'}">${esc(e)}</span>`;
     return `<div class="grid"><div class="kpi"><b style="color:${nV ? 'var(--org)' : 'inherit'}">${nV}</b><span>demandes à valider</span></div><div class="kpi"><b>${nC}</b><span>validées à commander</span></div><div class="kpi"><b>${nR}</b><span>commandes en attente de livraison</span></div><div class="kpi"><b style="color:${late ? 'var(--bad)' : 'inherit'}">${late}</b><span>livraisons en retard</span></div></div>
-      <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Achats</h2><span class="sp"></span>${canDem() ? '<button class="btn" data-o3="daNew">+ Demande d\'achat</button>' : ''}</div>
+      <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Achats</h2><span class="sp"></span>${canDem() && window.OUTV ? '<button class="btn sec" data-o7="pk">🛒 Panier (plusieurs articles)</button>' : ''}${canDem() ? '<button class="btn" data-o3="daNew">+ Demande d\'achat</button>' : ''}</div>
       <div class="tabs" style="margin-top:8px"><button data-o3="dsv" data-k="da" class="${st.dsv === 'da' ? 'on' : ''}">Demandes</button><button data-o3="dsv" data-k="cmd" class="${st.dsv === 'cmd' ? 'on' : ''}">Commandes</button></div></div>
       ${st.dsv === 'cmd' ? `<div class="card"><div class="filters"><select id="o3cf">${X().opt([['ouvertes', 'En cours'], ['tous', 'Toutes']], st.cmdF)}</select></div>
         <table class="stack o2tbl"><thead><tr><th>Commande</th><th>Fournisseur</th><th>État</th><th>Lignes</th>${canMont() ? '<th>Montant HTVA</th>' : ''}<th>Livraison</th></tr></thead><tbody>
@@ -283,7 +284,7 @@ window.OUT3 = (() => {
       <h3>Emprunts en cours (${emp.length})</h3>${emp.length ? `<ul>${emp.map(e => `<li>${esc(nm(e.ref))} · depuis le ${fr(e.sortie)}</li>`).join('')}</ul>` : '<p class="mut">Aucun.</p>'}
       <h3>EPI remis (${epi.length})</h3>${epi.length ? `<ul>${epi.map(e => `<li>${esc((e.article_id && (x.art(e.article_id) || {}).fr) || nm(e.ref))}${e.taille ? ' · taille ' + esc(e.taille) : ''} · remis le ${fr(e.remis)}</li>`).join('')}</ul>` : '<p class="mut">Aucun.</p>'}`;
     x.sheet(html + `<div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" data-z3="x">Fermer</button><span class="sp"></span><button class="btn" data-z3="pr">Imprimer la liste</button></div>`, true);
-    $('#modal').onclick = ev => { const b = ev.target.closest('[data-z3]'); if (!b) return; if (b.dataset.z3 === 'x') return x.close(); if (window.printPage) window.printPage('Départ ' + name, 'body{font:13px system-ui;padding:20px}h2{margin:0 0 4px}h3{margin:14px 0 4px}.mut{color:#666}', html.replace(/class="mut"/g, 'class="mut"')); };
+    $('#modal').onclick = ev => { const b = ev.target.closest('[data-z3]'); if (!b) return; if (b.dataset.z3 === 'x') return x.close(); if (window.printPage) window.printPage('Départ ' + name, 'body{font:13px system-ui;padding:20px}h2{margin:0 0 4px}h3{margin:14px 0 4px}.mut{color:#666}', (window.OUTV ? OUTV.LOGO.html() : '') + html); };
   }
 
   /* =============== besoin à 8 semaines =============== */
@@ -546,5 +547,6 @@ window.OUT3 = (() => {
     };
     A[k] && A[k]();
   }
-  return { openDa: id => { const d = D().DA.find(o => o.id === id); if (d) daSheet(d); }, canValidate: () => canValid(), init, on, tabDash, tabCommandes, viewBesoin, regAchats, exeExtra, resBadge, departSheet, daForm, bind, click, _collect: collect, _besoin: besoin };
+  function newDa(o) { const x = X(), d = { id: 'DA-' + iso(TODAY).slice(2).replace(/-/g, '') + '-' + t36(), cree: x.nowTs(), etat: 'Demandée', demandeur: x.meName(), qte_recue: 0, commande_id: null, ...o, modif: x.nowTs() }; D().DA.unshift(d); C.log('Outillage', 'Demande d\'achat ' + d.id + ' : ' + x.fq(d.qte) + ' × ' + daLab(d)); if (window.NTF && d.responsable && d.responsable !== x.meName()) NTF.send(d.responsable, { type: 'Demande d\'achat', titre: 'À valider : ' + daLab(d) + ' × ' + x.fq(d.qte), texte: d.id + ' · demandé par ' + x.meName(), lien: 'da:' + d.id }); return d; }
+  return { newDa, canDem: () => canDem(), canMont: () => canMont(), openDa: id => { const d = D().DA.find(o => o.id === id); if (d) daSheet(d); }, canValidate: () => canValid(), init, on, tabDash, tabCommandes, viewBesoin, regAchats, exeExtra, resBadge, departSheet, daForm, bind, click, _collect: collect, _besoin: besoin };
 })();

@@ -63,10 +63,15 @@ window.OUT3 = (() => {
       if (!o.article_id && !o.designation) return void ($('#d_w').innerHTML = '<div class="alert bad">Choisissez un article ou écrivez une désignation.</div>');
       if (!o.qte || o.qte <= 0) return void ($('#d_w').innerHTML = '<div class="alert bad">Indiquez une quantité positive.</div>');
       if (edit) { Object.assign(edit, o, { modif: x.nowTs() }); toast('Demande modifiée'); }
-      else { const d = { id: 'DA-' + iso(TODAY).slice(2).replace(/-/g, '') + '-' + t36(), cree: x.nowTs(), etat: 'Demandée', demandeur: x.meName(), qte_recue: 0, commande_id: null, ...o, modif: x.nowTs() }; D().DA.unshift(d); C.log('Outillage', 'Demande d\'achat ' + d.id + ' : ' + x.fq(d.qte) + ' × ' + daLab(d)); toast('Demande envoyée : ' + d.id); }
-      x.close(); rer(); };
+      else { const d = { id: 'DA-' + iso(TODAY).slice(2).replace(/-/g, '') + '-' + t36(), cree: x.nowTs(), etat: 'Demandée', demandeur: x.meName(), qte_recue: 0, commande_id: null, ...o, modif: x.nowTs() }; D().DA.unshift(d); C.log('Outillage', 'Demande d\'achat ' + d.id + ' : ' + x.fq(d.qte) + ' × ' + daLab(d)); toast('Demande envoyée : ' + d.id); if (window.NTF && d.responsable && d.responsable !== x.meName()) NTF.send(d.responsable, { type: 'Demande d\'achat', titre: 'À valider : ' + daLab(d) + ' × ' + x.fq(d.qte), texte: d.id + ' · demandé par ' + x.meName(), lien: 'da:' + d.id }); }
+      rer(); if (st.back) back(); else x.close(); };
   }
   const back = () => { const f = st.back; st.back = null; X().close(); if (f) f(); };
+  function notifyDa(d, k) {
+    if (!window.NTF) return; const lab = daLab(d) + ' × ' + X().fq(d.qte);
+    if (k === 'v1' && d.etat === 'Demandée' && d.responsable && d.responsable !== X().meName()) NTF.send(d.responsable, { type: 'Demande d\'achat', titre: '2e validation demandée : ' + lab, texte: d.id + ' · 1re validation par ' + X().meName(), lien: 'da:' + d.id });
+    if (['v1', 'v2', 'ref'].includes(k) && d.demandeur && d.demandeur !== X().meName() && d.etat !== 'Demandée') NTF.send(d.demandeur, { type: 'Demande d\'achat', titre: (d.etat === 'Refusée' ? 'Demande refusée : ' : 'Demande validée : ') + lab, texte: d.id + ' · par ' + X().meName() + (d.etat === 'Refusée' ? ' · ' + (d.remarque || '') : ''), lien: 'da:' + d.id });
+  }
   function daSheet(d) {
     const x = X(), a = x.art(d.article_id), tot = daTot(d), big = tot != null && seuil2() && tot > seuil2(), cmd = D().CMD.find(c => c.id === d.commande_id);
     const mine = d.demandeur === x.meName(), acts = [];
@@ -97,7 +102,7 @@ window.OUT3 = (() => {
       if (k === 'edit') return daForm({}, d);
       if (k === 'cmd') return pickCmd([d]);
       if (k === 'ocmd') return cmdSheet(cmd);
-      C.log('Outillage', `Demande ${d.id} : ${d.etat}`); x.close(); rer(); };
+      C.log('Outillage', `Demande ${d.id} : ${d.etat}`); notifyDa(d, k); rer(); if (st.back) back(); else x.close(); };
   }
   function pickCmd(das) {
     const x = X(), f = daFou(das[0]), drafts = D().CMD.filter(c => c.etat === 'Brouillon');
@@ -157,7 +162,7 @@ window.OUT3 = (() => {
         if (a && a.suivi === 'quantite') { if (!l) return void ($('#r_w').innerHTML = '<div class="alert bad">Choisissez le lieu de chaque article reçu.</div>'); x.addMvt({ article_id: a.id, lieu_id: l, type: 'Entrée achat', qte: q, prix_htva: p, tva: a.tva, origine: 'Neuf', lien: c.id + (c.num_fournisseur ? ' · ' + c.num_fournisseur : '') }); }
         else if (a) { for (let k = 0; k < Math.min(50, Math.round(q)); k++) { D().EXE.unshift({ id: x.nextId(D().EXE, 'OT-', 6), article_id: a.id, num_serie: null, lieu_id: l, usage: 'Individuel', etat: 'Bon', origine: 'Neuf', date_entree: iso(TODAY), date_sortie: null, motif_sortie: null, prix_achat_htva: p, tva: a.tva, fin_garantie: gar, dernier_etal: null, dernier_vca: null, ancienne_affectation: null, remarque: 'Reçu par ' + c.id, cree: x.nowTs(), modif: x.nowTs() }); ne++; } x.mirror(a); }
         if (p != null && canMont()) d.prix_htva = p;
-        d.qte_recue = X().r3((d.qte_recue || 0) + q); d.etat = d.qte_recue >= d.qte ? 'Reçue' : 'Reçue partiellement'; d.modif = x.nowTs(); n++; }
+        d.qte_recue = X().r3((d.qte_recue || 0) + q); d.etat = d.qte_recue >= d.qte ? 'Reçue' : 'Reçue partiellement'; d.modif = x.nowTs(); n++; if (window.NTF && d.demandeur && d.demandeur !== x.meName()) NTF.send(d.demandeur, { type: 'Demande d\'achat', titre: (d.etat === 'Reçue' ? 'Reçu : ' : 'Reçu en partie : ') + daLab(d), texte: x.fq(q) + ' reçu(s) · ' + c.id, lien: 'da:' + d.id }); }
       if (!n) return void ($('#r_w').innerHTML = '<div class="alert bad">Aucune quantité reçue.</div>');
       const all = cmdLines(c).filter(d => !['Annulée', 'Refusée'].includes(d.etat));
       c.etat = all.every(d => d.etat === 'Reçue') ? 'Reçue' : 'Reçue partiellement'; c.modif = x.nowTs();
@@ -236,16 +241,16 @@ window.OUT3 = (() => {
       if (c.resultat === 'Non conforme') e.etat = 'À réparer'; else if (c.resultat === 'Réparé' && KOE.includes(e.etat)) e.etat = 'Bon';
       if (e.indispo === 'En étalonnage' && c.type === 'Étalonnage') { e.indispo = null; e.indispo_depuis = null; e.indispo_retour = null; }
       e.modif = x.nowTs(); x.mirror(x.art(e.article_id) || {}); C.log('Outillage', `Contrôle ${c.type} ${e.id} le ${fr(d)} : ${c.resultat}`);
-      toast('Contrôle enregistré'); rer(); then ? then() : x.close(); };
+      toast('Contrôle enregistré'); rer(); then ? then(`Contrôle « ${c.type} » du ${fr(d)} enregistré (${c.resultat})${c.certificat ? ' avec certificat' : ''} · prochaine échéance recalculée`) : x.close(); };
   }
   function sendForm(e, kind, then) {
     const x = X();
     x.sheet(`<h2>${esc(kind)} · ${esc(e.id)}</h2><p class="mut">Le matériel est sorti temporairement : il n'est ni perdu, ni disponible. Il apparaît dans « Points à traiter » si le retour attendu est dépassé.</p>
-      <div class="f2">${x.fld('s_dep', 'Depuis le', x.inp('s_dep', iso(TODAY), 'date'))}${x.fld('s_ret', 'Retour attendu le', x.inp('s_ret', dAdd(kind === 'En étalonnage' ? 21 : 14), 'date'))}${x.fld('s_rem', 'Chez / remarque', x.inp('s_rem', ''), true)}</div>
+      <div class="f2">${x.fld('s_dep', 'Depuis le', x.inp('s_dep', iso(TODAY), 'date'))}${x.fld('s_ret', 'Retour attendu le', x.inp('s_ret', dAdd(kind === 'En étalonnage' ? 21 : 14), 'date'))}${x.fld('s_chez', 'Chez (société)', `<select id="s_chez">${x.fouOpts(null, true)}</select>`)}${x.fld('s_rem', 'Remarque', x.inp('s_rem', ''))}</div>
       <div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" data-s4="x">Annuler</button><span class="sp"></span><button class="btn" data-s4="ok">Enregistrer</button></div>`);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-s4]'); if (!b) return; if (b.dataset.s4 === 'x') return then ? then() : x.close();
-      e.indispo = kind; e.indispo_depuis = x.val('s_dep') || iso(TODAY); e.indispo_retour = x.val('s_ret'); if (x.val('s_rem')) e.remarque = [e.remarque, kind + ' : ' + x.val('s_rem')].filter(Boolean).join(' · '); e.modif = x.nowTs();
-      x.mirror(x.art(e.article_id) || {}); toast(kind + ' : ' + e.id); rer(); then ? then() : x.close(); };
+      const chez = (x.fou(x.val('s_chez')) || {}).nom || ''; e.indispo = kind; e.indispo_depuis = x.val('s_dep') || iso(TODAY); e.indispo_retour = x.val('s_ret'); if (chez || x.val('s_rem')) e.remarque = [e.remarque, kind + (chez ? ' chez ' + chez : '') + (x.val('s_rem') ? ' : ' + x.val('s_rem') : '')].filter(Boolean).join(' · '); e.modif = x.nowTs();
+      x.mirror(x.art(e.article_id) || {}); toast(kind + ' : ' + e.id); rer(); then ? then(`${kind} depuis le ${fr(e.indispo_depuis)}${chez ? ' chez ' + chez : ''}${e.indispo_retour ? ' · retour attendu le ' + fr(e.indispo_retour) : ''} · l'outil n'est plus empruntable`) : x.close(); };
   }
   function resForm(e, then) {
     const x = X();
@@ -257,7 +262,7 @@ window.OUT3 = (() => {
       if (!r.qui || !r.du) return void ($('#v_w').innerHTML = '<div class="alert bad">Indiquez la personne et la date.</div>'); if (r.au < r.du) return void ($('#v_w').innerHTML = '<div class="alert bad">La date de fin est avant la date de début.</div>');
       const clash = D().RES.find(o => o.exemplaire_id === e.id && o.du <= r.au && o.au >= r.du);
       if (clash && !b.dataset.force) { b.dataset.force = '1'; return void ($('#v_w').innerHTML = `<div class="alert w">Déjà réservé par ${esc(clash.qui)} du ${fr(clash.du)} au ${fr(clash.au)}. Cliquez encore pour réserver quand même.</div>`); }
-      D().RES.push(r); toast(`Réservé pour ${r.qui} le ${fr(r.du)}`); rer(); then ? then() : x.close(); };
+      D().RES.push(r); toast(`Réservé pour ${r.qui} le ${fr(r.du)}`); rer(); then ? then(`Réservé pour ${r.qui} du ${fr(r.du)} au ${fr(r.au)}`) : x.close(); };
   }
   /* badge dans « Outillage commun » (référence de l'ancien catalogue) */
   function resBadge(ref) {
@@ -366,14 +371,101 @@ window.OUT3 = (() => {
     return `<div class="grid o3k">${K.map(([k, l]) => { const n = by(k).length, r = red(k); return `<button class="kpi" data-o3="kpi" data-k="${k}" style="text-align:start;cursor:pointer;border:1px solid var(--line)"><b style="color:${r ? 'var(--bad)' : n ? 'var(--org)' : 'inherit'}">${n}${r ? ` <span style="font-size:15px">· dont ${r} en retard</span>` : ''}</b><span>${l}</span></button>`; }).join('')}</div>
       <div class="o3g">${K.map(cad).join('')}</div>`;
   }
-  function itemMenu(i, anchor) {
-    const x = X(), acts = i.acts.filter(k => (ACTOK[k] || (() => false))());
-    const lab = k => k === 'send' && i.ctx.ct && i.ctx.ct !== 'Étalonnage' ? 'Envoyer en contrôle' : ACT[k];
-    if (window.OUTR && anchor && acts.length) { const r = anchor.getBoundingClientRect(), tt = (i.tag + ' · ' + i.t).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').slice(0, 48); if (OUTR.actions(r.left + Math.min(r.width / 2, 260), r.top + r.height / 2, tt, acts.map(k => ({ k, lab: lab(k) })), k => doAct(k, i), 'menu_dash')) return; }
-    if (!acts.length) return toast('Votre profil ne permet aucune action sur cette ligne');
-    x.sheet(`<h2>${i.t}</h2><p class="mut"><span class="tag ${i.cls}">${esc(i.tag)}</span> ${i.d}</p><div class="list">${acts.map(k => `<button class="item" data-m4="${k}" style="width:100%;text-align:start;cursor:pointer;border:0;background:none"><b>${esc(k === 'send' && i.ctx.ct && i.ctx.ct !== 'Étalonnage' ? 'Envoyer en contrôle' : ACT[k])}</b></button>`).join('') || '<p class="mut">Votre profil ne permet aucune action sur cette ligne.</p>'}</div><div class="row" style="margin-top:12px"><button class="btn sec" data-m4="x">Fermer</button></div>`);
-    $('#modal').onclick = ev => { const b = ev.target.closest('[data-m4]'); if (!b) return; const k = b.dataset.m4; if (k === 'x') return x.close(); doAct(k, i); };
+  /* B3.54 : fenêtre d'une ligne du tableau de bord — résumé + onglets Actions / Fiche / Historique ; chaque action montre son résultat */
+  const OLDL = () => (window.OUT ? OUT._dump() : { L: { etats: ['Bon', 'À réparer', 'Hors service', 'Perdu'] }, CAT: [] });
+  const intOpts = () => (C.INT ? C.INT() : []).filter(i => !i.hist && !i.real && (!i.etat || !['Clôturée', 'Annulée'].includes(i.etat[0]))).sort((a, b) => String(b.plan || '').localeCompare(String(a.plan || ''))).slice(0, 300);
+  const intByRef = r => { r = String(r || '').trim(); if (!r) return null; const L = C.INT ? C.INT() : []; return L.find(i => i.ref === r) || L.find(i => r.startsWith(i.ref + ' ')) || null; };
+  const isLoan = i => i.cad === 1;
+  const exOfLoan = l => D().EXE.find(e => { const a = X().art(e.article_id); return a && (a.ancienne_ref || a.id) === l.ref && e.usage === 'Commun' && !e.date_sortie; });
+  function facts(i) {
+    const x = X(), c = i.ctx, F = [];
+    if (isLoan(i)) { const l = c.e, t = (OLDL().CAT.find(o => o.ref === l.ref) || {}); F.push(['Emprunteur', l.qui], ['Sorti le', fr(l.sortie)], ['Retour prévu', l.prev ? fr(l.prev) + (dl(l.prev) < 0 ? ' (' + (-dl(l.prev)) + ' j de retard)' : '') : '—'], ['Statut', l.st], ['État à la sortie', l.es || '—'], ['Intervention / bon', l.int || '—'], ['État de l\'outil', t.etat || '—']); }
+    else if (c.e) { const e = c.e, a = x.art(e.article_id) || {}, h = x.holder(e); F.push(['Matériel', e.id + (e.num_serie ? ' · n° ' + e.num_serie : '')], ['Article', a.fr || '—'], ['Où', h ? 'chez ' + h : (x.lieu(e.lieu_id) || {}).nom || '—'], ['État', e.etat + (e.bloque ? ' · bloqué' : '') + (e.indispo ? ' · ' + e.indispo : '')], ['Prochain étalonnage', x.nextEtal(e) ? fr(x.nextEtal(e)) : '—'], ['Prochaine VCA / contrôle', x.nextVca(e) ? fr(x.nextVca(e)) : '—']); if (e.indispo_retour) F.push(['Retour attendu', fr(e.indispo_retour)]); }
+    else if (c.d) { const d = c.d; F.push(['Demande', d.id], ['État', d.etat], ['Quantité', x.fq(d.qte)], ['Demandeur', d.demandeur || '—'], ['Responsable', d.responsable || '—'], ['Origine', d.origine || '—']); }
+    else if (c.a) { const a = c.a; F.push(['Article', a.id + (a.numero != null ? ' · ' + x.notreRef(a) : '')], ['Stock total', x.fq(x.qTot(a.id)) + ' ' + (a.unite || '')], ['Fournisseur', (x.fou(x.afou(a)) || {}).nom || '—'], ['Réf. fournisseur', a.ref_fournisseur || '—']); }
+    return F;
   }
+  /* définition des actions : desc = ce qu'elle fait ; form = champs ; run = exécution (renvoie le message de résultat) ; win = ouvre une autre fenêtre qui revient ici */
+  function actDef(k, i) {
+    const x = X(), c = i.ctx, now = x.nowTs(), ET = OLDL().L.etats || ['Bon', 'À réparer', 'Hors service', 'Perdu'];
+    const D_ = {
+      ret: { desc: 'Clôture l\'emprunt : date de retour, état de l\'outil au retour et lien avec l\'intervention.', form: () => `<div class="f2">${x.fld('w_reel', 'Date de retour', x.inp('w_reel', iso(TODAY), 'date'))}${x.fld('w_er', 'État au retour', `<select id="w_er">${x.opt(ET, 'Bon')}</select>`)}${x.fld('w_num', 'N° d\'intervention / bon de travail', `<input id="w_num" list="w_numl" value="${esc(c.e.int || '')}" placeholder="INT-0458…"><datalist id="w_numl">${intOpts().map(o => `<option value="${esc(o.ref + ' · ' + (o.titre || ''))}">`).join('')}</datalist>`)}${x.fld('w_com', 'Commentaire', x.inp('w_com', ''))}</div>`,
+        run: () => { const l = c.e, er = x.val('w_er'), num = x.val('w_num'), it = intByRef(num); l.reel = x.val('w_reel') || iso(TODAY); l.st = 'Rendu'; l.er = er; if (num) { l.int = it ? it.ref + ' · ' + (it.titre || '') : num; l.intId = it ? it.id : (l.intId || null); } if (x.val('w_com')) l.com = [l.com, x.val('w_com')].filter(Boolean).join(' · ');
+          const t = OLDL().CAT.find(o => o.ref === l.ref); if (t && er) t.etat = er; const ex = exOfLoan(l); if (ex && er) { ex.etat = er; ex.modif = now; }
+          C.log('Outillage', `Retour ${c.nm} (${l.qui}) le ${fr(l.reel)} · état ${er}${l.int ? ' · ' + l.int : ''}`);
+          return `Retour enregistré le ${fr(l.reel)} par ${x.meName()} · état au retour « ${er} »${l.int ? ' · lié à ' + l.int + ' (visible dans la fiche de l\'intervention)' : ''}.`; } },
+      ext: { desc: 'Déplace la date de retour prévue. La prolongation est notée dans le commentaire de l\'emprunt et dans l\'historique.', form: () => `<div class="f2">${x.fld('w_prev', 'Nouvelle date de retour', x.inp('w_prev', c.e.prev && c.e.prev > iso(TODAY) ? c.e.prev : dAdd(7), 'date'))}${x.fld('w_mot', 'Motif', x.inp('w_mot', ''))}</div>`,
+        run: () => { const l = c.e, old = l.prev, nv = x.val('w_prev'); if (!nv) return { err: 'Indiquez la nouvelle date.' }; l.prev = nv; l.com = [l.com, `Prolongé ${old ? 'du ' + fr(old) + ' ' : ''}au ${fr(nv)} par ${x.meName()}${x.val('w_mot') ? ' : ' + x.val('w_mot') : ''}`].filter(Boolean).join(' · '); C.log('Outillage', `Emprunt prolongé : ${c.nm} (${l.qui}) jusqu'au ${fr(nv)}`);
+          return `Retour prévu déplacé ${old ? 'du ' + fr(old) + ' ' : ''}au ${fr(nv)}.`; } },
+      rap: { desc: 'Envoie un rappel à l\'emprunteur : il le verra sur son Accueil, dans « Ce qui me concerne ». Vous pouvez aussi ouvrir un e-mail prérempli.', form: () => `<div class="f2">${x.fld('w_msg', 'Message', `<textarea id="w_msg" rows="3">${esc(`Bonjour ${c.e.qui}, merci de rapporter l'outil « ${c.nm} » emprunté le ${fr(c.e.sortie)}${c.e.prev ? ' (retour prévu le ' + fr(c.e.prev) + ')' : ''}.`)}</textarea>`, true)}</div>`,
+        btns: [['rap', 'Envoyer dans l\'application'], ['rapmail', 'Ouvrir un e-mail']],
+        run: b => { const msg = x.val('w_msg') || ''; if (b === 'rapmail') { const p = persons().find(o => o.aff === c.e.qui); if (!p || !p.email) return { err: 'Pas d\'adresse e-mail dans la fiche de ' + c.e.qui + '.' }; location.href = `mailto:${p.email}?subject=${encodeURIComponent('Retour d\'outil : ' + c.nm)}&body=${encodeURIComponent(msg)}`; return 'E-mail ouvert dans votre messagerie.'; }
+          if (!window.NTF) return { err: 'Notifications indisponibles.' }; const r = NTF.send(c.e.qui, { type: 'Rappel', titre: 'Retour d\'outil : ' + c.nm, texte: msg, lien: 'emp:' + c.e.id }); if (!r.ok) return { err: r.err };
+          c.e.com = [c.e.com, `Rappel envoyé par ${x.meName()} le ${fr(iso(TODAY))}`].filter(Boolean).join(' · '); return `Rappel envoyé à ${r.nom} : il le verra sur son Accueil, dans « Ce qui me concerne ».`; } },
+      lost: { desc: 'Clôture l\'emprunt avec le statut « Perdu » et passe l\'outil à l\'état « Perdu ». Pour le remplacer : « Commander un remplacement ».', form: () => `<div class="f2">${x.fld('w_rem', 'Circonstances', x.inp('w_rem', ''), true)}</div><label class="row" style="min-height:44px;gap:8px"><input type="checkbox" id="w_ok" style="width:22px;height:22px"> Je confirme que l'outil est perdu</label>`,
+        run: () => { if (!$('#w_ok').checked) return { err: 'Cochez la confirmation.' }; const l = c.e; l.st = 'Perdu'; l.reel = iso(TODAY); l.er = 'Perdu'; if (x.val('w_rem')) l.com = [l.com, 'Perdu : ' + x.val('w_rem')].filter(Boolean).join(' · '); const t = OLDL().CAT.find(o => o.ref === l.ref); if (t) t.etat = 'Perdu'; const ex = exOfLoan(l); if (ex) { ex.etat = 'Perdu'; ex.modif = now; }
+          C.log('Outillage', 'Outil déclaré perdu : ' + c.nm); return { msg: `« ${c.nm} » déclaré perdu par ${x.meName()} le ${fr(iso(TODAY))} · emprunt clôturé.`, open: ex ? ex.id : null }; } },
+      daOpen: { desc: 'Ouvre la demande d\'achat (valider, refuser, ajouter à une commande…).', win: () => daSheet(c.d) },
+      daNewQ: { desc: 'Prépare une demande d\'achat avec la quantité déjà calculée ; vous pouvez la modifier.', win: () => daForm({ article_id: c.a?.id, qte: c.q, lieu_id: c.lieu, origine: c.orig, lien: c.lien || null }) },
+      ctl: { desc: 'Enregistre le contrôle fait (date, résultat, organisme, certificat). La prochaine échéance est recalculée.', win: back => ctlForm(c.e, c.ct, back) },
+      send: { desc: 'Sort l\'outil temporairement (chez quelle société, jusqu\'à quand). Il n\'est plus empruntable jusqu\'au retour.', win: back => sendForm(c.e, c.ct && c.ct !== 'Étalonnage' ? 'En réparation' : 'En étalonnage', back) },
+      sendR: { desc: 'Sort l\'outil temporairement pour réparation (chez quelle société, jusqu\'à quand).', win: back => sendForm(c.e, 'En réparation', back) },
+      block: { desc: c.e && c.e.bloque ? 'Rend l\'outil à nouveau utilisable.' : 'Interdit l\'utilisation : badge « bloqué » sur la fiche, l\'outil ne peut plus être emprunté.', form: () => `<div class="f2">${x.fld('w_bm', 'Motif', x.inp('w_bm', ''), true)}</div>`,
+        run: () => { const e = c.e; e.bloque = !e.bloque; if (x.val('w_bm')) e.remarque = [e.remarque, (e.bloque ? 'Bloqué : ' : 'Débloqué : ') + x.val('w_bm')].filter(Boolean).join(' · '); e.modif = now; x.mirror(x.art(e.article_id) || {}); return e.bloque ? `Outil bloqué par ${x.meName()} : badge « bloqué » sur sa fiche, il ne peut plus être emprunté.` : 'Outil débloqué : il peut de nouveau être utilisé et emprunté.'; } },
+      repair: { desc: 'Remet l\'outil en service (état « Bon »).', run: () => { c.e.etat = 'Bon'; c.e.indispo = null; c.e.modif = now; x.mirror(x.art(c.e.article_id) || {}); return 'Outil remis en service (état « Bon »).'; } },
+      back: { desc: 'Enregistre le retour d\'étalonnage ou de réparation : l\'outil redevient disponible.', run: () => { const k0 = c.e.indispo; c.e.indispo = null; c.e.indispo_depuis = null; c.e.indispo_retour = null; c.e.modif = now; x.mirror(x.art(c.e.article_id) || {}); return `Retour enregistré (${k0 || 'sortie'}) : l'outil est de nouveau disponible.`; } },
+      rebut: { desc: 'Sort définitivement l\'outil du parc (motif « Rebut »). Sa fiche et son historique restent.', form: () => `<label class="row" style="min-height:44px;gap:8px"><input type="checkbox" id="w_ok" style="width:22px;height:22px"> Je confirme la mise au rebut</label>`, run: () => { if (!$('#w_ok').checked) return { err: 'Cochez la confirmation.' }; c.e.date_sortie = iso(TODAY); c.e.motif_sortie = 'Rebut'; c.e.modif = now; x.mirror(x.art(c.e.article_id) || {}); return 'Mis au rebut le ' + fr(iso(TODAY)) + '.'; } },
+      replace: { desc: 'Prépare une demande d\'achat pour remplacer cet outil.', win: () => daForm({ article_id: c.e.article_id, qte: 1, origine: 'Casse ou perte', lien: c.e.id, lieu_id: c.e.lieu_id }) },
+      keep: { desc: 'Ces articles ne sont pas des doublons : ils ne seront plus signalés.', run: () => { x.setOP({ dupOk: [...(x.OP().dupOk || []), c.k] }); return 'Gardés tous les deux : ils ne seront plus signalés.'; } },
+      merge: { desc: 'Choisissez l\'article à garder : tout ce qui est lié aux autres passe dessus, les autres sont masqués.', win: () => mergeForm(c.v) },
+      depart: { desc: 'Liste imprimable de tout ce que la personne détient encore.', win: () => departSheet(c.n) }
+    };
+    return D_[k] || { desc: '', nav: 1 };
+  }
+  function lineWin(i, res, tab) {
+    const x = X(); st.lw = { i, tab: tab || (st.lw && st.lw.i === i ? st.lw.tab : 'act') };
+    const acts = i.acts.filter(k => (ACTOK[k] || (() => false))()), lab = k => k === 'send' && i.ctx.ct && i.ctx.ct !== 'Étalonnage' ? 'Envoyer en contrôle' : ACT[k];
+    const still = collect().some(j => j.cad === i.cad && j.tag === i.tag && j.t === i.t), F = facts(i), T = st.lw.tab;
+    const tabs = [['act', 'Actions'], ['fic', 'Fiche'], ['his', 'Historique']];
+    x.sheet(`<div class="o3lw"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-start"><span class="tag ${i.cls}">${esc(i.tag)}</span><h2 style="margin:0;flex:1;min-width:200px">${i.t}</h2><button class="btn sec s" data-w3="x" aria-label="Fermer">✕</button></div>
+      <p class="mut" style="margin:6px 0 0">${i.d}</p>
+      ${res ? `<div class="alert ${res.err ? 'bad' : 'ok'}" role="status">${res.err ? esc(res.err) : '✓ ' + esc(res.msg || res)}${!res.err && !still ? '<div><b>Ce point est réglé</b> : il a quitté le tableau de bord.</div>' : ''}${res.open ? `<div style="margin-top:6px"><button class="btn sec s" data-w3="open" data-id="${esc(res.open)}">Ouvrir la fiche du matériel</button></div>` : ''}</div>` : ''}
+      ${F.length ? `<dl class="o3kv">${F.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
+      <div class="tabs" style="margin-top:12px" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${T === k}" class="${T === k ? 'on' : ''}" data-w3="tab" data-k="${k}">${l}</button>`).join('')}</div>
+      <div id="w3body" style="margin-top:10px">${T === 'act' ? (acts.length ? acts.map(k => { const A = actDef(k, i); return `<details class="o3act" ${acts.length === 1 ? 'open' : ''}><summary><b>${esc(lab(k))}</b><span class="mut"> — ${esc(A.desc || '')}</span></summary><div class="o3actb" data-k="${k}">${A.form ? A.form() : ''}<div class="row" style="margin-top:10px;gap:8px;justify-content:flex-end">${(A.btns || [[k, A.win ? 'Ouvrir' : A.nav ? 'Aller' : 'Valider']]).map(([bk, bl]) => `<button class="btn" data-w3="run" data-k="${k}" data-b="${bk}">${esc(bl)}</button>`).join('')}</div></div></details>`; }).join('') : '<p class="mut">Votre profil ne permet aucune action sur cette ligne.</p>')
+        : T === 'fic' ? ficheHtml(i) : '<p class="mut">Chargement de l\'historique…</p>'}</div></div>`, true);
+    if (T === 'his') histOf(i).then(h => { const b = document.getElementById('w3body'); if (b && st.lw && st.lw.i === i && st.lw.tab === 'his') b.innerHTML = h; });
+    $('#modal').onclick = ev => { const b = ev.target.closest('[data-w3]'); if (!b) return; const k = b.dataset.w3;
+      if (k === 'x') { st.lw = null; return x.close(); }
+      if (k === 'tab') return lineWin(i, res, b.dataset.k);
+      if (k === 'open') { st.lw = null; x.close(); return OUT2.openCode(b.dataset.id); }
+      if (k === 'ofull') { const e = i.ctx.e && !isLoan(i) ? i.ctx.e : isLoan(i) ? exOfLoan(i.ctx.e) : null; if (e) { st.back = null; return x.exeForm(e); } if (i.ctx.d) { st.back = () => lineWin(i); return daSheet(i.ctx.d); } if (i.ctx.a) { return x.artForm(i.ctx.a); } return; }
+      if (k === 'run') { const ak = b.dataset.k, A = actDef(ak, i);
+        if (A.nav) { st.lw = null; return doAct(ak, i); }
+        if (A.win) { st.back = () => lineWin(i, { msg: 'Fait. Le tableau de bord est à jour.' }); return A.win(m => lineWin(i, m ? { msg: m } : null)); }
+        const r = A.run(b.dataset.b); if (r && r.err) return lineWin(i, r); rer(); return lineWin(i, typeof r === 'string' ? { msg: r } : r); }
+    };
+  }
+  function ficheHtml(i) {
+    const x = X(), c = i.ctx;
+    if (isLoan(i)) { const l = c.e, t = OLDL().CAT.find(o => o.ref === l.ref) || {}, ex = exOfLoan(l), H = (OLDL().EMP || []).filter(e => e.ref === l.ref).slice(0, 8);
+      return `<dl class="o3kv">${[['Outil', (t.fr || l.ref) + ' · ' + l.ref], ['Marque / modèle', [t.marque, t.mod].filter(Boolean).join(' ') || '—'], ['Lieu de rangement', t.lieu || '—'], ['État', t.etat || '—'], ['Étalonnage', t.etalReq === 'Oui' ? (t.etal ? 'échéance ' + fr(t.etal) : 'date inconnue') : 'non requis'], ['Commentaire de l\'emprunt', l.com || '—']].map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+        <h3 style="margin-top:12px">Derniers emprunts de cet outil</h3><div class="list">${H.map(e => `<div class="item" style="cursor:default"><div><b>${esc(e.qui)}</b> · ${fr(e.sortie)} → ${e.reel ? fr(e.reel) : 'en cours'}<div class="mut">${esc([e.st, e.es && 'sortie ' + e.es, e.er && 'retour ' + e.er, e.int].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>
+        ${ex ? '<div class="row" style="margin-top:10px"><button class="btn sec" data-w3="ofull">Ouvrir la fiche complète du matériel</button></div>' : ''}`; }
+    if (c.e) return `<p class="mut">${esc((x.art(c.e.article_id) || {}).fr || '')}</p><div class="row"><button class="btn sec" data-w3="ofull">Ouvrir la fiche complète du matériel</button></div>`;
+    if (c.d) return `<div class="row"><button class="btn sec" data-w3="ofull">Ouvrir la demande d'achat</button></div>`;
+    if (c.a) return `<div class="row"><button class="btn sec" data-w3="ofull">Ouvrir la fiche de l'article</button></div>`;
+    return '<p class="mut">Pas de fiche liée à cette ligne.</p>';
+  }
+  async function histOf(i) {
+    const c = i.ctx; if (!window.OUTX || !OUTX.historyHtml) return '<p class="mut">Historique indisponible.</p>';
+    if (isLoan(i)) return OUTX.historyHtml('emprunts', c.e.id);
+    if (c.e) return OUTX.historyHtml('out_exemplaires', c.e.id);
+    if (c.d) return OUTX.historyHtml('out_demandes', c.d.id);
+    if (c.a) return OUTX.historyHtml('out_articles', c.a.id);
+    return '<p class="mut">Pas d\'historique pour cette ligne.</p>';
+  }
+  const itemMenu = (i) => lineWin(i);
   function doAct(k, i) {
     const x = X(), c = i.ctx, now = x.nowTs(), done = t => { if (t) toast(t); x.close(); rer(); };
     const goT = (name, f) => { x.close(); if (f) f(); if (window.OUT && OUT.goTab) OUT.goTab(name); };
@@ -442,7 +534,7 @@ window.OUT3 = (() => {
       daNew: () => daForm(), da: () => { const d = D().DA.find(o => o.id === id); if (d) daSheet(d); }, cmd: () => { const c = D().CMD.find(o => o.id === id); if (c) cmdSheet(c); },
       dsv: () => { st.dsv = b.dataset.k; rer(); }, cmdAll, goCmd: () => { if (window.OUT && OUT.goTab) OUT.goTab('Commandes'); },
       kpi: () => { const c = document.getElementById('cad' + b.dataset.k); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
-      exp: () => { st.exp[b.dataset.k] = !st.exp[b.dataset.k]; rer(); }, it: () => { const i = st.items[+b.dataset.i]; if (i) itemMenu(i, b); },
+      exp: () => { st.exp[b.dataset.k] = !st.exp[b.dataset.k]; rer(); }, it: () => { const i = st.items[+b.dataset.i]; if (i) lineWin(i); },
       ctl: () => ctlForm(ex(), null, then), send: () => sendForm(ex(), b.dataset.k, then), back: () => { const e = ex(); e.indispo = null; e.indispo_depuis = null; e.indispo_retour = null; e.modif = x.nowTs(); x.mirror(x.art(e.article_id) || {}); toast('Matériel disponible'); rer(); if (then) then(); },
       block: () => { const e = ex(); e.bloque = !e.bloque; e.modif = x.nowTs(); x.mirror(x.art(e.article_id) || {}); toast(e.bloque ? 'Bloqué' : 'Débloqué'); rer(); if (then) then(); },
       res: () => resForm(ex(), then), resDel: () => { const r = D().RES.find(o => o.id === id); if (r && window.confirm('Supprimer cette réservation ?')) { D().RES.splice(D().RES.indexOf(r), 1); rer(); if (then) then(); } },
@@ -453,5 +545,5 @@ window.OUT3 = (() => {
     };
     A[k] && A[k]();
   }
-  return { init, on, tabDash, tabCommandes, viewBesoin, regAchats, exeExtra, resBadge, departSheet, daForm, bind, click, _collect: collect, _besoin: besoin };
+  return { openDa: id => { const d = D().DA.find(o => o.id === id); if (d) daSheet(d); }, canValidate: () => canValid(), init, on, tabDash, tabCommandes, viewBesoin, regAchats, exeExtra, resBadge, departSheet, daForm, bind, click, _collect: collect, _besoin: besoin };
 })();

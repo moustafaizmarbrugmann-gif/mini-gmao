@@ -285,10 +285,11 @@ window.OUT = (() => {
     const ints = intOpts || C.openInts();
     form({
       title: isNew ? 'Nouvel emprunt' : (loan.st === 'En cours' ? 'Enregistrer le retour / modifier' : 'Modifier l\'emprunt'), sub: `${esc(v.ref)} · ${esc(dsc(CATM[v.ref]) || v.desc)}${!isNew ? ' · ' + esc(v.id) + ' · encodé ' + esc(v.enc || '') + ' par ' + esc(v.par || '') : ''}`, val: !isNew && v.st === 'En cours' ? { ...v, reel: iso(TODAY), st: 'Rendu', er: 'Bon' } : v,
-      fields: [{ k: 'qui', l: 'Emprunteur', t: 'select', o: techs(), req: true }, { k: 'sortie', l: 'Date sortie', t: 'date', req: true }, { k: 'prev', l: 'Date retour prévue', t: 'date' }, { k: 'reel', l: 'Date retour réelle', t: 'date' }, { k: 'st', l: 'Statut emprunt', t: 'select', o: ['En cours', 'Rendu'] }, { k: 'es', l: 'État sortie', t: 'select', o: L.etats }, { k: 'er', l: 'État retour', t: 'select', o: L.etats, blank: true }, { k: 'int', l: 'Intervention / travail', t: 'combo', o: ints, full: true }, { k: 'com', l: 'Commentaire', full: true }],
+      fields: [{ k: 'qui', l: 'Emprunteur', t: 'select', o: techs(), req: true }, { k: 'sortie', l: 'Date sortie', t: 'date', req: true }, { k: 'prev', l: 'Date retour prévue', t: 'date' }, { k: 'reel', l: 'Date retour réelle', t: 'date' }, { k: 'st', l: 'Statut emprunt', t: 'select', o: ['En cours', 'Rendu'] }, { k: 'es', l: 'État sortie', t: 'select', o: L.etats }, { k: 'er', l: 'État retour', t: 'select', o: L.etats, blank: true }, { k: 'int', l: 'N° d\'intervention / bon de travail (lié à l\'intervention)', t: 'combo', o: ints, full: true }, { k: 'com', l: 'Commentaire', full: true }],
       note: CATM[v.ref]?.etalReq === 'Oui' && CATM[v.ref].etal && dleft(CATM[v.ref].etal) < 0 ? 'Étalonnage dépassé : les mesures prises avec cet outil seront signalées comme non fiables.' : null,
       onSave: o => {
         if (o.st === 'Rendu' && !o.reel) o.reel = iso(TODAY); if (o.st === 'En cours') o.reel = null;
+        if (o.int) { const it = C.findInt ? C.findInt(o.int) : null; o.intId = it ? it.id : (loan && loan.int === o.int ? loan.intId || null : null); if (it && String(o.int).trim() === it.ref) o.int = it.lab; } else o.intId = null;
         if (isNew && openLoan(v.ref)) return 'Cet outil est déjà emprunté.';
         if (isNew) { EMP.unshift({ id: nid('EMP'), enc: now(), ref: v.ref, desc: v.desc, par: me().name, ...o }); toast('Emprunt enregistré'); }
         else { Object.assign(loan, o); if (o.er) CATM[loan.ref].etat = o.er; toast(o.st === 'Rendu' ? (KO.includes(o.er) ? 'Retour enregistré · outil indisponible (' + o.er + ')' : 'Retour enregistré') : 'Emprunt modifié'); }
@@ -457,7 +458,7 @@ window.OUT = (() => {
     techNames: () => [...new Set(AFF.map(a => a.tech).filter(Boolean))].sort(),
     affCount: n => AFF.filter(a => a.tech === n && a.st === 'Actif').length,
     communList: () => communs().filter(c => !KO.includes(c.etat)).map(c => { const o = openLoan(c.ref); return { ref: c.ref, nom: c.fr, dispo: !o, qui: o?.qui || '' }; }),
-    loansForInt: intId => EMP.filter(e => e.intId === intId).map(e => ({ ...e, nom: CATM[e.ref]?.fr || e.desc })),
+    loansForInt: intId => EMP.filter(e => e.intId === intId).map(e => ({ ...e, nom: CATM[e.ref]?.fr || e.desc, etatOutil: CATM[e.ref]?.etat || null })),
     borrow: (ref, qui, intId, intLabel) => { const c = CATM[ref]; if (!c || openLoan(ref)) return null; const e = { id: nid('EMP'), enc: now(), ref, desc: c.fr, qui, sortie: iso(TODAY), prev: iso(TODAY), reel: null, st: 'En cours', es: 'Bon', er: null, int: intLabel, intId, com: '', par: qui }; EMP.unshift(e); return c; },
     openForInt: intId => EMP.filter(e => e.intId === intId && e.st === 'En cours').map(e => ({ ref: e.ref, nom: CATM[e.ref]?.fr || e.desc })),
     isOpen: ref => !!openLoan(ref),

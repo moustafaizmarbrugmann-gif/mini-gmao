@@ -13,27 +13,31 @@ window.OUTX = (() => {
   const logJ = (a, d) => { try { if (window.OUT2 && OUT2._x) { const x = OUT2._x(); if (x && x.D) { /* journal général */ } } if (typeof window.log === 'function') window.log(a, d); } catch (e) { /* */ } };
 
   /* ================= historique ================= */
-  const FIELD = { fr: 'Description FR', en: 'Description EN', nl: 'Description NL', categorie: 'Catégorie', sous_categorie: 'Sous-catégorie', famille: 'Famille métier', sous_famille: 'Sous-famille', marque: 'Marque', modele: 'Modèle', ref_fabricant: 'Réf. fabricant', ref_fournisseur: 'Réf. fournisseur', prix_htva: 'Prix HTVA', tva: 'TVA', unite: 'Unité', conditionnement: 'Conditionnement', etal_requis: 'Étalonnage requis', etal_mois: 'Périodicité étalonnage', vca_requise: 'VCA requise', vca_mois: 'Périodicité VCA', duree_vie_mois: 'Durée de vie', remarque: 'Remarque', archive: 'Masqué', societe_id: 'Fournisseur', fournisseur_id: 'Fournisseur (ancien)', technique_id: 'Technique', numero: 'Notre n°', type: 'Type', suivi: 'Suivi', lieu_id: 'Lieu', usage: 'Usage', etat: 'État', origine: 'Origine', num_serie: 'N° de série', date_entree: 'Date d\'entrée', date_sortie: 'Date de sortie', motif_sortie: 'Motif de sortie', prix_achat_htva: 'Prix d\'achat', fin_garantie: 'Fin de garantie', dernier_etal: 'Dernier étalonnage', dernier_vca: 'Dernière VCA', indispo: 'Indisponibilité', indispo_retour: 'Retour attendu', bloque: 'Bloqué', nom: 'Nom', code: 'Code', responsable_id: 'Responsable', actif: 'Actif', contact: 'Contact', telephone: 'Téléphone', email: 'E-mail', site_web: 'Site web', num_client: 'N° client', delai_jours: 'Délai', mini: 'Seuil mini', cible: 'Stock cible', emplacement: 'Emplacement', article_id: 'Article', qte: 'Quantité' };
+  const FIELD = { qui: 'Emprunteur', sortie: 'Sortie', retour_prevu: 'Retour prévu', retour_reel: 'Retour réel', statut: 'Statut', etat_sortie: 'État à la sortie', etat_retour: 'État au retour', intervention_txt: 'Intervention / bon', intervention_id: 'Intervention (lien)', commentaire: 'Commentaire', fr: 'Description FR', en: 'Description EN', nl: 'Description NL', categorie: 'Catégorie', sous_categorie: 'Sous-catégorie', famille: 'Famille métier', sous_famille: 'Sous-famille', marque: 'Marque', modele: 'Modèle', ref_fabricant: 'Réf. fabricant', ref_fournisseur: 'Réf. fournisseur', prix_htva: 'Prix HTVA', tva: 'TVA', unite: 'Unité', conditionnement: 'Conditionnement', etal_requis: 'Étalonnage requis', etal_mois: 'Périodicité étalonnage', vca_requise: 'VCA requise', vca_mois: 'Périodicité VCA', duree_vie_mois: 'Durée de vie', remarque: 'Remarque', archive: 'Masqué', societe_id: 'Fournisseur', fournisseur_id: 'Fournisseur (ancien)', technique_id: 'Technique', numero: 'Notre n°', type: 'Type', suivi: 'Suivi', lieu_id: 'Lieu', usage: 'Usage', etat: 'État', origine: 'Origine', num_serie: 'N° de série', date_entree: 'Date d\'entrée', date_sortie: 'Date de sortie', motif_sortie: 'Motif de sortie', prix_achat_htva: 'Prix d\'achat', fin_garantie: 'Fin de garantie', dernier_etal: 'Dernier étalonnage', dernier_vca: 'Dernière VCA', indispo: 'Indisponibilité', indispo_retour: 'Retour attendu', bloque: 'Bloqué', nom: 'Nom', code: 'Code', responsable_id: 'Responsable', actif: 'Actif', contact: 'Contact', telephone: 'Téléphone', email: 'E-mail', site_web: 'Site web', num_client: 'N° client', delai_jours: 'Délai', mini: 'Seuil mini', cible: 'Stock cible', emplacement: 'Emplacement', article_id: 'Article', qte: 'Quantité' };
   const showVal = (k, v) => { if (v == null || v === '') return '—'; if (v === 'true') return 'oui'; if (v === 'false') return 'non'; const x = X();
     if (k === 'societe_id') return (x.SOC().find(o => o.id === v) || {}).nom || v; if (k === 'lieu_id') return (x.lieu(v) || {}).nom || (window.EQV ? EQV.locPath(v) : v) || v;
     if (k === 'technique_id') return ((window.EQV ? EQV._dump().TECH : []).find(t => t.id === v) || {}).nom || v; if (k === 'responsable_id') return ((window.PERS ? PERS._dump() : []).find(p => p.id === v) || {}).aff || v;
     if (/^\d{4}-\d{2}-\d{2}/.test(v)) return fr(v) + (v.length > 10 && v.includes('T') ? ' ' + v.slice(11, 16) : ''); return String(v).slice(0, 120); };
-  async function history(table, id, title, back) {
+  async function historyHtml(table, id) {
     const x = X();
-    x.sheet(`<h2>Historique</h2><p class="mut">${esc(title || id)}</p><div id="h_body"><p class="mut">Chargement…</p></div><div class="row" style="margin-top:14px"><button class="btn sec" data-h5="x">${back ? '← Retour' : 'Fermer'}</button></div>`, true);
-    $('#modal').onclick = ev => { const b = ev.target.closest('[data-h5]'); if (!b) return; if (back) back(); else x.close(); };
-    if (!x.V28()) { $('#h_body').innerHTML = '<div class="alert w">L\'historique automatique démarre après l\'exécution du script SQL 28.</div>'; return; }
-    if (!navigator.onLine) { $('#h_body').innerHTML = '<div class="alert w">Hors ligne : l\'historique se consulte avec une connexion au réseau.</div>'; return; }
+    if (!x.V28()) return '<div class="alert w">L\'historique automatique démarre après l\'exécution du script SQL 28.</div>';
+    if (!navigator.onLine) return '<div class="alert w">Hors ligne : l\'historique se consulte avec une connexion au réseau.</div>';
     try {
       const { data, error } = await DB.sb.from('historique').select('*').eq('table_nom', table).eq('ligne_id', String(id)).order('at', { ascending: false }).range(0, 299);
       if (error) throw error;
       const R = (data || []).filter(r => r.table_nom === table && String(r.ligne_id) === String(id)).sort((a, b) => String(b.at).localeCompare(String(a.at)));
       const by = {}; R.forEach(r => { const k = String(r.at).slice(0, 19) + '|' + (r.qui_nom || '') + '|' + r.action; (by[k] = by[k] || []).push(r); });
-      $('#h_body').innerHTML = R.length ? `<div class="list">${Object.entries(by).map(([k, L]) => { const r = L[0], dt = new Date(r.at);
+      return R.length ? `<div class="list">${Object.entries(by).map(([k, L]) => { const r = L[0], dt = new Date(r.at);
         return `<div class="item" style="cursor:default;display:block"><div class="t"><b>${esc(r.action)}</b> · ${esc(dt.toLocaleDateString('fr-BE'))} ${esc(dt.toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }))} · ${esc(r.qui_nom || 'système')}</div>
           ${r.action === 'Modification' ? `<ul style="margin:6px 0 0 18px">${L.map(c => `<li>${esc(FIELD[c.champ] || c.champ)} : <span class="mut">${esc(showVal(c.champ, c.ancien))}</span> → <b>${esc(showVal(c.champ, c.nouveau))}</b></li>`).join('')}</ul>` : ''}</div>`; }).join('')}</div>`
         : '<p class="mut">Aucune modification enregistrée depuis l\'installation de l\'historique.</p>';
-    } catch (e) { $('#h_body').innerHTML = '<div class="alert bad">Historique indisponible : ' + esc(e.message || e) + '</div>'; }
+    } catch (e) { return '<div class="alert bad">Historique indisponible : ' + esc(e.message || e) + '</div>'; }
+  }
+  async function history(table, id, title, back) {
+    const x = X();
+    x.sheet(`<h2>Historique</h2><p class="mut">${esc(title || id)}</p><div id="h_body"><p class="mut">Chargement…</p></div><div class="row" style="margin-top:14px"><button class="btn sec" data-h5="x">${back ? '← Retour' : 'Fermer'}</button></div>`, true);
+    $('#modal').onclick = ev => { const b = ev.target.closest('[data-h5]'); if (!b) return; if (back) back(); else x.close(); };
+    const h = await historyHtml(table, id); const b = $('#h_body'); if (b) b.innerHTML = h;
   }
 
   /* ================= références ================= */
@@ -318,5 +322,5 @@ window.OUTX = (() => {
       if (bad) { toast(bad); return true; } x.setOP({ refs: { ...r, blocs: bl, gen } }); toast('Tranches enregistrées'); x.rer(); return true; }
     return false;
   }
-  return { history, regRefs, regQualite, regExcel, qualCount, bind, click, exportX, importX, _defs: defs, _checks: checks };
+  return { history, historyHtml, regRefs, regQualite, regExcel, qualCount, bind, click, exportX, importX, _defs: defs, _checks: checks };
 })();

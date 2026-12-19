@@ -192,6 +192,9 @@ window.DB = (() => {
       if (/Failed to send|fetch/i.test(m)) m = 'Fonction « comptes » injoignable (pas de réseau, ou pas encore installée dans Supabase).'; throw new Error(m); }
     return data;
   }
+  /* B3.52 : préférences personnelles enregistrées sur le compte (métadonnées de l'utilisateur, aucune table) */
+  async function prefGet() { try { const { data } = await sb.auth.getUser(); return data?.user?.user_metadata || {}; } catch (e) { return {}; } }
+  async function prefSet(o) { const { error } = await sb.auth.updateUser({ data: o }); if (error) throw error; }
   async function mustChange() { try { const { data } = await sb.auth.getUser(); return !!data?.user?.user_metadata?.must_change; } catch (e) { return false; } }
   async function changePassword(pw) { const { error } = await sb.auth.updateUser({ password: pw, data: { must_change: false } }); if (error) throw new Error(/different|same/i.test(error.message) ? 'Le nouveau mot de passe doit être différent de l\'ancien.' : /weak|short|least/i.test(error.message) ? 'Mot de passe trop faible.' : error.message); }
   /* ---------- mise à jour en direct (Supabase Realtime) ---------- */
@@ -226,5 +229,5 @@ window.DB = (() => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `mini-gmao-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
     return meta;
   }
-  return { loginId, live, rebuild, rawRow, compte, mustChange, changePassword, kv, isNet, applyOp, queueUpload, pumpUploads, fileUrl, hydrate, pendingUploads, exportAll, uid: () => UID, sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
+  return { prefGet, prefSet, loginId, live, rebuild, rawRow, compte, mustChange, changePassword, kv, isNet, applyOp, queueUpload, pumpUploads, fileUrl, hydrate, pendingUploads, exportAll, uid: () => UID, sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
 })();

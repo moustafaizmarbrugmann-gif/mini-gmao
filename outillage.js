@@ -397,7 +397,7 @@ window.OUT = (() => {
     const late = EMP.filter(e => e.st === 'En cours' && dleft(e.prev || e.sortie) < 0).length;
     const TABS = ALLTABS.filter(t => lv(t[2]) >= 1 && (!t[3] || (typeof t[3] === 'function' ? t[3]() : V2()))); if (!TABS.length) { $('#main').innerHTML = '<h1>Outillage</h1><div class="alert w">Votre profil n\'a accès à aucune partie de l\'outillage.</div>'; return; } if (st.tab >= TABS.length) st.tab = 0;
     document.body.classList.add('owide');
-    $('#main').innerHTML = `<h1>Outillage</h1>
+    $('#main').innerHTML = `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><h1 style="margin-right:auto">Outillage</h1>${window.OUTR ? OUTR.meChip() : ''}</div>
     ${lv('o_cat') < 2 ? '<div class="alert w">Accès limité : vous voyez uniquement ce que votre profil autorise. Les droits se règlent dans Paramètres.</div>' : ''}
     ${V3() ? '' : `<div class="grid" style="margin-top:12px"><div class="kpi"><b>${AFF.filter(a => a.st === 'Actif').length}</b><span>outils attribués (actifs)</span></div><div class="kpi"><b>${EMP.filter(e => e.st === 'En cours').length}</b><span>emprunts en cours</span></div><div class="kpi"><b style="color:var(--bad)">${late}</b><span>retours en retard</span></div><div class="kpi"><b style="color:var(--org)">${anomalies().mism.length + anomalies().dupKeys.length + anomalies().miss.length}</b><span>lignes à corriger</span></div></div>`}
     

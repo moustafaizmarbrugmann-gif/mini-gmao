@@ -30,7 +30,14 @@ window.OUTR = (() => {
   const ICONS = ['✓', '✕', '⚠️', '⛔', '❓', '🔧', '🔨', '🛠️', '⚙️', '📏', '🦺', '🚧', '📦', '🛒', '♻️', '✨', '↩️', '📤', '🔄', '🗑️', '👤', '👥', '🏬', '🏠', '🚐', '🗄️', '🔌', '⚡', '💧', '🔥', '❄️', '🌡️', '💶', '🚨', '⭐', '•'];
   const OP = () => (window.OUT2 && OUT2.ready() ? (OUT2._x().OP().anneaux || {}) : {});
   const save = o => { const x = OUT2._x(); x.setOP({ anneaux: { ...OP(), ...o } }); };
-  const enabled = () => OP().on !== false;
+  /* choix personnel « Anneaux pour moi » : gardé sur le compte (et en cache sur l'appareil pour le hors-ligne) */
+  const pkey = () => 'gmao_o4me_' + ((typeof DB !== 'undefined' && DB.uid && DB.uid()) || '');
+  let meOff = null;
+  const persoOff = () => { if (meOff === null) { try { meOff = localStorage.getItem(pkey()) === '0'; } catch (e) { meOff = false; } } return meOff; };
+  async function loadPerso() { try { const m = await DB.prefGet(); if (typeof m.anneaux === 'boolean') { meOff = !m.anneaux; try { localStorage.setItem(pkey(), m.anneaux ? '1' : '0'); } catch (e) { /* */ } later(); } } catch (e) { /* hors ligne : cache */ } }
+  async function setPerso(on) { meOff = !on; try { localStorage.setItem(pkey(), on ? '1' : '0'); } catch (e) { /* */ } later(); try { await DB.prefSet({ anneaux: on }); return true; } catch (e) { return false; } }
+  const globalOn = () => OP().on !== false;
+  const enabled = () => globalOn() && !persoOff();
   const fieldOn = id => !(OP().off || {})[id];
   const styleOf = (g, v, lab, i) => { const s = ((OP().st || {})[g] || {})[v], d = (DEF[g] || {})[v]; return { c: (s && s.c) || (d && d[0]) || PAL[i % PAL.length], i: (s && s.i) || (d && d[1]) || String(lab || v || '•').replace(/^[^A-Za-zÀ-ÿ0-9]+/, '').slice(0, 2) || '•' }; };
   const ordered = (g, opts) => { const o = (OP().ord || {})[g] || []; return opts.slice().sort((a, b) => { const ia = o.indexOf(a.v), ib = o.indexOf(b.v); return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib); }); };
@@ -134,9 +141,10 @@ window.OUTR = (() => {
   }
   function regAnneaux() {
     const x = OUT2._x(), ed = x.canReg(), o = OP(), scr = {};
+    const meBox = `<label class="row" style="min-height:44px"><input type="checkbox" id="o4me" ${persoOff() ? '' : 'checked'} ${globalOn() ? '' : 'disabled'} style="width:22px;height:22px"> Anneaux pour moi</label>`;
     Object.entries(F).forEach(([id, [g, lab, s]]) => (scr[s] = scr[s] || []).push([id, g, lab]));
     const vals = ordered(st.g, valuesOf(st.g)), many = vals.length > MAX;
-    return `<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap"><h3 style="margin:0">Anneaux de choix</h3><span class="sp"></span><label class="row" style="min-height:44px"><input type="checkbox" id="o4on" ${enabled() ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:22px;height:22px"> Anneaux activés</label></div>
+    return `<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap"><h3 style="margin:0">Anneaux de choix</h3><span class="sp"></span><label class="row" style="min-height:44px"><input type="checkbox" id="o4on" ${globalOn() ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:22px;height:22px"> Anneaux activés pour tout le monde</label>${meBox}</div>
       <p class="mut">Un clic sur une liste de ${MAX} choix ou moins ouvre un anneau à la place de la liste déroulante. Au-delà de ${MAX} choix, la liste classique reste. Au clavier : Tab jusqu'au champ, Entrée pour ouvrir l'anneau, flèches pour choisir, Échap pour fermer.</p></div>
       <div class="card"><h3>Anneau oui / non par champ</h3><div class="o4fields">${Object.entries(scr).map(([s, L]) => `<div><div class="mut" style="font-weight:600;margin:8px 0 4px">${esc(s)}</div>${L.map(([id, g, lab]) => `<label class="row" style="min-height:40px;gap:8px"><input type="checkbox" data-o4f="${id}" ${fieldOn(id) ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:20px;height:20px"> ${esc(lab)} ${g === 'menu' ? '' : `<button type="button" class="lnk mut" data-o2="o4g" data-k="${g}" style="font-size:13px">choix ›</button>`}</label>`).join('')}</div>`).join('')}</div>
         <p class="mut">Les autres listes courtes de l'Outillage (filtres, réception, inventaire…) utilisent aussi l'anneau, avec les couleurs par défaut.</p></div>
@@ -149,8 +157,11 @@ window.OUTR = (() => {
           ${ed ? `<button type="button" class="btn sec s" data-o2="o4up" data-k="${esc(v.v)}" ${i ? '' : 'disabled'} aria-label="Monter">▲</button><button type="button" class="btn sec s" data-o2="o4dn" data-k="${esc(v.v)}" ${i < vals.length - 1 ? '' : 'disabled'} aria-label="Descendre">▼</button>` : ''}</div>`; }).join('') || '<p class="mut">Aucune valeur : ajoutez-en dans Réglages › Listes.</p>'}</div>
         ${ed ? '<div class="row" style="margin-top:10px"><button type="button" class="btn sec s" data-o2="o4rst">Revenir aux couleurs par défaut</button></div>' : ''}</div>`;
   }
+  /* petit bouton personnel dans l'en-tête de l'Outillage (visible par tous) */
+  function meChip() { if (!globalOn()) return ''; const off = persoOff(); return `<button type="button" class="btn sec s o4me" data-o2="o4meT" aria-pressed="${off ? 'false' : 'true'}" title="Choisir pour vous : anneaux ou listes classiques (enregistré sur votre compte)">${off ? '☰ Listes classiques' : '◎ Anneaux'}</button>`; }
   function bind() {
     const x = OUT2._x(), $ = s => document.querySelector(s);
+    const me = $('#o4me'); if (me) me.onchange = async () => { const ok = await setPerso(me.checked); if (window.OUT2) OUT2._x().rer(); if (!ok) toastX('Choix gardé sur cet appareil ; il sera enregistré sur votre compte à la prochaine connexion au réseau.'); };
     const on = $('#o4on'); if (on) on.onchange = () => { save({ on: on.checked }); x.rer(); };
     document.querySelectorAll('[data-o4f]').forEach(i => { i.onchange = () => { const off = { ...(OP().off || {}) }; if (i.checked) delete off[i.dataset.o4f]; else off[i.dataset.o4f] = true; save({ off }); }; });
     const g = $('#o4g'); if (g) g.onchange = () => { st.g = g.value; x.rer(); };
@@ -158,13 +169,15 @@ window.OUTR = (() => {
     document.querySelectorAll('[data-o4c]').forEach(i => { i.onchange = () => { setSt(i.dataset.o4c, 'c', i.value); x.rer(); }; });
     document.querySelectorAll('[data-o4i]').forEach(i => { i.onchange = () => { setSt(i.dataset.o4i, 'i', i.value); x.rer(); }; });
   }
+  const toastX = t => { if (window.toast) window.toast(t); };
   function click(k, b) {
     const x = OUT2._x();
+    if (k === 'o4meT') { setPerso(persoOff()).then(ok => { x.rer(); if (window.toast) window.toast(persoOff() ? 'Listes classiques pour vous' : 'Anneaux pour vous'); }); return true; }
     if (k === 'o4g') { st.g = b.dataset.k; x.rer(); setTimeout(() => document.getElementById('o4cfg')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); return true; }
     if (k === 'o4prev') { const r = b.getBoundingClientRect(); show(null, r.left + r.width / 2, r.top + 220, { g: st.g, t: G[st.g], opts: valuesOf(st.g).slice(0, MAX) }); return true; }
     if (k === 'o4up' || k === 'o4dn') { const vals = ordered(st.g, valuesOf(st.g)).map(v => v.v), i = vals.indexOf(b.dataset.k), j = i + (k === 'o4up' ? -1 : 1); if (i < 0 || j < 0 || j >= vals.length) return true; [vals[i], vals[j]] = [vals[j], vals[i]]; save({ ord: { ...(OP().ord || {}), [st.g]: vals } }); x.rer(); return true; }
     if (k === 'o4rst') { if (!window.confirm('Revenir aux couleurs, icônes et ordre par défaut pour « ' + G[st.g] + ' » ?')) return true; const all = { ...(OP().st || {}) }, ord = { ...(OP().ord || {}) }; delete all[st.g]; delete ord[st.g]; save({ st: all, ord }); x.rer(); return true; }
     return false;
   }
-  return { regAnneaux, bind, click, close, scan, actions, ring, _show: show, _eligible: eligible };
+  return { regAnneaux, bind, click, close, scan, actions, ring, meChip, loadPerso, _show: show, _eligible: eligible };
 })();

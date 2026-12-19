@@ -389,14 +389,16 @@ window.OUT = (() => {
   /* ---------- rendu + événements ---------- */
   /* B3.46 : nouveau catalogue (articles), exemplaires et réglages (outil2.js) dès que le script 25 est exécuté */
   const V2 = () => window.OUT2 && OUT2.ready();
-  const ALLTABS = [['Tableau de bord', tabDash, 'o_dash'], ['Par technicien', tabTech, 'o_tech'], ['Outillage commun', tabCommun, 'o_com'], ['Emprunts', tabEmprunts, 'o_emp'], ['Catalogue', () => V2() ? OUT2.tabCatalogue() : tabCatalogue(), 'o_cat'], ['Exemplaires', () => OUT2.tabExemplaires(), 'o_cat', true], ['EPI', tabEPI, 'o_epi'], ['EPC', tabEPC, 'o_epc'], ['Consommables', tabCons, 'o_cons'], ['Réglages', () => V2() ? OUT2.tabReglages(tabListes) : tabListes(), 'o_list']];
+  const V2s = () => V2() && OUT2.stockReady(); /* B3.47 : script 26 exécuté */
+  const lab = t => typeof t[0] === 'function' ? t[0]() : t[0];
+  const ALLTABS = [['Tableau de bord', tabDash, 'o_dash'], ['Par technicien', tabTech, 'o_tech'], ['Outillage commun', tabCommun, 'o_com'], ['Emprunts', tabEmprunts, 'o_emp'], ['Catalogue', () => V2() ? OUT2.tabCatalogue() : tabCatalogue(), 'o_cat'], ['Exemplaires', () => OUT2.tabExemplaires(), 'o_cat', true], ['EPI', tabEPI, 'o_epi'], ['EPC', tabEPC, 'o_epc'], [() => V2s() ? 'Stock' : 'Consommables', () => V2s() ? (OUT2.stockOn() ? OUT2.tabStock() : OUT2.initBanner() + tabCons()) : tabCons(), 'o_cons'], ['Réglages', () => V2() ? OUT2.tabReglages(tabListes) : tabListes(), 'o_list']];
   function render() {
     const late = EMP.filter(e => e.st === 'En cours' && dleft(e.prev || e.sortie) < 0).length;
     const TABS = ALLTABS.filter(t => lv(t[2]) >= 1 && (!t[3] || V2())); if (!TABS.length) { $('#main').innerHTML = '<h1>Outillage</h1><div class="alert w">Votre profil n\'a accès à aucune partie de l\'outillage.</div>'; return; } if (st.tab >= TABS.length) st.tab = 0;
     $('#main').innerHTML = `<h1>Outillage</h1><p class="mut">Catalogue et affectations repris du classeur ; emprunts, EPI, EPC et consommables se saisissent dans l'application.</p>
     ${lv('o_cat') < 2 ? '<div class="alert w">Accès limité : vous voyez uniquement ce que votre profil autorise. Les droits se règlent dans Paramètres.</div>' : ''}
     <div class="grid" style="margin-top:12px"><div class="kpi"><b>${AFF.filter(a => a.st === 'Actif').length}</b><span>outils attribués (actifs)</span></div><div class="kpi"><b>${EMP.filter(e => e.st === 'En cours').length}</b><span>emprunts en cours</span></div><div class="kpi"><b style="color:var(--bad)">${late}</b><span>retours en retard</span></div><div class="kpi"><b style="color:var(--org)">${anomalies().mism.length + anomalies().dupKeys.length + anomalies().miss.length}</b><span>lignes à corriger</span></div></div>
-    <div class="tabs">${TABS.map((t, k) => `<button data-ot="${k}" class="${k === st.tab ? 'on' : ''}">${t[0]}</button>`).join('')}</div><div id="otc">${TABS[st.tab][1]()}</div>`;
+    <div class="tabs">${TABS.map((t, k) => `<button data-ot="${k}" class="${k === st.tab ? 'on' : ''}">${lab(t)}</button>`).join('')}</div><div id="otc">${TABS[st.tab][1]()}</div>`;
     bind();
   }
   function bind() {
@@ -419,7 +421,7 @@ window.OUT = (() => {
         affOut: () => { const a = AFF.find(x => x.id === b.dataset.id); a.st = 'Sorti'; a.out = iso(TODAY); a.modif = now(); toast('Outil retiré · historique conservé'); render(); },
         loan: () => loanForm(c), ret: () => loanForm(c, openLoan(c.ref)), hist: () => history(c),
         fix: () => { c.etat = 'Bon'; toast('Remis en service'); render(); },
-        scan: () => { const T = communs(); const x = T[Math.floor(Math.random() * T.length)]; toast('QR lu : ' + x.fr); openLoan(x.ref) ? loanForm(x, openLoan(x.ref)) : KO.includes(x.etat) ? toast('Outil indisponible : ' + x.etat) : loanForm(x); },
+        scan: () => { if (V2()) return OUT2.scan(OUT2.openCode); const T = communs(); const x = T[Math.floor(Math.random() * T.length)]; toast('QR lu : ' + x.fr); openLoan(x.ref) ? loanForm(x, openLoan(x.ref)) : KO.includes(x.etat) ? toast('Outil indisponible : ' + x.etat) : loanForm(x); },
         toCom: () => { c.type = 'Outil commun empruntable'; c.aff = 'Commun'; toast('Outil rendu empruntable'); render(); },
         toInd: () => { c.aff = 'Individuel'; toast('Outil gardé individuel'); render(); },
         empEdit: () => { const e = EMP.find(x => x.id === b.dataset.id); loanForm(CATM[e.ref], e); },
@@ -443,8 +445,9 @@ window.OUT = (() => {
     catPut: o => { let c = CATM[o.ref]; if (c) Object.assign(c, o); else { c = { d2: o.fr, lieu: null, type: 'Affectation technicien', aff: 'Individuel', etat: 'Bon', etal: null, arch: false, ...o }; CAT.unshift(c); CATM[c.ref] = c; } return c; },
     init, render, _build: f => buildPdf(f), _fiches: () => FICHES,
     availableCommun: () => communs().filter(c => !openLoan(c.ref) && !KO.includes(c.etat)).map(c => ({ ref: c.ref, nom: c.fr })),
-    consList: () => CONS.map(x => ({ ref: x.ref, nom: x.nom, qte: x.qte, u: x.u, min: x.min })),
-    take: (ref, q, m) => { const x = CONS.find(y => y.ref === ref); if (x) { x.qte = Math.max(0, x.qte - q); MVT.unshift({ at: now(), ref, nom: x.nom, q: -q, u: x.u, qui: m?.qui || me().name, src: m?.src || 'Manuel', intId: m?.intId || null, reste: x.qte }); } return x; },
+    goTab: name => { const TABS = ALLTABS.filter(t => lv(t[2]) >= 1 && (!t[3] || V2())); const i = TABS.findIndex(t => lab(t) === name); if (i >= 0 && i !== st.tab) { st.tab = i; render(); } },
+    consList: () => window.OUT2 && OUT2.stockOn() ? OUT2.consList() : CONS.map(x => ({ ref: x.ref, nom: x.nom, qte: x.qte, u: x.u, min: x.min })),
+    take: (ref, q, m) => { if (window.OUT2 && OUT2.stockOn()) return OUT2.take(ref, q, m); const x = CONS.find(y => y.ref === ref); if (x) { x.qte = Math.max(0, x.qte - q); MVT.unshift({ at: now(), ref, nom: x.nom, q: -q, u: x.u, qui: m?.qui || me().name, src: m?.src || 'Manuel', intId: m?.intId || null, reste: x.qte }); } return x; },
     techNames: () => [...new Set(AFF.map(a => a.tech).filter(Boolean))].sort(),
     affCount: n => AFF.filter(a => a.tech === n && a.st === 'Actif').length,
     communList: () => communs().filter(c => !KO.includes(c.etat)).map(c => { const o = openLoan(c.ref); return { ref: c.ref, nom: c.fr, dispo: !o, qui: o?.qui || '' }; }),

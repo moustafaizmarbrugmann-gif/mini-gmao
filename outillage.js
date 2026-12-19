@@ -7,7 +7,7 @@ window.OUT = (() => {
   let CAT = [], CATM = {}, AFF = [], EMP = [], EPID = [], EPC = [], CONS = [], L = {};
   const st = { lang: 'FR', tab: 0, tech: null, met: 'Plomberie', filt: 'Actif', only: 'Non', q: '', cat: '', scat: '', type: '', anom: false, lim: 50, empF: 'Tous', epiP: null };
   const TYPES = ['Affectation technicien', 'Matériel général', 'Outil commun empruntable'];
-  const KO = ['À réparer', 'Hors service', 'Perdu'];
+  const KO = ['À réparer', 'Hors service', 'Perdu', 'En étalonnage', 'En réparation', 'Bloqué'];
   const me = () => C.getMe();
   const lv = k => C.lvl(k);
   const L2 = k => lv(k) >= 2, L3 = k => lv(k) >= 3;
@@ -152,7 +152,7 @@ window.OUT = (() => {
   function tabTech() {
     const Ls = AFF.filter(a => a.tech === st.tech && (st.filt === 'Tous' || a.st === st.filt));
     const dup = new Set(anomalies().dupKeys);
-    return `<div class="card"><h2>Gestion des outillages par technicien</h2><p class="mut">${AFF.length} affectations (BD2) · ${techs().length} techniciens</p>
+    return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Gestion des outillages par technicien</h2><span class="sp"></span>${window.OUT3 && st.tech ? '<button class="btn sec s" data-o3="depart">Départ : liste à récupérer</button>' : ''}</div><p class="mut">${AFF.length} affectations (BD2) · ${techs().length} techniciens</p>
     <div class="f2"><div class="field"><label>Langue de la page</label><select id="olang">${L.langues.map(x => `<option ${(x[0] === st.lang[0]) ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
     <div class="field"><label>Technicien</label><select id="otech">${techs(true).map(t => `<option value="${esc(t)}" ${t === st.tech ? 'selected' : ''} ${window.PERS && !PERS.isActiveName(t) ? 'style="font-style:italic"' : ''}>${esc(window.PERS ? PERS.label(t) : t)}${window.PERS && !PERS.isActiveName(t) ? ' (inactif)' : ''}</option>`).join('')}</select></div>
     <div class="field"><label>Métier</label><select id="omet">${L.metiers.map(x => `<option ${x === st.met ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
@@ -304,14 +304,14 @@ window.OUT = (() => {
   function tabCommun() {
     const T = communs(), mism = anomalies().mism;
     return `<div class="card"><div class="row"><h2>Outils communs empruntables</h2><span class="sp"></span>${L2('o_cat') ? '<button class="btn" data-o="comNew">+ Nouvel outil commun</button>' : ''}${L2('o_com') ? '<button class="btn sec" data-o="scan">Scanner un outil</button>' : ''}</div>
-    <p class="mut">${T.filter(c => !c.ex).length} outils réels typés « commun » dans BD1 + ${T.filter(c => c.ex).length} exemples</p>
-    <table class="stack" style="margin-top:8px"><thead><tr><th>Outil</th><th>Lieu</th><th>Disponibilité</th><th>État</th><th>Étalonnage</th><th></th></tr></thead><tbody>${T.map(c => { const [s, cl] = toolState(c); const o = openLoan(c.ref); return `<tr><td><b>${esc(dsc(c))}</b>${ex(c)}<div class="mut">${esc(c.ref)}${c.marque ? ' · ' + esc(c.marque) : ''}</div></td><td>${esc(c.lieu || '—')}</td><td><span class="tag ${cl}">${esc(s)}</span>${o ? `<div class="mut">retour prévu ${fr(o.prev)}</div>` : ''}</td><td>${esc(c.etat || 'Bon')}</td><td>${c.etalReq === 'Oui' ? due(c.etal, 'Étal.') : '<span class="mut">non</span>'}</td><td><div class="row">${!L2('o_com') ? '' : o ? `<button class="btn s" data-o="ret" data-r="${esc(c.ref)}">Retour</button>` : KO.includes(c.etat) ? (L2('o_com') ? `<button class="btn sec s" data-o="fix" data-r="${esc(c.ref)}">Remettre en service</button>` : '') : `<button class="btn sec s" data-o="loan" data-r="${esc(c.ref)}">Emprunter</button>`}<button class="btn sec s" data-o="hist" data-r="${esc(c.ref)}">Historique</button>${L2('o_cat') ? `<button class="btn sec s" data-o="catEdit" data-r="${esc(c.ref)}">Modifier</button>` : ''}</div></td></tr>`; }).join('')}</tbody></table></div>
+    <p class="mut">${T.filter(c => !c.ex).length} outils communs empruntables${T.some(c => c.ex) ? ' + ' + T.filter(c => c.ex).length + ' exemples' : ''}</p>
+    <table class="stack" style="margin-top:8px"><thead><tr><th>Outil</th><th>Lieu</th><th>Disponibilité</th><th>État</th><th>Étalonnage</th><th></th></tr></thead><tbody>${T.map(c => { const [s, cl] = toolState(c); const o = openLoan(c.ref); return `<tr><td><b>${esc(dsc(c))}</b>${ex(c)}<div class="mut">${esc(c.ref)}${c.marque ? ' · ' + esc(c.marque) : ''}</div></td><td>${esc(c.lieu || '—')}</td><td><span class="tag ${cl}">${esc(s)}</span>${o ? `<div class="mut">retour prévu ${fr(o.prev)}</div>` : ''}${window.OUT3 ? OUT3.resBadge(c.ref) : ''}</td><td>${esc(c.etat || 'Bon')}</td><td>${c.etalReq === 'Oui' ? due(c.etal, 'Étal.') : '<span class="mut">non</span>'}</td><td><div class="row">${!L2('o_com') ? '' : o ? `<button class="btn s" data-o="ret" data-r="${esc(c.ref)}">Retour</button>` : KO.includes(c.etat) ? (L2('o_com') ? `<button class="btn sec s" data-o="fix" data-r="${esc(c.ref)}">Remettre en service</button>` : '') : `<button class="btn sec s" data-o="loan" data-r="${esc(c.ref)}">Emprunter</button>`}<button class="btn sec s" data-o="hist" data-r="${esc(c.ref)}">Historique</button>${L2('o_cat') ? `<button class="btn sec s" data-o="catEdit" data-r="${esc(c.ref)}">Modifier</button>` : ''}</div></td></tr>`; }).join('')}</tbody></table></div>
     ${mism.length ? `<div class="card"><h2>À trancher : ${mism.length} outils marqués « Commun » mais typés « Affectation technicien »</h2><p class="mut">Repris tels quels de BD1. Décidez pour chacun : outil commun empruntable, ou outil individuel.</p><table class="stack"><thead><tr><th>Outil</th><th>Affecté à</th><th></th></tr></thead><tbody>${mism.map(c => `<tr><td><b>${esc(dsc(c))}</b><div class="mut">${esc(c.ref)}</div></td><td>${esc(AFF.filter(a => a.ref === c.ref && a.st === 'Actif').map(a => a.tech).join(', ') || '—')}</td><td>${L2('o_cat') ? `<div class="row"><button class="btn s" data-o="toCom" data-r="${esc(c.ref)}">Rendre empruntable</button><button class="btn sec s" data-o="toInd" data-r="${esc(c.ref)}">Garder individuel</button></div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
   }
   function tabEmprunts() {
     const Ls = EMP.filter(e => st.empF === 'Tous' || e.st === st.empF);
     return `<div class="card"><div class="row"><h2>Emprunts (BD3)</h2><span class="sp"></span><div class="tg">${['Tous', 'En cours', 'Rendu'].map(x => `<button data-ef="${x}" class="${st.empF === x ? 'on' : ''}">${x}</button>`).join('')}</div></div>
-    <p class="mut">${EMP.length} mouvement${EMP.length > 1 ? 's' : ''} · BD3 du classeur est vide aujourd'hui : les lignes affichées sont des exemples et vos nouveaux emprunts</p>
+    <p class="mut">${EMP.length} mouvement${EMP.length > 1 ? 's' : ''}</p>
     <div class="scroll"><table><thead><tr><th>ID</th><th>Encodage</th><th>Réf.</th><th>Description</th><th>Emprunteur</th><th>Sortie</th><th>Retour prévu</th><th>Retour réel</th><th>Statut</th><th>État sortie</th><th>État retour</th><th>Intervention</th><th>Commentaire</th><th>Encodé par</th><th></th></tr></thead><tbody>${Ls.map(e => `<tr><td>${esc(e.id)}${ex(e)}</td><td>${esc(e.enc || '')}</td><td>${esc(e.ref)}</td><td>${esc(dsc(CATM[e.ref]) || e.desc)}</td><td>${esc(e.qui)}</td><td>${fr(e.sortie)}</td><td>${fr(e.prev)}</td><td>${fr(e.reel)}</td><td><span class="tag ${e.st === 'Rendu' ? 's-real' : dleft(e.prev || e.sortie) < 0 ? 's-retard' : 's-att'}">${esc(e.st)}</span></td><td>${esc(e.es || '')}</td><td>${esc(e.er || '')}</td><td>${esc(e.int || '')}</td><td>${esc(e.com || '')}</td><td>${esc(e.par || '')}</td><td>${L2('o_emp') ? `<button class="btn sec s" data-o="empEdit" data-id="${esc(e.id)}">Modifier</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="15" class="mut">Aucun emprunt.</td></tr>'}</tbody></table></div></div>`;
   }
 
@@ -345,7 +345,7 @@ window.OUT = (() => {
     return `<div class="card"><div class="row"><h2>Consommables</h2><span class="sp"></span>${L2('o_cons') ? '<button class="btn" data-o="consNew">+ Nouvel article</button>' : ''}</div>
     <table class="stack" style="margin-top:8px"><thead><tr><th>Article</th><th>Emplacement</th><th>Stock</th><th>Seuil</th><th>Mouvement</th><th></th></tr></thead><tbody>${CONS.map(x => `<tr><td><b>${esc(x.nom)}</b>${ex(x)}<div class="mut">${esc(x.ref)}</div></td><td>${esc(x.emp || '—')}</td><td class="n">${x.qte} ${esc(x.u)} ${x.qte < x.min ? '<span class="tag s-retard">sous le seuil</span>' : ''}</td><td class="n">${x.min}</td><td>${L2('o_cons') ? '' : '<span class="mut">—</span>'}<div class="row" ${L2('o_cons') ? '' : 'hidden'}><button class="btn sec s" data-o="consM" data-id="${esc(x.id)}" data-d="-1" aria-label="Sortie">−1</button><button class="btn sec s" data-o="consM" data-id="${esc(x.id)}" data-d="1" aria-label="Entrée">+1</button></div></td><td>${L2('o_cons') ? `<button class="btn sec s" data-o="consEdit" data-id="${esc(x.id)}">Modifier</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <div class="card"><h2>Mouvements de stock</h2><p class="mut">Sorties depuis les interventions et les rondes, entrées et sorties manuelles.</p>${MVT.length ? `<table class="stack" style="margin-top:8px"><thead><tr><th>Date</th><th>Article</th><th>Qté</th><th>Reste</th><th>Par</th><th>Origine</th></tr></thead><tbody>${MVT.slice(0, 60).map(m => `<tr><td>${esc(m.at)}</td><td>${esc(m.nom)}</td><td class="n" style="color:${m.q < 0 ? 'var(--bad)' : 'var(--ok)'}">${m.q > 0 ? '+' : ''}${m.q} ${esc(m.u)}</td><td class="n">${m.reste}</td><td>${esc(m.qui)}</td><td>${m.intId ? `<button class="lnk" data-int="${esc(m.intId)}">${esc(m.src)}</button>` : esc(m.src)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Aucun mouvement dans cette session.</p>'}</div>
-    <div class="card"><h2>Besoin à 8 semaines</h2><div class="formula">B = Σ quantités prévues − stock · ex. 48 CTA planifiées S33 × 2 filtres F7 = 96 ; stock 38 → <b>58 à commander</b></div></div>`;
+`;
   }
   function consForm(x) {
     const isNew = !x;
@@ -390,23 +390,27 @@ window.OUT = (() => {
   /* B3.46 : nouveau catalogue (articles), exemplaires et réglages (outil2.js) dès que le script 25 est exécuté */
   const V2 = () => window.OUT2 && OUT2.ready();
   const V2s = () => V2() && OUT2.stockReady(); /* B3.47 : script 26 exécuté */
+  const V3 = () => V2() && window.OUT3 && OUT3.on(); /* B3.48 : script 27 exécuté */
   const lab = t => typeof t[0] === 'function' ? t[0]() : t[0];
-  const ALLTABS = [['Tableau de bord', tabDash, 'o_dash'], ['Par technicien', tabTech, 'o_tech'], ['Outillage commun', tabCommun, 'o_com'], ['Emprunts', tabEmprunts, 'o_emp'], ['Catalogue', () => V2() ? OUT2.tabCatalogue() : tabCatalogue(), 'o_cat'], ['Exemplaires', () => OUT2.tabExemplaires(), 'o_cat', true], ['EPI', tabEPI, 'o_epi'], ['EPC', tabEPC, 'o_epc'], [() => V2s() ? 'Stock' : 'Consommables', () => V2s() ? (OUT2.stockOn() ? OUT2.tabStock() : OUT2.initBanner() + tabCons()) : tabCons(), 'o_cons'], ['Réglages', () => V2() ? OUT2.tabReglages(tabListes) : tabListes(), 'o_list']];
+  const ALLTABS = [['Tableau de bord', () => V3() ? OUT3.tabDash() : tabDash(), 'o_dash'], ['Par technicien', tabTech, 'o_tech'], ['Outillage commun', tabCommun, 'o_com'], ['Emprunts', tabEmprunts, 'o_emp'], ['Catalogue', () => V2() ? OUT2.tabCatalogue() : tabCatalogue(), 'o_cat'], ['Matériel', () => OUT2.tabExemplaires(), 'o_cat', true], ['EPI', tabEPI, 'o_epi'], ['EPC', tabEPC, 'o_epc'], [() => V2s() ? 'Stock' : 'Consommables', () => V2s() ? (OUT2.stockOn() ? OUT2.tabStock() : OUT2.initBanner() + tabCons()) : tabCons(), 'o_cons'], ['Commandes', () => OUT3.tabCommandes(), 'o_cons', () => V3()], ['Réglages', () => V2() ? OUT2.tabReglages(tabListes) : tabListes(), 'o_list']];
   function render() {
     const late = EMP.filter(e => e.st === 'En cours' && dleft(e.prev || e.sortie) < 0).length;
-    const TABS = ALLTABS.filter(t => lv(t[2]) >= 1 && (!t[3] || V2())); if (!TABS.length) { $('#main').innerHTML = '<h1>Outillage</h1><div class="alert w">Votre profil n\'a accès à aucune partie de l\'outillage.</div>'; return; } if (st.tab >= TABS.length) st.tab = 0;
-    $('#main').innerHTML = `<h1>Outillage</h1><p class="mut">Catalogue et affectations repris du classeur ; emprunts, EPI, EPC et consommables se saisissent dans l'application.</p>
+    const TABS = ALLTABS.filter(t => lv(t[2]) >= 1 && (!t[3] || (typeof t[3] === 'function' ? t[3]() : V2()))); if (!TABS.length) { $('#main').innerHTML = '<h1>Outillage</h1><div class="alert w">Votre profil n\'a accès à aucune partie de l\'outillage.</div>'; return; } if (st.tab >= TABS.length) st.tab = 0;
+    document.body.classList.add('owide');
+    $('#main').innerHTML = `<h1>Outillage</h1>
     ${lv('o_cat') < 2 ? '<div class="alert w">Accès limité : vous voyez uniquement ce que votre profil autorise. Les droits se règlent dans Paramètres.</div>' : ''}
-    <div class="grid" style="margin-top:12px"><div class="kpi"><b>${AFF.filter(a => a.st === 'Actif').length}</b><span>outils attribués (actifs)</span></div><div class="kpi"><b>${EMP.filter(e => e.st === 'En cours').length}</b><span>emprunts en cours</span></div><div class="kpi"><b style="color:var(--bad)">${late}</b><span>retours en retard</span></div><div class="kpi"><b style="color:var(--org)">${anomalies().mism.length + anomalies().dupKeys.length + anomalies().miss.length}</b><span>lignes à corriger</span></div></div>
+    ${V3() ? '' : `<div class="grid" style="margin-top:12px"><div class="kpi"><b>${AFF.filter(a => a.st === 'Actif').length}</b><span>outils attribués (actifs)</span></div><div class="kpi"><b>${EMP.filter(e => e.st === 'En cours').length}</b><span>emprunts en cours</span></div><div class="kpi"><b style="color:var(--bad)">${late}</b><span>retours en retard</span></div><div class="kpi"><b style="color:var(--org)">${anomalies().mism.length + anomalies().dupKeys.length + anomalies().miss.length}</b><span>lignes à corriger</span></div></div>`}
+    
     <div class="tabs">${TABS.map((t, k) => `<button data-ot="${k}" class="${k === st.tab ? 'on' : ''}">${lab(t)}</button>`).join('')}</div><div id="otc">${TABS[st.tab][1]()}</div>`;
     bind();
   }
   function bind() {
-    if (window.OUT2) OUT2.bind();
+    if (window.OUT2) OUT2.bind(); if (window.OUT3) OUT3.bind();
     const on = (id, fn) => { const e = $('#' + id); if (e) e.onchange = () => { fn(e); render(); }; };
     on('olang', e => st.lang = e.value[0] === 'N' ? 'NL' : 'FR'); on('otech', e => st.tech = e.value); on('omet', e => st.met = e.value); on('ofilt', e => st.filt = e.value); on('oonly', e => st.only = e.value);
     on('oq', e => { st.q = e.value.toLowerCase(); st.lim = 50; }); on('ocat', e => { st.cat = e.value; st.scat = ''; }); on('oscat', e => st.scat = e.value); on('otype', e => st.type = e.value); on('oanom', e => st.anom = e.checked); on('oepi', e => st.epiP = e.value);
     $('#main').onclick = ev => {
+      const b3 = ev.target.closest('[data-o3]'); if (b3 && window.OUT3) return OUT3.click(b3);
       const b2 = ev.target.closest('[data-o2]'); if (b2 && window.OUT2) return OUT2.click(b2);
       const b = ev.target.closest('[data-ot],[data-o],[data-lg],[data-ef]'); if (!b) return;
       if (b.dataset.ot) { st.tab = +b.dataset.ot; return render(); }
@@ -445,7 +449,8 @@ window.OUT = (() => {
     catPut: o => { let c = CATM[o.ref]; if (c) Object.assign(c, o); else { c = { d2: o.fr, lieu: null, type: 'Affectation technicien', aff: 'Individuel', etat: 'Bon', etal: null, arch: false, ...o }; CAT.unshift(c); CATM[c.ref] = c; } return c; },
     init, render, _build: f => buildPdf(f), _fiches: () => FICHES,
     availableCommun: () => communs().filter(c => !openLoan(c.ref) && !KO.includes(c.etat)).map(c => ({ ref: c.ref, nom: c.fr })),
-    goTab: name => { const TABS = ALLTABS.filter(t => lv(t[2]) >= 1 && (!t[3] || V2())); const i = TABS.findIndex(t => lab(t) === name); if (i >= 0 && i !== st.tab) { st.tab = i; render(); } },
+    openLoanForm: ref => { const c = CATM[ref], l = openLoan(ref); if (c && l) loanForm(c, l); else toast('Emprunt introuvable'); }, curTech: () => st.tech, anomCounts: () => { const a = anomalies(); return { miss: a.miss.length, dup: a.dupKeys.length }; },
+    goTab: name => { const TABS = ALLTABS.filter(t => lv(t[2]) >= 1 && (!t[3] || (typeof t[3] === 'function' ? t[3]() : V2()))); const i = TABS.findIndex(t => lab(t) === name); if (i >= 0 && i !== st.tab) { st.tab = i; render(); } },
     consList: () => window.OUT2 && OUT2.stockOn() ? OUT2.consList() : CONS.map(x => ({ ref: x.ref, nom: x.nom, qte: x.qte, u: x.u, min: x.min })),
     take: (ref, q, m) => { if (window.OUT2 && OUT2.stockOn()) return OUT2.take(ref, q, m); const x = CONS.find(y => y.ref === ref); if (x) { x.qte = Math.max(0, x.qte - q); MVT.unshift({ at: now(), ref, nom: x.nom, q: -q, u: x.u, qui: m?.qui || me().name, src: m?.src || 'Manuel', intId: m?.intId || null, reste: x.qte }); } return x; },
     techNames: () => [...new Set(AFF.map(a => a.tech).filter(Boolean))].sort(),

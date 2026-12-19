@@ -39,8 +39,8 @@ window.OUT2 = (() => {
 
   function init(ctx, X) {
     C = ctx; ({ $, esc, fr, iso, TODAY, toast } = ctx);
-    if (X && X.ready) D = { ready: true, stock: !!X.stock, LIS: X.LIS || [], LST: X.LST || [], FOU: X.FOU || [], ART: X.ART || [], EXE: X.EXE || [], MVT: X.MVT || [], SEU: X.SEU || [], PAR: X.PAR || {} };
-    else D = { ready: false, stock: false, LIS: [], LST: [], FOU: [], ART: [], EXE: [], MVT: [], SEU: [], PAR: {} };
+    if (X && X.ready) D = { ready: true, stock: !!X.stock, achat: !!X.achat, LIS: X.LIS || [], LST: X.LST || [], FOU: X.FOU || [], ART: X.ART || [], EXE: X.EXE || [], MVT: X.MVT || [], SEU: X.SEU || [], PAR: X.PAR || {}, DA: X.DA || [], CMD: X.CMD || [], CTL: X.CTL || [], RES: X.RES || [], PCO: X.PCO || [] };
+    else D = { ready: false, stock: false, achat: false, LIS: [], LST: [], FOU: [], ART: [], EXE: [], MVT: [], SEU: [], PAR: {}, DA: [], CMD: [], CTL: [], RES: [], PCO: [] };
     if (!keyOn) { keyOn = true; document.addEventListener('keydown', onKey); }
   }
   const ready = () => D.ready;
@@ -51,7 +51,7 @@ window.OUT2 = (() => {
     const ex = exOf(a.id), com = ex.find(e => e.usage === 'Commun' && !e.date_sortie);
     const ne = com ? nextEtal(com) : null;
     OUT.catPut({ ref: a.ancienne_ref || a.id, fr: a.fr, nl: a.nl || null, fam: a.famille || null, cat: a.categorie || null, scat: a.sous_categorie || null, marque: a.marque || null, mod: a.modele || null,
-      etalReq: a.etal_requis ? 'Oui' : 'Non', arch: !!a.archive, ...(com ? { type: 'Outil commun empruntable', aff: 'Commun', etat: com.etat, etal: ne || null } : {}) });
+      etalReq: a.etal_requis ? 'Oui' : 'Non', arch: !!a.archive, ...(com ? { type: 'Outil commun empruntable', aff: 'Commun', etat: com.bloque ? 'Bloqué' : com.indispo || com.etat, etal: ne || null } : {}) });
   }
 
   /* ---------- reprise des données de l'ancien outillage (une seule fois) ---------- */
@@ -84,8 +84,8 @@ window.OUT2 = (() => {
     (O.EPC || []).forEach(x => { const a = { id: nextId(D.ART, 'ART-', 6), type: 'EPC', suivi: 'unite', fr: x.nom, en: null, nl: null, categorie: 'EPC', sous_categorie: null, famille: null, sous_famille: null, marque: null, modele: x.ref || null, ref_fabricant: null, fournisseur_id: null, ref_fournisseur: null, prix_htva: null, tva: 21, unite: 'pc', conditionnement: null, etal_requis: false, etal_mois: null, vca_requise: !!x.ctrl, vca_mois: x.ctrl ? 12 : null, duree_vie_mois: null, remarque: x.rem || null, archive: false, ancienne_ref: null, cree: at, modif: at }; addL('categorie', 'EPC'); D.ART.push(a); n.art++;
       const q = Math.max(1, Math.min(20, parseInt(x.q) || 1)); for (let k = 0; k < q; k++) { D.EXE.push({ id: nextId(D.EXE, 'OT-', 6), article_id: a.id, num_serie: null, lieu_id: lieuOf(x.lieu), usage: 'Commun', etat: x.etat || 'Bon', origine: 'Neuf', date_entree: null, date_sortie: null, motif_sortie: null, prix_achat_htva: null, tva: null, fin_garantie: null, dernier_etal: null, dernier_vca: x.ctrl ? addMonths(x.ctrl, -12) : null, ancienne_affectation: null, remarque: null, cree: at, modif: at }); n.exe++; } });
     (O.CONS || []).forEach(x => { addL('categorie', 'Consommables'); D.ART.push({ id: nextId(D.ART, 'ART-', 6), type: 'Consommable', suivi: 'quantite', fr: x.nom, en: null, nl: null, categorie: 'Consommables', sous_categorie: null, famille: null, sous_famille: null, marque: null, modele: null, ref_fabricant: x.ref || null, fournisseur_id: null, ref_fournisseur: null, prix_htva: null, tva: 21, unite: x.u || 'pc', conditionnement: null, etal_requis: false, etal_mois: null, vca_requise: false, vca_mois: null, duree_vie_mois: null, remarque: 'Stock repris à la version 2 (stock actuel : ' + x.qte + ' ' + (x.u || 'pc') + ')', archive: false, ancienne_ref: null, cree: at, modif: at }); n.art++; });
-    C.log('Outillage', `Reprise vers le nouveau catalogue : ${n.art} articles, ${n.exe} exemplaires, ${n.lieu} lieux, ${n.lis} valeurs de listes`);
-    toast(`Reprise faite : ${n.art} articles, ${n.exe} exemplaires`); rer();
+    C.log('Outillage', `Reprise vers le nouveau catalogue : ${n.art} articles, ${n.exe} matériels, ${n.lieu} lieux, ${n.lis} valeurs de listes`);
+    toast(`Reprise faite : ${n.art} articles, ${n.exe} matériels`); rer();
   }
 
   /* ---------- formulaire générique ---------- */
@@ -104,9 +104,9 @@ window.OUT2 = (() => {
     const ex = isNew ? [] : exOf(v.id);
     const cats = L('categorie').map(x => x.fr), fams = L('famille').map(x => x.fr), tvas = L('tva').map(x => x.fr), unis = L('unite').map(x => x.fr);
     const subOpts = (t, p, cur) => opt(Lsub(t, p).map(x => x.fr), cur, true);
-    sheet(`<h2>${isNew ? 'Nouvel article au catalogue' : esc(v.fr)}</h2><p class="mut">${isNew ? 'Le catalogue décrit ce qui existe ; les outils physiques (avec leur n° d\'étiquette) sont les exemplaires.' : esc(v.id) + (v.ancienne_ref ? ' · ancienne réf. ' + esc(v.ancienne_ref) : '') + ' · ' + ex.length + ' exemplaire' + (ex.length > 1 ? 's' : '')}</p>
+    sheet(`<h2>${isNew ? 'Nouvel article au catalogue' : esc(v.fr)}</h2><p class="mut">${isNew ? 'Le catalogue décrit ce qui existe ; les outils physiques (avec leur n° d\'étiquette) forment le matériel (onglet Matériel).' : esc(v.id) + (v.ancienne_ref ? ' · ancienne réf. ' + esc(v.ancienne_ref) : '') + ' · ' + ex.length + ' matériel' + (ex.length > 1 ? 's' : '') + ' (n° OT-…)'}</p>
       <fieldset ${ro ? 'disabled' : ''} style="border:0;padding:0;margin:0">
-      <div class="f2">${fld('a_type', 'Type', `<select id="a_type">${opt(TYPES, v.type)}</select>`)}${fld('a_suivi', 'Suivi', `<select id="a_suivi">${opt([['unite', 'À l\'unité (exemplaires)'], ['quantite', 'En quantité (stock)']], v.suivi)}</select>`)}</div>
+      <div class="f2">${fld('a_type', 'Type', `<select id="a_type">${opt(TYPES, v.type)}</select>`)}${fld('a_suivi', 'Suivi', `<select id="a_suivi">${opt([['unite', 'À l\'unité (matériel numéroté)'], ['quantite', 'En quantité (stock)']], v.suivi)}</select>`)}</div>
       <div class="f2">${fld('a_fr', 'Description FR *', inp('a_fr', v.fr), true)}${fld('a_en', 'Description EN', inp('a_en', v.en), true)}${fld('a_nl', 'Description NL', inp('a_nl', v.nl), true)}</div>
       <div class="f2">${fld('a_cat', 'Catégorie', `<select id="a_cat">${opt(cats, v.categorie, true)}</select>`)}${fld('a_scat', 'Sous-catégorie', `<select id="a_scat">${subOpts('sous_categorie', v.categorie, v.sous_categorie)}</select>`)}
         ${fld('a_fam', 'Famille métier', `<select id="a_fam">${opt(fams, v.famille, true)}</select>`)}${fld('a_sfam', 'Sous-famille', `<select id="a_sfam">${subOpts('sous_famille', v.famille, v.sous_famille)}</select>`)}</div>
@@ -118,12 +118,12 @@ window.OUT2 = (() => {
       <div class="f2">${fld('a_etal', 'Étalonnage requis', `<select id="a_etal">${opt([['0', 'Non'], ['1', 'Oui']], v.etal_requis ? '1' : '0')}</select>`)}${fld('a_etalm', 'Périodicité étalonnage (mois)', inp('a_etalm', v.etal_mois, 'number'))}
         ${fld('a_vca', 'Vérification VCA requise', `<select id="a_vca">${opt([['0', 'Non'], ['1', 'Oui']], v.vca_requise ? '1' : '0')}</select>`)}${fld('a_vcam', 'Périodicité VCA (mois)', inp('a_vcam', v.vca_mois, 'number'))}</div>
       <div class="f2">${fld('a_rem', 'Remarque', `<textarea id="a_rem" rows="2">${esc(v.remarque || '')}</textarea>`, true)}</div></fieldset>
-      ${!isNew && ex.length ? `<h3 style="margin-top:14px">Exemplaires</h3><div class="list">${ex.map(e => `<div class="item"><div class="cat">${esc(e.usage === 'Commun' ? 'COM' : 'IND')}</div><div><div class="t">${esc(e.id)}${e.num_serie ? ' · n° ' + esc(e.num_serie) : ''}</div><div class="mut">${esc(lieu(e.lieu_id)?.nom || 'sans lieu')} · ${esc(e.etat)}${holder(e) ? ' · ' + esc(holder(e)) : ''}${e.date_sortie ? ' · sorti le ' + fr(e.date_sortie) : ''}</div></div><button class="btn sec s" data-a2="exe" data-id="${esc(e.id)}">Ouvrir</button></div>`).join('')}</div>` : ''}
+      ${!isNew && ex.length ? `<h3 style="margin-top:14px">Matériel (n° OT-…)</h3><div class="list">${ex.map(e => `<div class="item"><div class="cat">${esc(e.usage === 'Commun' ? 'COM' : 'IND')}</div><div><div class="t">${esc(e.id)}${e.num_serie ? ' · n° ' + esc(e.num_serie) : ''}</div><div class="mut">${esc(lieu(e.lieu_id)?.nom || 'sans lieu')} · ${esc(e.etat)}${holder(e) ? ' · ' + esc(holder(e)) : ''}${e.date_sortie ? ' · sorti le ' + fr(e.date_sortie) : ''}</div></div><button class="btn sec s" data-a2="exe" data-id="${esc(e.id)}">Ouvrir</button></div>`).join('')}</div>` : ''}
       <div id="a_w"></div>
       <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:8px"><button class="btn sec" data-a2="x">${ro ? 'Fermer' : 'Annuler'}</button>
         ${!isNew && canEdit() ? `<button class="btn sec" data-a2="arch">${v.archive ? 'Désarchiver' : 'Archiver'}</button>` : ''}
         ${!isNew && canDel() && !ex.length ? '<button class="btn sec" data-a2="del" style="color:var(--bad)">Supprimer</button>' : ''}
-        ${!isNew && canEdit() && v.suivi === 'unite' ? '<button class="btn sec" data-a2="addex">+ Exemplaire</button>' : ''}${!isNew ? '<button class="btn sec" data-a2="etq">Étiquette</button>' : ''}${!isNew && v.suivi === 'quantite' && stockOn() ? '<button class="btn sec" data-a2="stk">Stock</button>' : ''}
+        ${!isNew && canEdit() && v.suivi === 'unite' ? '<button class="btn sec" data-a2="addex">+ Matériel</button>' : ''}${!isNew ? '<button class="btn sec" data-a2="etq">Étiquette</button>' : ''}${!isNew && v.suivi === 'quantite' && stockOn() ? '<button class="btn sec" data-a2="stk">Stock</button>' : ''}
         <span class="sp"></span>${ro ? '' : '<button class="btn" data-a2="save">Enregistrer</button>'}</div>`, true);
     const M = $('#modal');
     M.onchange = ev => { const t = ev.target;
@@ -136,7 +136,7 @@ window.OUT2 = (() => {
       if (k === 'x') return close();
       if (k === 'exe') { close(); return exeForm(D.EXE.find(e => e.id === b.dataset.id)); }
       if (k === 'addex') { close(); return exeForm(null, { article_id: v.id }); }
-      if (k === 'etq') { close(); return labelDialog(v.suivi === 'unite' && exOf(v.id).length && window.confirm('Imprimer une étiquette pour chacun des ' + exOf(v.id).filter(e => !e.date_sortie).length + ' exemplaires (OK), ou seulement l\'étiquette de l\'article (Annuler) ?') ? exOf(v.id).filter(e => !e.date_sortie).map(e => e.id) : [v.id]); }
+      if (k === 'etq') { close(); return labelDialog(v.suivi === 'unite' && exOf(v.id).length && window.confirm('Imprimer une étiquette pour chacun des ' + exOf(v.id).filter(e => !e.date_sortie).length + ' matériels numérotés (OK), ou seulement l\'étiquette de l\'article (Annuler) ?') ? exOf(v.id).filter(e => !e.date_sortie).map(e => e.id) : [v.id]); }
       if (k === 'stk') { close(); return stockSheet(v.id); }
       if (k === 'arch') { a.archive = !a.archive; a.modif = nowTs(); mirror(a); toast(a.archive ? 'Article archivé : il n\'est plus proposé' : 'Article réactivé'); close(); return rer(); }
       if (k === 'del') { if (exOf(a.id).length) return; if (!window.confirm(`Supprimer définitivement « ${a.fr} » du catalogue ?`)) return; D.ART.splice(D.ART.indexOf(a), 1); toast('Article supprimé'); close(); return rer(); }
@@ -148,7 +148,7 @@ window.OUT2 = (() => {
         if (o.etal_requis && !o.etal_mois) o.etal_mois = 12; if (o.vca_requise && !o.vca_mois) o.vca_mois = 12;
         const dup = D.ART.find(x => x !== a && !x.archive && x.fr.toLowerCase() === o.fr.toLowerCase() && (x.modele || '') === (o.modele || '') && (x.marque || '') === (o.marque || ''));
         if (dup && !b.dataset.force) { $('#a_w').innerHTML = `<div class="alert w">Un article identique existe déjà : ${esc(dup.id)} · ${esc(dup.fr)}. Cliquez encore sur Enregistrer pour créer quand même.</div>`; b.dataset.force = '1'; return; }
-        if (isNew) { const n = { id: nextId(D.ART, 'ART-', 6), ...o, archive: false, ancienne_ref: null, cree: nowTs(), modif: nowTs() }; D.ART.unshift(n); mirror(n); toast('Article ajouté : ' + n.id); close(); rer(); if (n.suivi === 'unite' && window.confirm('Créer tout de suite un exemplaire (outil physique) de cet article ?')) exeForm(null, { article_id: n.id }); return; }
+        if (isNew) { const n = { id: nextId(D.ART, 'ART-', 6), ...o, archive: false, ancienne_ref: null, cree: nowTs(), modif: nowTs() }; D.ART.unshift(n); mirror(n); toast('Article ajouté : ' + n.id); close(); rer(); if (n.suivi === 'unite' && window.confirm('Ajouter tout de suite ce matériel au parc (avec son n° OT-…) ?')) exeForm(null, { article_id: n.id }); return; }
         Object.assign(a, o, { modif: nowTs() }); mirror(a); toast('Article modifié'); close(); rer();
       }
     };
@@ -160,7 +160,7 @@ window.OUT2 = (() => {
     const v = e || { usage: 'Individuel', etat: 'Bon', origine: 'Neuf', date_entree: iso(TODAY), ...preset };
     const a = art(v.article_id); const etats = L('etat').map(x => x.fr); const motifs = L('motif').map(x => x.fr);
     const arts = D.ART.filter(x => x.suivi === 'unite' && (!x.archive || x.id === v.article_id)).sort((x, y) => x.fr.localeCompare(y.fr, 'fr'));
-    sheet(`<h2>${isNew ? 'Nouvel exemplaire' : esc(v.id) + ' · ' + esc(a?.fr || '?')}</h2><p class="mut">${isNew ? 'Un exemplaire = un outil physique, avec son propre n° d\'étiquette (OT-…).' : (holder(v) ? 'Attribué à ' + esc(holder(v)) + ' (écran « Par technicien »)' : v.usage === 'Commun' ? 'Outil commun empruntable' : 'Individuel, sans attribution active')}</p>
+    sheet(`<h2>${isNew ? 'Nouveau matériel' : esc(v.id) + ' · ' + esc(a?.fr || '?')}</h2><p class="mut">${isNew ? 'Un matériel = un outil physique, avec son propre n° d\'étiquette (OT-…).' : (holder(v) ? 'Attribué à ' + esc(holder(v)) + ' (écran « Par technicien »)' : v.usage === 'Commun' ? 'Outil commun empruntable' : 'Individuel, sans attribution active')}</p>
       <fieldset ${ro ? 'disabled' : ''} style="border:0;padding:0;margin:0">
       <div class="f2">${fld('e_art', 'Article (catalogue) *', `<select id="e_art" ${isNew ? '' : 'disabled'}>${opt(arts.map(x => [x.id, x.fr + (x.marque ? ' · ' + x.marque : '') + (x.modele ? ' ' + x.modele : '') + ' · ' + x.id]), v.article_id, true)}</select>`, true)}</div>
       <div class="f2">${fld('e_ns', 'N° de série', inp('e_ns', v.num_serie))}${fld('e_lieu', 'Lieu de stockage', `<select id="e_lieu">${opt(D.LST.filter(l => l.actif !== false || l.id === v.lieu_id).map(l => [l.id, l.nom]), v.lieu_id, true)}</select>`)}
@@ -168,18 +168,20 @@ window.OUT2 = (() => {
       <div class="f2">${fld('e_in', 'Date d\'entrée', inp('e_in', v.date_entree, 'date'))}${canPrix() ? fld('e_prix', 'Prix d\'achat HTVA (€)', inp('e_prix', v.prix_achat_htva, 'number')) + fld('e_tva', 'TVA (%)', `<select id="e_tva">${opt(['', ...L('tva').map(x => x.fr)], v.tva == null ? '' : String(+v.tva))}</select>`) : ''}${fld('e_gar', 'Fin de garantie', inp('e_gar', v.fin_garantie, 'date'))}</div>
       <div class="f2">${fld('e_etal', 'Dernier étalonnage', inp('e_etal', v.dernier_etal, 'date'))}${fld('e_vca', 'Dernière vérification VCA', inp('e_vca', v.dernier_vca, 'date'))}</div>
       <p class="mut" id="e_next">${a && a.etal_requis ? 'Prochain étalonnage = dernier + ' + (a.etal_mois || 12) + ' mois' + (v.dernier_etal ? ' → ' + fr(addMonths(v.dernier_etal, a.etal_mois || 12)) : '') + '. ' : ''}${a && a.vca_requise ? 'Prochaine VCA = dernière + ' + (a.vca_mois || 12) + ' mois' + (v.dernier_vca ? ' → ' + fr(addMonths(v.dernier_vca, a.vca_mois || 12)) : '') + '.' : ''}</p>
+      ${!isNew && window.OUT3 ? OUT3.exeExtra(v) : ''}
       <div class="f2">${fld('e_out', 'Date de sortie (rebut, perte…)', inp('e_out', v.date_sortie, 'date'))}${fld('e_motif', 'Motif de sortie', `<select id="e_motif">${opt(motifs, v.motif_sortie, true)}</select>`)}</div>
       <div class="f2">${fld('e_rem', 'Remarque', `<textarea id="e_rem" rows="2">${esc(v.remarque || '')}</textarea>`, true)}</div>
-      ${isNew ? `<div class="f2">${fld('e_n', 'Nombre d\'exemplaires identiques à créer', inp('e_n', 1, 'number', 'min="1" max="50"'))}</div>` : ''}</fieldset>
+      ${isNew ? `<div class="f2">${fld('e_n', 'Nombre de matériels identiques à créer', inp('e_n', 1, 'number', 'min="1" max="50"'))}</div>` : ''}</fieldset>
       <div id="e_w"></div>
       <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:8px"><button class="btn sec" data-e2="x">${ro ? 'Fermer' : 'Annuler'}</button>${!isNew && a ? '<button class="btn sec" data-e2="art">Voir l\'article</button><button class="btn sec" data-e2="etq">Étiquette</button>' : ''}
         ${!isNew && canDel() && !v.ancienne_affectation ? '<button class="btn sec" data-e2="del" style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span>${ro ? '' : '<button class="btn" data-e2="save">Enregistrer</button>'}</div>`, true);
     const M = $('#modal');
-    M.onclick = ev => { const b = ev.target.closest('[data-e2]'); if (!b) return; const k = b.dataset.e2;
+    M.onclick = ev => { const b3 = ev.target.closest('[data-o3]'); if (b3 && window.OUT3) return OUT3.click(b3, () => exeForm(D.EXE.find(x => x.id === e.id)));
+      const b = ev.target.closest('[data-e2]'); if (!b) return; const k = b.dataset.e2;
       if (k === 'x') return close();
       if (k === 'art') { close(); return artForm(a); }
       if (k === 'etq') { close(); return labelDialog([e.id]); }
-      if (k === 'del') { if (!window.confirm(`Supprimer définitivement l'exemplaire ${e.id} ? (Pour un outil cassé ou perdu, préférez une date de sortie avec un motif : l'historique reste.)`)) return; D.EXE.splice(D.EXE.indexOf(e), 1); const aa = art(e.article_id); if (aa) mirror(aa); toast('Exemplaire supprimé'); close(); return rer(); }
+      if (k === 'del') { if (!window.confirm(`Supprimer définitivement le matériel ${e.id} ? (Pour un outil cassé ou perdu, préférez une date de sortie avec un motif : l'historique reste.)`)) return; D.EXE.splice(D.EXE.indexOf(e), 1); const aa = art(e.article_id); if (aa) mirror(aa); toast('Matériel supprimé'); close(); return rer(); }
       if (k === 'save') {
         const o = { num_serie: val('e_ns'), lieu_id: val('e_lieu'), usage: val('e_usage'), etat: val('e_etat') || 'Bon', origine: val('e_orig'), date_entree: val('e_in'), fin_garantie: val('e_gar'), dernier_etal: val('e_etal'), dernier_vca: val('e_vca'), date_sortie: val('e_out'), motif_sortie: val('e_motif'), remarque: val('e_rem') };
         if (canPrix()) Object.assign(o, { prix_achat_htva: numv('e_prix'), tva: numv('e_tva') });
@@ -187,8 +189,8 @@ window.OUT2 = (() => {
         if (isNew) { const aid = val('e_art'); if (!aid) { $('#e_w').innerHTML = '<div class="alert bad">Choisissez l\'article du catalogue.</div>'; return; }
           const nb = Math.max(1, Math.min(50, parseInt(val('e_n')) || 1)), ids = [];
           for (let k2 = 0; k2 < nb; k2++) { const n = { id: nextId(D.EXE, 'OT-', 6), article_id: aid, ...o, num_serie: nb > 1 ? null : o.num_serie, ancienne_affectation: null, cree: nowTs(), modif: nowTs() }; D.EXE.unshift(n); ids.push(n.id); }
-          mirror(art(aid)); toast(nb > 1 ? `${nb} exemplaires créés : ${ids[ids.length - 1]} à ${ids[0]}` : 'Exemplaire créé : ' + ids[0]); close(); return rer(); }
-        Object.assign(e, o, { modif: nowTs() }); mirror(a); toast('Exemplaire modifié'); close(); rer();
+          mirror(art(aid)); toast(nb > 1 ? `${nb} matériels créés : ${ids[ids.length - 1]} à ${ids[0]}` : 'Matériel créé : ' + ids[0]); close(); return rer(); }
+        Object.assign(e, o, { modif: nowTs() }); mirror(a); toast('Matériel modifié'); close(); rer();
       }
     };
   }
@@ -203,16 +205,16 @@ window.OUT2 = (() => {
     const nA = D.ART.filter(a => !a.archive).length, nE = D.EXE.filter(e => !e.date_sortie).length;
     st.lastCodes = list.map(a => a.id);
     return `${migBanner()}<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Catalogue</h2><span class="sp"></span><button class="btn sec" data-o2="scan">Scanner</button>${canEdit() ? '<button class="btn" data-o2="artNew">+ Nouvel article</button>' : ''}</div>
-      <p class="mut">${nA} articles actifs · ${nE} exemplaires en service · le catalogue décrit ce qui existe, sans personne ni lieu ; un article « à l'unité » a un exemplaire par outil physique.</p>
-      <div class="filters"><input id="o2q" placeholder="Rechercher (FR, EN, NL, réf., marque, modèle, ART-…)" value="${esc(st.q)}">
+      <p class="mut">${nA} articles actifs · ${nE} matériels numérotés en service · le catalogue décrit ce qui existe, sans personne ni lieu ; chaque outil physique d'un article « à l'unité » est dans l'onglet Matériel.</p>
+      ${fBtn()}<div class="filters o2fil${st.fopen ? ' open' : ''}"><input id="o2q" placeholder="Rechercher (FR, EN, NL, réf., marque, modèle, ART-…)" value="${esc(st.q)}">
         <select id="o2type"><option value="">Tous les types</option>${opt(TYPES, st.type)}</select>
         <select id="o2cat"><option value="">Toutes catégories</option>${opt(cats.map(x => x.fr), st.cat)}</select>
         <select id="o2fam"><option value="">Toutes familles</option>${opt(fams.map(x => x.fr), st.fam)}</select>
         <select id="o2suivi"><option value="">Unité et quantité</option>${opt([['unite', 'À l\'unité'], ['quantite', 'En quantité']], st.suivi)}</select></div>
       <div class="row" style="gap:16px;margin-top:8px;flex-wrap:wrap"><label class="row" style="min-height:44px"><input type="checkbox" id="o2anom" ${st.anom ? 'checked' : ''} style="width:22px;height:22px"> Seulement les lignes à compléter</label><label class="row" style="min-height:44px"><input type="checkbox" id="o2arch" ${st.arch ? 'checked' : ''} style="width:22px;height:22px"> Afficher les archivés</label></div>
       <p class="mut">${list.length} résultat${list.length > 1 ? 's' : ''}</p>${selBar()}
-      <table class="stack"><thead><tr><th></th><th>Article</th><th>Classement</th><th>Famille</th><th>Type</th>${canPrix() ? '<th>Prix HTVA / TVAC</th>' : ''}<th>Exemplaires</th><th>Contrôles</th></tr></thead><tbody>
-      ${list.slice(0, st.lim).map(a => { const ex = exOf(a.id).filter(e => !e.date_sortie); return `<tr class="o2row" data-o2="art" data-id="${esc(a.id)}" style="cursor:pointer;${a.archive ? 'opacity:.5' : ''}">${ck(a.id)}<td><b>${esc(a.fr)}</b>${a.archive ? ' <span class="tag s-plan">archivé</span>' : ''}${isAnom(a) ? ' <span class="tag s-att">à compléter</span>' : ''}<div class="mut">${esc(a.id)}${a.marque || a.modele ? ' · ' + esc([a.marque, a.modele].filter(Boolean).join(' ')) : ''}${a.nl ? ' · NL : ' + esc(a.nl) : ''}</div></td>
+      <table class="stack o2tbl"><thead><tr><th></th><th>Article</th><th>Classement</th><th>Famille</th><th>Type</th>${canPrix() ? '<th>Prix HTVA / TVAC</th>' : ''}<th>Matériel</th><th>Contrôles</th></tr></thead><tbody>
+      ${list.slice(0, st.lim).map(a => { const ex = exOf(a.id).filter(e => !e.date_sortie); return `<tr class="o2row" data-o2="art" data-id="${esc(a.id)}" style="cursor:pointer;${a.archive ? 'opacity:.5' : ''}">${ck(a.id)}<td class="o2t"><b>${esc(a.fr)}</b>${a.archive ? ' <span class="tag s-plan">archivé</span>' : ''}${isAnom(a) ? ' <span class="tag s-att">à compléter</span>' : ''}<div class="mut">${esc(a.id)}${a.marque || a.modele ? ' · ' + esc([a.marque, a.modele].filter(Boolean).join(' ')) : ''}${a.nl ? ' · NL : ' + esc(a.nl) : ''}</div></td>
         <td>${esc(a.categorie || '—')}${a.sous_categorie ? '<div class="mut">› ' + esc(a.sous_categorie) + '</div>' : ''}</td><td>${esc(a.famille || '—')}${a.sous_famille ? '<div class="mut">› ' + esc(a.sous_famille) + '</div>' : ''}</td>
         <td>${esc(a.type)}<div class="mut">${a.suivi === 'unite' ? 'à l\'unité' : 'en quantité · ' + esc(a.unite || 'pc')}</div></td>${canPrix() ? `<td>${eur(a.prix_htva)}<div class="mut">${a.prix_htva == null ? '' : eur(tvac(a.prix_htva, a.tva)) + ' TVAC'}${a.fournisseur_id ? ' · ' + esc(fou(a.fournisseur_id)?.nom || '') : ''}</div></td>` : ''}
         <td>${a.suivi === 'unite' ? `<b>${ex.length}</b><div class="mut">${ex.filter(e => e.usage === 'Commun').length} commun · ${ex.filter(e => e.usage !== 'Commun').length} indiv.</div>` : stockOn() ? `<b>${fq(qTot(a.id))}</b> <span class="mut">${esc(a.unite || 'pc')} en stock</span>` : '<span class="mut">en quantité</span>'}</td>
@@ -228,17 +230,17 @@ window.OUT2 = (() => {
       && (!q || [e.id, e.num_serie, a.fr, a.marque, a.modele, holder(e)].join(' ').toLowerCase().includes(q)); });
     const late = D.EXE.filter(e => !e.date_sortie && [nextEtal(e), nextVca(e)].some(d => d && dleft(d) < 0)).length;
     st.lastCodes = list.map(e => e.id);
-    return `${migBanner()}<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Exemplaires</h2><span class="sp"></span><button class="btn sec" data-o2="scan">Scanner</button>${canEdit() ? '<button class="btn" data-o2="exeNew">+ Nouvel exemplaire</button>' : ''}</div>
+    return `${migBanner()}<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Matériel</h2><span class="sp"></span><button class="btn sec" data-o2="scan">Scanner</button>${canEdit() ? '<button class="btn" data-o2="exeNew">+ Nouveau matériel</button>' : ''}</div>
       <p class="mut">${D.EXE.filter(e => !e.date_sortie).length} outils en service · ${D.EXE.filter(e => e.date_sortie).length} sortis (rebut, perte…) · <b style="color:${late ? 'var(--bad)' : 'inherit'}">${late}</b> contrôle${late > 1 ? 's' : ''} dépassé${late > 1 ? 's' : ''}</p>
-      <div class="filters"><input id="o2eq" placeholder="Rechercher (OT-…, n° de série, outil, technicien)" value="${esc(st.eq)}">
+      ${fBtn()}<div class="filters o2fil${st.fopen ? ' open' : ''}"><input id="o2eq" placeholder="Rechercher (OT-…, n° de série, outil, technicien)" value="${esc(st.eq)}">
         <select id="o2elieu"><option value="">Tous les lieux</option>${opt([...D.LST.map(l => [l.id, l.nom]), ['-', 'Sans lieu']], st.elieu)}</select>
         <select id="o2eusage"><option value="">Individuel et commun</option>${opt(USAGES, st.eusage)}</select>
         <select id="o2eetat"><option value="">Tous</option>${opt([['service', 'En service'], ['sortis', 'Sortis'], ...L('etat').map(x => [x.fr, x.fr])], st.eetat)}</select></div>
       <p class="mut">${list.length} résultat${list.length > 1 ? 's' : ''}</p>${selBar()}
-      <table class="stack"><thead><tr><th></th><th>Exemplaire</th><th>Outil</th><th>Lieu</th><th>Usage / dotation</th><th>État</th><th>Étalonnage</th><th>VCA</th></tr></thead><tbody>
-      ${list.slice(0, st.elim).map(e => { const a = art(e.article_id) || {}; const h = holder(e); return `<tr data-o2="exe" data-id="${esc(e.id)}" style="cursor:pointer;${e.date_sortie ? 'opacity:.55' : ''}">${ck(e.id)}<td><b>${esc(e.id)}</b><div class="mut">${e.num_serie ? 'n° ' + esc(e.num_serie) : ''}</div></td>
+      <table class="stack o2tbl"><thead><tr><th></th><th>N°</th><th>Outil</th><th>Lieu</th><th>Usage / dotation</th><th>État</th><th>Étalonnage</th><th>VCA</th></tr></thead><tbody>
+      ${list.slice(0, st.elim).map(e => { const a = art(e.article_id) || {}; const h = holder(e); return `<tr data-o2="exe" data-id="${esc(e.id)}" style="cursor:pointer;${e.date_sortie ? 'opacity:.55' : ''}">${ck(e.id)}<td class="o2t"><b>${esc(e.id)}</b><div class="mut">${e.num_serie ? 'n° ' + esc(e.num_serie) : ''}</div></td>
         <td>${esc(a.fr || '?')}<div class="mut">${esc([a.marque, a.modele].filter(Boolean).join(' '))}</div></td><td>${esc(lieu(e.lieu_id)?.nom || '—')}</td>
-        <td>${esc(e.usage)}${h ? '<div class="mut">' + esc(h) + '</div>' : ''}</td><td>${e.date_sortie ? `<span class="tag s-plan">sorti · ${esc(e.motif_sortie || '')}</span>` : ['Bon'].includes(e.etat) ? esc(e.etat) : `<span class="tag s-retard">${esc(e.etat)}</span>`}</td>
+        <td>${esc(e.usage)}${h ? '<div class="mut">' + esc(h) + '</div>' : ''}</td><td>${e.date_sortie ? `<span class="tag s-plan">sorti · ${esc(e.motif_sortie || '')}</span>` : ['Bon'].includes(e.etat) ? esc(e.etat) : `<span class="tag s-retard">${esc(e.etat)}</span>`}${e.indispo ? `<div><span class="tag s-att">${esc(e.indispo)}</span></div>` : ''}${e.bloque ? '<div><span class="tag s-retard">bloqué</span></div>' : ''}</td>
         <td>${a.etal_requis ? (e.dernier_etal ? due(nextEtal(e), 'prochain') : '<span class="tag s-att">date à saisir</span>') : '<span class="mut">—</span>'}</td><td>${a.vca_requise ? (e.dernier_vca ? due(nextVca(e), 'prochaine') : '<span class="tag s-att">date à saisir</span>') : '<span class="mut">—</span>'}</td></tr>`; }).join('')}</tbody></table>
       ${list.length > st.elim ? `<button class="btn sec" data-o2="emore" style="margin-top:10px">Afficher 60 de plus (${list.length - st.elim} restants)</button>` : ''}</div>`;
   }
@@ -246,8 +248,8 @@ window.OUT2 = (() => {
   /* ---------- onglet Réglages ---------- */
   function tabReglages(oldListes) {
     if (!D.ready) return notReady() + (oldListes ? oldListes() : '');
-    const S = [['listes', 'Listes'], ['lieux', 'Lieux de stockage'], ['fou', 'Fournisseurs'], ['etq', 'Étiquettes et stock'], ['ancien', 'Listes de l\'ancien outillage']];
-    const body = st.reg === 'etq' ? regEtq() : st.reg === 'lieux' ? regLieux() : st.reg === 'fou' ? regFou() : st.reg === 'ancien' ? (oldListes ? oldListes() : '') : regListes();
+    const S = [['listes', 'Listes'], ['lieux', 'Lieux de stockage'], ['fou', 'Fournisseurs'], ['etq', 'Étiquettes et stock'], ...(window.OUT3 && OUT3.on() ? [['achats', 'Achats']] : []), ['ancien', 'Listes de l\'ancien outillage']];
+    const body = st.reg === 'achats' && window.OUT3 ? OUT3.regAchats() : st.reg === 'etq' ? regEtq() : st.reg === 'lieux' ? regLieux() : st.reg === 'fou' ? regFou() : st.reg === 'ancien' ? (oldListes ? oldListes() : '') : regListes();
     return `${migBanner()}<div class="card"><h2>Réglages de l'outillage</h2><p class="mut">${canReg() ? 'Vous pouvez modifier ces réglages.' : 'Lecture seule : les droits se règlent dans Paramètres › Profils et droits › Outillage › Réglages.'}</p>
       <div class="tabs" style="margin-top:8px">${S.map(([k, l]) => `<button data-o2="reg" data-k="${k}" class="${st.reg === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>${body}`;
   }
@@ -279,19 +281,19 @@ window.OUT2 = (() => {
     };
   }
   function regLieux() {
-    const ed = canReg(); const P = window.PERS ? PERS.all() : [];
+    const ed = canReg(); const P = window.PERS && PERS._dump ? PERS._dump() : [];
     return `<div class="card"><div class="row"><h3>Lieux de stockage</h3><span class="mut">${D.LST.length}</span><span class="sp"></span>${ed ? '<button class="btn sec s" data-o2="lsNew">+ Nouveau lieu</button>' : ''}</div>
-      ${(st.lastCodes = D.LST.map(l => l.id), selBar())}<table class="stack" style="margin-top:8px"><thead><tr><th></th><th>Lieu</th><th>Type</th><th>Bâtiment · local</th><th>Responsable</th><th>Exemplaires</th></tr></thead><tbody>${D.LST.map(l => `<tr ${ed ? `data-o2="lsEdit" data-id="${esc(l.id)}" style="cursor:pointer;${l.actif === false ? 'opacity:.5' : ''}"` : ''}>${ck(l.id)}<td><b>${esc(l.nom)}</b><div class="mut">${esc(l.id)}</div></td><td>${esc(l.type || '—')}</td><td>${esc([l.batiment, l.local].filter(Boolean).join(' · ') || '—')}</td><td>${esc((P.find(p => p.id === l.responsable_id) || {}).aff || '—')}</td><td>${D.EXE.filter(e => e.lieu_id === l.id && !e.date_sortie).length}</td></tr>`).join('')}</tbody></table></div>`;
+      ${(st.lastCodes = D.LST.map(l => l.id), selBar())}<table class="stack" style="margin-top:8px"><thead><tr><th></th><th>Lieu</th><th>Type</th><th>Bâtiment · local</th><th>Responsable</th><th>Matériel</th></tr></thead><tbody>${D.LST.map(l => `<tr ${ed ? `data-o2="lsEdit" data-id="${esc(l.id)}" style="cursor:pointer;${l.actif === false ? 'opacity:.5' : ''}"` : ''}>${ck(l.id)}<td><b>${esc(l.nom)}</b><div class="mut">${esc(l.id)}</div></td><td>${esc(l.type || '—')}</td><td>${esc([l.batiment, l.local].filter(Boolean).join(' · ') || '—')}</td><td>${esc((P.find(p => p.id === l.responsable_id) || {}).aff || '—')}</td><td>${D.EXE.filter(e => e.lieu_id === l.id && !e.date_sortie).length}</td></tr>`).join('')}</tbody></table></div>`;
   }
   function lieuForm(x) {
-    if (!canReg()) return; const isNew = !x; const v = x || { actif: true }; const P = (window.PERS ? PERS.all() : []).filter(p => p.actif !== false).sort((a, b) => (a.aff || '').localeCompare(b.aff || '', 'fr'));
+    if (!canReg()) return; const isNew = !x; const v = x || { actif: true }; const P = (window.PERS && PERS._dump ? PERS._dump() : []).filter(p => p.actif !== false).sort((a, b) => (a.aff || '').localeCompare(b.aff || '', 'fr'));
     sheet(`<h2>${isNew ? 'Nouveau lieu de stockage' : esc(v.nom)}</h2><div class="f2">${fld('s_nom', 'Nom *', inp('s_nom', v.nom), true)}${fld('s_type', 'Type', `<select id="s_type">${opt(LTYPES_LIEU, v.type, true)}</select>`)}${fld('s_bat', 'Bâtiment', inp('s_bat', v.batiment))}${fld('s_loc', 'Local', inp('s_loc', v.local))}
       ${fld('s_resp', 'Responsable', `<select id="s_resp">${opt(P.map(p => [p.id, p.aff]), v.responsable_id, true)}</select>`)}${isNew ? '' : fld('s_act', 'Actif', `<select id="s_act">${opt([['1', 'Oui'], ['0', 'Non']], v.actif === false ? '0' : '1')}</select>`)}${fld('s_rem', 'Remarque', `<textarea id="s_rem" rows="2">${esc(v.remarque || '')}</textarea>`, true)}</div>
       <div id="s_w"></div><div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" data-s2="x">Annuler</button>${isNew ? '' : '<button class="btn sec" data-s2="etq">Étiquette</button>'}${!isNew && lv('o_list') >= 3 ? '<button class="btn sec" data-s2="del" style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" data-s2="save">Enregistrer</button></div>`);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-s2]'); if (!b) return; const k = b.dataset.s2;
       if (k === 'x') return close();
       if (k === 'etq') { close(); return labelDialog([x.id]); }
-      if (k === 'del') { const n = D.EXE.filter(e => e.lieu_id === x.id).length; if (n) { $('#s_w').innerHTML = `<div class="alert w">${n} exemplaire${n > 1 ? 's' : ''} y ${n > 1 ? 'sont rangés' : 'est rangé'} : passez le lieu en « Actif : Non » ou déplacez-les.</div>`; return; } D.LST.splice(D.LST.indexOf(x), 1); toast('Lieu supprimé'); close(); return rer(); }
+      if (k === 'del') { const n = D.EXE.filter(e => e.lieu_id === x.id).length; if (n) { $('#s_w').innerHTML = `<div class="alert w">${n} matériel${n > 1 ? 's' : ''} y ${n > 1 ? 'sont rangés' : 'est rangé'} : passez le lieu en « Actif : Non » ou déplacez-les.</div>`; return; } D.LST.splice(D.LST.indexOf(x), 1); toast('Lieu supprimé'); close(); return rer(); }
       if (k === 'save') { const o = { nom: val('s_nom'), type: val('s_type'), batiment: val('s_bat'), local: val('s_loc'), responsable_id: val('s_resp'), remarque: val('s_rem'), actif: isNew ? true : val('s_act') !== '0' }; if (!o.nom) { $('#s_w').innerHTML = '<div class="alert bad">Le nom est obligatoire.</div>'; return; }
         if (isNew) { D.LST.push({ id: nextId(D.LST, 'LS-', 4), ...o }); toast('Lieu ajouté'); } else { Object.assign(x, o); toast('Lieu modifié'); } close(); rer(); }
     };
@@ -395,8 +397,8 @@ window.OUT2 = (() => {
   /* ---------- onglet Stock ---------- */
   function tabStock() {
     if (!stockOn()) return initBanner();
-    const SV = [['stock', 'Stock par lieu'], ['journal', 'Journal'], ...(canInv() ? [['inv', 'Inventaire']] : [])];
-    const body = st.sv === 'journal' ? viewJournal() : st.sv === 'inv' && canInv() ? viewInv() : viewStock();
+    const SV = [['stock', 'Stock par lieu'], ['journal', 'Journal'], ...(canInv() ? [['inv', 'Inventaire']] : []), ...(window.OUT3 && OUT3.on() ? [['besoin', 'Besoin à 8 semaines']] : [])];
+    const body = st.sv === 'besoin' && window.OUT3 && OUT3.on() ? OUT3.viewBesoin() : st.sv === 'journal' ? viewJournal() : st.sv === 'inv' && canInv() ? viewInv() : viewStock();
     return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px"><h2>Stock</h2><span class="sp"></span><button class="btn sec" data-o2="scan">Scanner</button>${canStk() ? '<button class="btn sec" data-o2="mvIn">+ Entrée</button><button class="btn sec" data-o2="mvOut">− Sortie</button><button class="btn sec" data-o2="trf">Transfert</button>' : ''}</div>
       <div class="tabs" style="margin-top:8px">${SV.map(([k, l]) => `<button data-o2="sv" data-k="${k}" class="${st.sv === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>${body}`;
   }
@@ -414,11 +416,11 @@ window.OUT2 = (() => {
     st.lastCodes = [...new Set(list.map(r => r.a.id))];
     const n30 = D.MVT.filter(m => dleft(String(m.at).slice(0, 10)) >= -30).length;
     return `<div class="grid"><div class="kpi"><b>${arts.length}</b><span>articles suivis en quantité</span></div><div class="kpi"><b style="color:${bas ? 'var(--bad)' : 'inherit'}">${bas}</b><span>sous le seuil ou négatifs</span></div>${canPrix() ? `<div class="kpi"><b>${eur(Math.round(val * 100) / 100)}</b><span>valeur du stock HTVA (prix moyen pondéré)</span></div>` : ''}<div class="kpi"><b>${n30}</b><span>mouvements sur 30 jours</span></div></div>
-      <div class="card"><div class="filters"><input id="o2sq" placeholder="Rechercher (article, réf., emplacement, ART-…)" value="${esc(st.sq)}"><select id="o2slieu"><option value="">Tous les lieux</option>${opt(D.LST.map(l => [l.id, l.nom]), st.slieu)}</select></div>
+      <div class="card">${fBtn()}<div class="filters o2fil${st.fopen ? ' open' : ''}"><input id="o2sq" placeholder="Rechercher (article, réf., emplacement, ART-…)" value="${esc(st.sq)}"><select id="o2slieu"><option value="">Tous les lieux</option>${opt(D.LST.map(l => [l.id, l.nom]), st.slieu)}</select></div>
       <label class="row" style="min-height:44px;margin-top:6px"><input type="checkbox" id="o2sbas" ${st.sbas ? 'checked' : ''} style="width:22px;height:22px"> Seulement sous le seuil</label>
       ${selBar()}
-      <table class="stack"><thead><tr><th></th><th>Article</th><th>Lieu · emplacement</th><th>Stock</th><th>Mini / cible</th>${canPrix() ? '<th>Prix moyen · valeur</th>' : ''}<th>État</th></tr></thead><tbody>
-      ${list.slice(0, st.slim).map(r => `<tr data-o2="stk" data-id="${esc(r.a.id)}" style="cursor:pointer">${ck(r.a.id)}<td><b>${esc(r.a.fr)}</b><div class="mut">${esc(r.a.id)}${r.a.ancienne_ref ? ' · ' + esc(r.a.ancienne_ref) : ''}</div></td>
+      <table class="stack o2tbl"><thead><tr><th></th><th>Article</th><th>Lieu · emplacement</th><th>Stock</th><th>Mini / cible</th>${canPrix() ? '<th>Prix moyen · valeur</th>' : ''}<th>État</th></tr></thead><tbody>
+      ${list.slice(0, st.slim).map(r => `<tr data-o2="stk" data-id="${esc(r.a.id)}" style="cursor:pointer">${ck(r.a.id)}<td class="o2t"><b>${esc(r.a.fr)}</b><div class="mut">${esc(r.a.id)}${r.a.ancienne_ref ? ' · ' + esc(r.a.ancienne_ref) : ''}</div></td>
         <td>${esc(lieu(r.l)?.nom || (r.l ? r.l : '—'))}${r.s?.emplacement ? '<div class="mut">' + esc(r.s.emplacement) + '</div>' : ''}</td><td><b>${fq(r.qty)}</b> <span class="mut">${esc(r.a.unite || 'pc')}</span></td>
         <td>${r.s && (r.s.mini != null || r.s.cible != null) ? `${r.s.mini != null ? fq(r.s.mini) : '—'} / ${r.s.cible != null ? fq(r.s.cible) : '—'}` : '<span class="mut">—</span>'}</td>
         ${canPrix() ? `<td>${r.p == null ? '<span class="mut">—</span>' : eur(Math.round(r.p * 100) / 100) + '<div class="mut">' + eur(Math.round(Math.max(0, r.qty) * r.p * 100) / 100) + '</div>'}</td>` : ''}
@@ -505,10 +507,10 @@ window.OUT2 = (() => {
   }
   function viewJournal() {
     const list = jList(), types = [...new Set(D.MVT.map(m => m.type))].sort();
-    return `<div class="card"><div class="filters"><input id="o2jq" placeholder="Rechercher (article, lien, personne)" value="${esc(st.jq)}"><select id="o2jl"><option value="">Tous les lieux</option>${opt(D.LST.map(l => [l.id, l.nom]), st.jl)}</select>
+    return `<div class="card">${fBtn()}<div class="filters o2fil${st.fopen ? ' open' : ''}"><input id="o2jq" placeholder="Rechercher (article, lien, personne)" value="${esc(st.jq)}"><select id="o2jl"><option value="">Tous les lieux</option>${opt(D.LST.map(l => [l.id, l.nom]), st.jl)}</select>
       <select id="o2jt"><option value="">Tous les types</option>${opt([['in', 'Toutes les entrées'], ['out', 'Toutes les sorties'], ...types.map(t => [t, t])], st.jt)}</select><select id="o2jp">${opt([['30', '30 derniers jours'], ['90', '90 derniers jours'], ['365', '12 derniers mois'], ['all', 'Tout']], st.jp)}</select></div>
       <div class="row" style="margin-top:8px"><span class="mut">${list.length} mouvement${list.length > 1 ? 's' : ''}</span><span class="sp"></span><button class="btn sec s" data-o2="csv">Exporter (CSV)</button></div>
-      <table class="stack"><thead><tr><th>Date</th><th>Article</th><th>Lieu</th><th>Type</th><th>Quantité</th>${canPrix() ? '<th>Prix · total HTVA</th>' : ''}<th>Lien · par</th></tr></thead><tbody>
+      <table class="stack o2tbl"><thead><tr><th>Date</th><th>Article</th><th>Lieu</th><th>Type</th><th>Quantité</th>${canPrix() ? '<th>Prix · total HTVA</th>' : ''}<th>Lien · par</th></tr></thead><tbody>
       ${list.slice(0, st.jlim).map(m => { const a = art(m.article_id) || {}; return `<tr data-o2="mv" data-id="${esc(m.id)}" style="cursor:pointer"><td>${fr(String(m.at).slice(0, 10))}<div class="mut">${String(m.at).slice(11, 16)}</div></td><td>${esc(a.fr || m.article_id)}<div class="mut">${esc(a.ancienne_ref || a.id || '')}</div></td><td>${esc(lieu(m.lieu_id)?.nom || '—')}</td><td>${esc(m.type)}</td>
         <td style="color:${m.qte < 0 ? 'var(--bad)' : 'var(--ok)'};font-weight:600">${m.qte > 0 ? '+' : ''}${fq(m.qte)} <span class="mut">${esc(a.unite || '')}</span></td>${canPrix() ? `<td>${m.prix_htva == null ? '<span class="mut">—</span>' : eur(m.prix_htva) + '<div class="mut">' + eur(Math.round(Math.abs(m.qte) * m.prix_htva * 100) / 100) + '</div>'}</td>` : ''}
         <td>${esc(m.lien || '—')}<div class="mut">${esc(m.par || '')}</div></td></tr>`; }).join('')}</tbody></table>
@@ -689,9 +691,9 @@ window.OUT2 = (() => {
   function openCode(code) {
     code = parseCode(code); if (!code) return toast('Code non reconnu');
     const goT = name => { if (C.goStock) C.goStock(); if (window.OUT && OUT.goTab) OUT.goTab(name); };
-    if (/^OT-/.test(code)) { const e = D.EXE.find(x => x.id === code); if (!e) return toast('Exemplaire inconnu : ' + code); goT('Exemplaires'); return exeForm(e); }
+    if (/^OT-/.test(code)) { const e = D.EXE.find(x => x.id === code); if (!e) return toast('Matériel inconnu : ' + code); goT('Matériel'); return exeForm(e); }
     if (/^ART-/.test(code)) { const a = art(code); if (!a) return toast('Article inconnu : ' + code); if (a.suivi === 'quantite' && stockOn()) { goT('Stock'); return stockSheet(a.id); } goT('Catalogue'); return artForm(a); }
-    if (/^LS-/.test(code)) { const l = lieu(code); if (!l) return toast('Lieu inconnu : ' + code); if (stockOn()) { st.slieu = l.id; st.sv = 'stock'; goT('Stock'); } else { st.elieu = l.id; goT('Exemplaires'); } return toast('Lieu : ' + l.nom); }
+    if (/^LS-/.test(code)) { const l = lieu(code); if (!l) return toast('Lieu inconnu : ' + code); if (stockOn()) { st.slieu = l.id; st.sv = 'stock'; goT('Stock'); } else { st.elieu = l.id; goT('Matériel'); } return toast('Lieu : ' + l.nom); }
   }
 
   /* ---------- réglages : étiquettes et stock ---------- */
@@ -705,12 +707,15 @@ window.OUT2 = (() => {
       ${ed ? '<div class="row"><span class="sp"></span><button class="btn" data-o2="regEtqOk">Enregistrer</button></div>' : ''}`;
   }
 
+  const fBtn = () => `<button class="btn sec s o2fbtn" data-o2="ftog" aria-expanded="${st.fopen ? 'true' : 'false'}">${st.fopen ? 'Masquer les filtres' : 'Filtres et recherche'}</button>`;
+  /* accès interne pour outil3.js */
+  function _x() { return { D, st, sheet, close, opt, fld, inp, val, numv, art, lieu, fou, exOf, addMvt, qTot, qAt, stockMap, pmpAll, pmpOf, seuil, qArts, nextId, nowTs, eur, num2, tvac, fq, r3, dleft, addMonths, nextEtal, nextVca, holder, canPrix, canEdit, canStk, canReg, exeForm, artForm, stockSheet, mvtForm, labelDialog, scan, mirror, rer, meName, OP, setOP, stockOn }; }
   /* ---------- bannières ---------- */
   function notReady() { return `<div class="card"><div class="alert w"><b>Nouveau catalogue pas encore installé.</b> Exécutez le script SQL « 25_outillage_socle.sql » dans Supabase (SQL Editor), puis rechargez l'application.</div></div>`; }
   function migBanner() {
     if (!D.ready || D.ART.length) return '';
     const O = OLD(); const n = (O.CAT || []).length;
-    return `<div class="card"><div class="alert w"><b>Le nouveau catalogue est vide.</b> ${C.isAdmin() ? `Reprenez les données de l'ancien outillage : ${n} outils du catalogue, les outils communs, les attributions actives (un exemplaire par outil attribué), les EPC et les consommables. Rien n'est supprimé dans l'ancien outillage.<div style="margin-top:10px"><button class="btn" data-o2="mig">Reprendre les données de l'ancien outillage</button></div>` : 'Un administrateur doit faire la reprise des données de l\'ancien outillage.'}</div></div>`;
+    return `<div class="card"><div class="alert w"><b>Le nouveau catalogue est vide.</b> ${C.isAdmin() ? `Reprenez les données de l'ancien outillage : ${n} outils du catalogue, les outils communs, les attributions actives (un matériel numéroté par outil attribué), les EPC et les consommables. Rien n'est supprimé dans l'ancien outillage.<div style="margin-top:10px"><button class="btn" data-o2="mig">Reprendre les données de l'ancien outillage</button></div>` : 'Un administrateur doit faire la reprise des données de l\'ancien outillage.'}</div></div>`;
   }
 
   /* ---------- événements ---------- */
@@ -732,6 +737,7 @@ window.OUT2 = (() => {
       exeNew: () => exeForm(null), exe: () => exeForm(D.EXE.find(e => e.id === id)), emore: () => { st.elim += 60; rer(); },
       reg: () => { st.reg = b.dataset.k; rer(); }, lNew: () => listForm(null, b.dataset.t, b.dataset.p), lEdit: () => listForm(D.LIS.find(x => x.id === id)),
       lsNew: () => lieuForm(null), lsEdit: () => lieuForm(D.LST.find(x => x.id === id)), fNew: () => fouForm(null), fEdit: () => fouForm(D.FOU.find(x => x.id === id)),
+      ftog: () => { st.fopen = !st.fopen; rer(); },
       ck: () => { st.sel.has(id) ? st.sel.delete(id) : st.sel.add(id); refreshSel(); },
       selAll: () => { st.lastCodes.forEach(c => st.sel.add(c)); refreshSel(); }, selClr: () => { st.sel.clear(); refreshSel(); }, selEtq: () => labelDialog([...st.sel]),
       scan: () => scan(openCode), initStk: () => { if (window.confirm('Initialiser le stock à partir des consommables actuels ?')) initStock(); },
@@ -746,7 +752,7 @@ window.OUT2 = (() => {
   }
   const anomCount = () => D.ready ? D.ART.filter(a => !a.archive && isAnom(a)).length : 0;
 
-  return { stockReady, stockOn, tabStock, initBanner, consList, take, scan, openCode, refOf, labelDialog, _code128: code128, _build: buildLabels,
+  return { _x, stockReady, stockOn, tabStock, initBanner, consList, take, scan, openCode, refOf, labelDialog, _code128: code128, _build: buildLabels,
     init, ready, tabCatalogue, tabExemplaires, tabReglages, bind, click, artForm, exeForm, anomCount, mirror, setAnom: v => { st.anom = v; },
     _dump: () => D, _st: st, _migrate: migrate };
 })();

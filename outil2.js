@@ -7,7 +7,7 @@ window.OUT2 = (() => {
   let C, $, esc, fr, iso, TODAY, toast;
   let D = { ready: false, stock: false, LIS: [], LST: [], FOU: [], ART: [], EXE: [], MVT: [], SEU: [], PAR: {} };
   let keyOn = false;
-  const st = { q: '', type: '', cat: '', fam: '', suivi: '', arch: false, anom: false, lim: 60, eq: '', elieu: '', eusage: '', eetat: '', eart: '', elim: 60, reg: 'listes',
+  const st = { q: '', type: '', cat: '', fam: '', suivi: '', arch: false, anom: false, lim: 60, eq: '', elieu: '', eusage: '', eetat: '', eart: '', elim: 60, reg: '',
     sv: 'stock', sq: '', slieu: '', sbas: false, slim: 60, jq: '', jl: '', jt: '', jp: '30', jlim: 100, invL: '', invC: {}, invX: [], invM: '', sel: new Set(), lastCodes: [] };
   const TYPES = ['Outil', 'Appareil de mesure', 'EPI', 'EPC', 'Consommable', 'Pièce de rechange'];
   const USAGES = ['Individuel', 'Commun'];
@@ -248,10 +248,27 @@ window.OUT2 = (() => {
   /* ---------- onglet Réglages ---------- */
   function tabReglages(oldListes) {
     if (!D.ready) return notReady() + (oldListes ? oldListes() : '');
-    const S = [['listes', 'Listes'], ['lieux', 'Lieux de stockage'], ['fou', 'Fournisseurs'], ['etq', 'Étiquettes et stock'], ...(window.OUT3 && OUT3.on() ? [['achats', 'Achats']] : []), ['ancien', 'Listes de l\'ancien outillage']];
-    const body = st.reg === 'achats' && window.OUT3 ? OUT3.regAchats() : st.reg === 'etq' ? regEtq() : st.reg === 'lieux' ? regLieux() : st.reg === 'fou' ? regFou() : st.reg === 'ancien' ? (oldListes ? oldListes() : '') : regListes();
-    return `${migBanner()}<div class="card"><h2>Réglages de l'outillage</h2><p class="mut">${canReg() ? 'Vous pouvez modifier ces réglages.' : 'Lecture seule : les droits se règlent dans Paramètres › Profils et droits › Outillage › Réglages.'}</p>
-      <div class="tabs" style="margin-top:8px">${S.map(([k, l]) => `<button data-o2="reg" data-k="${k}" class="${st.reg === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>${body}`;
+    const o = OP(), ach = window.OUT3 && OUT3.on(), ann = window.OUTR && (o.anneaux || {}).on !== false;
+    const T = [
+      ['listes', '🗂️', 'Listes', `${D.LIS.filter(l => l.actif !== false).length} valeurs`, 'Catégories, familles, états, unités, TVA, motifs de sortie'],
+      ['lieux', '🏬', 'Lieux de stockage', `${D.LST.filter(l => l.actif !== false).length} lieux actifs`, 'Magasins, ateliers, camionnettes, armoires, responsables'],
+      ['fou', '🚚', 'Fournisseurs', `${D.FOU.filter(f => f.actif !== false).length} fournisseurs`, 'Coordonnées, n° client, délai de livraison'],
+      ...(window.OUTR ? [['anneaux', '⭕', 'Anneaux de choix', ann ? 'Activés' : 'Désactivés', 'Anneau par champ, couleur, icône et ordre des choix']] : []),
+      ['etq', '🏷️', 'Étiquettes', (FMT[o.fmt] || FMT['a4-3x8']).l.split(' (')[0], 'Format par défaut, ligne d\'en-tête'],
+      ...(stockReady() ? [['stock', '📦', 'Stock', o.lieuDefaut ? 'Lieu par défaut : ' + (lieu(o.lieuDefaut)?.nom || '—') : 'Pas de lieu par défaut', 'Lieu utilisé pour les sorties des interventions et des rondes']] : []),
+      ...(ach ? [['achats', '🛒', 'Achats', '2e validation au-delà de ' + eur(o.seuil2 ?? 500), 'Règles de validation des demandes d\'achat']] : []),
+      ['ancien', '📁', 'Anciennes listes', 'Ancien outillage', 'Métiers, lieux et listes de l\'ancien outillage']];
+    const head = `${migBanner()}`;
+    if (!st.reg || !T.some(t => t[0] === st.reg)) {
+      st.reg = '';
+      return `${head}<div class="card"><h2>Réglages de l'outillage</h2><p class="mut">${canReg() ? 'Choisissez ce que vous voulez régler.' : 'Lecture seule : les droits se règlent dans Paramètres › Profils et droits › Outillage › Réglages.'}</p></div>
+        <div class="o4tiles">${T.map(([k, ic, t, sub, d]) => `<button type="button" class="o4tile" data-o2="reg" data-k="${k}"><span class="o4ti" aria-hidden="true">${ic}</span><b>${esc(t)}</b><span class="o4ts">${esc(sub)}</span><span class="mut">${esc(d)}</span></button>`).join('')}</div>`;
+    }
+    const cur = T.find(t => t[0] === st.reg);
+    const body = st.reg === 'achats' ? OUT3.regAchats() : st.reg === 'anneaux' ? OUTR.regAnneaux() : st.reg === 'etq' ? regEtq('etq') : st.reg === 'stock' ? regEtq('stock') : st.reg === 'lieux' ? regLieux() : st.reg === 'fou' ? regFou() : st.reg === 'ancien' ? (oldListes ? oldListes() : '') : regListes();
+    return `${head}<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn sec s" data-o2="reg" data-k="">← Réglages</button><h2 style="margin:0">${cur[1]} ${esc(cur[2])}</h2><span class="sp"></span>
+      <div class="tabs o4mini" style="margin:0">${T.map(([k, ic, t]) => `<button data-o2="reg" data-k="${k}" class="${st.reg === k ? 'on' : ''}" title="${esc(t)}" aria-label="${esc(t)}">${ic}</button>`).join('')}</div></div>
+      ${canReg() ? '' : '<p class="mut">Lecture seule : les droits se règlent dans Paramètres › Profils et droits › Outillage › Réglages.</p>'}</div>${body}`;
   }
   function regListes() {
     const ed = canReg();
@@ -697,12 +714,12 @@ window.OUT2 = (() => {
   }
 
   /* ---------- réglages : étiquettes et stock ---------- */
-  function regEtq() {
+  function regEtq(part) {
     const ed = canReg(), o = OP();
-    return `<div class="card"><h3>Étiquettes</h3><div class="f2">${fld('rg_fmt', 'Format par défaut', `<select id="rg_fmt" ${ed ? '' : 'disabled'}>${opt(Object.entries(FMT).map(([k, f]) => [k, f.l]), FMT[o.fmt] ? o.fmt : 'a4-3x8')}</select>`, true)}
+    return `${part === 'stock' ? '' : `<div class="card"><h3>Étiquettes</h3><div class="f2">${fld('rg_fmt', 'Format par défaut', `<select id="rg_fmt" ${ed ? '' : 'disabled'}>${opt(Object.entries(FMT).map(([k, f]) => [k, f.l]), FMT[o.fmt] ? o.fmt : 'a4-3x8')}</select>`, true)}
       ${fld('rg_logo', 'Ligne d\'en-tête', `<select id="rg_logo" ${ed ? '' : 'disabled'}>${opt([['1', 'Oui'], ['0', 'Non']], o.logo === false ? '0' : '1')}</select>`)}${fld('rg_logot', 'Texte de l\'en-tête', `<input id="rg_logot" value="${esc(o.logoTxt || 'CHU Brugmann – Régie technique')}" ${ed ? '' : 'disabled'}>`)}</div>
-      <p class="mut">Le QR code contient le lien ${esc(qrUrl('OT-000123'))} : scanné avec l'appareil photo d'un téléphone, il ouvre la fiche (connexion demandée si besoin). Le code-barres contient seulement le code.</p></div>
-      ${stockReady() ? `<div class="card"><h3>Stock</h3><div class="f2">${fld('rg_lieu', 'Lieu par défaut (sorties depuis une intervention ou une ronde)', `<select id="rg_lieu" ${ed ? '' : 'disabled'}>${opt(D.LST.filter(l => l.actif !== false).map(l => [l.id, l.nom]), o.lieuDefaut, true)}</select>`, true)}</div>
+      <p class="mut">Le QR code contient le lien ${esc(qrUrl('OT-000123'))} : scanné avec l'appareil photo d'un téléphone, il ouvre la fiche (connexion demandée si besoin). Le code-barres contient seulement le code.</p></div>`}
+      ${stockReady() && part === 'stock' ? `<div class="card"><h3>Stock</h3><div class="f2">${fld('rg_lieu', 'Lieu par défaut (sorties depuis une intervention ou une ronde)', `<select id="rg_lieu" ${ed ? '' : 'disabled'}>${opt(D.LST.filter(l => l.actif !== false).map(l => [l.id, l.nom]), o.lieuDefaut, true)}</select>`, true)}</div>
       <p class="mut">${o.initStock ? 'Stock initialisé le ' + fr(o.initStock) + '.' : 'Stock pas encore initialisé (onglet Stock).'} Si le lieu par défaut n'a pas assez de stock, la sortie se fait dans le lieu qui en a le plus.</p></div>` : ''}
       ${ed ? '<div class="row"><span class="sp"></span><button class="btn" data-o2="regEtqOk">Enregistrer</button></div>' : ''}`;
   }
@@ -720,6 +737,7 @@ window.OUT2 = (() => {
 
   /* ---------- événements ---------- */
   function bind() {
+    if (window.OUTR && st.reg === 'anneaux') OUTR.bind();
     const on = (id, fn, ev = 'onchange') => { const e = $('#' + id); if (e) e[ev] = () => { fn(e); rer(); }; };
     on('o2q', e => { st.q = e.value; st.lim = 60; }); on('o2type', e => st.type = e.value); on('o2cat', e => st.cat = e.value); on('o2fam', e => st.fam = e.value); on('o2suivi', e => st.suivi = e.value); on('o2anom', e => st.anom = e.checked); on('o2arch', e => st.arch = e.checked);
     on('o2sq', e => { st.sq = e.value; st.slim = 60; }); on('o2slieu', e => st.slieu = e.value); on('o2sbas', e => st.sbas = e.checked);
@@ -732,6 +750,7 @@ window.OUT2 = (() => {
   }
   function click(b) {
     const k = b.dataset.o2, id = b.dataset.id;
+    if (/^o4/.test(k) && window.OUTR && OUTR.click(k, b)) return;
     const A = {
       artNew: () => artForm(null), art: () => artForm(art(id)), more: () => { st.lim += 60; rer(); },
       exeNew: () => exeForm(null), exe: () => exeForm(D.EXE.find(e => e.id === id)), emore: () => { st.elim += 60; rer(); },
@@ -745,7 +764,7 @@ window.OUT2 = (() => {
       mvIn: () => mvtForm('in', st.slieu ? { lieu_id: st.slieu } : {}), mvOut: () => mvtForm('out', st.slieu ? { lieu_id: st.slieu } : {}), trf: () => transferForm({}),
       invOk: invValidate, invClr: () => { st.invC = {}; rer(); },
       scanInv: () => scan(c => { const a = /^ART-/.test(c) ? art(c) : null; if (!a || a.suivi !== 'quantite') return toast('Ce code n\'est pas un article suivi en quantité : ' + c); if (!invRows().some(r => r.a.id === a.id)) st.invX.push(a.id); rer(); setTimeout(() => { const i = document.querySelector(`[data-inv="${a.id}"]`); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } }, 50); }, 'Scanner un article du lieu'),
-      regEtqOk: () => { if (!canReg()) return; setOP({ fmt: val('rg_fmt'), logo: val('rg_logo') === '1', logoTxt: val('rg_logot') || null, ...($('#rg_lieu') ? { lieuDefaut: val('rg_lieu') } : {}) }); toast('Réglages enregistrés'); rer(); },
+      regEtqOk: () => { if (!canReg()) return; setOP({ ...($('#rg_fmt') ? { fmt: val('rg_fmt'), logo: val('rg_logo') === '1', logoTxt: val('rg_logot') || null } : {}), ...($('#rg_lieu') ? { lieuDefaut: val('rg_lieu') } : {}) }); toast('Réglages enregistrés'); rer(); },
       mig: () => { if (window.confirm('Reprendre les données de l\'ancien outillage dans le nouveau catalogue ? Rien n\'est supprimé dans l\'ancien outillage.')) migrate(); }
     };
     A[k] && A[k]();

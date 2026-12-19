@@ -126,7 +126,7 @@ window.DB = (() => {
     const me = USERS.find(u => u.id === moiRow.id);
 
     const LM = Object.fromEntries(lieux.map(l => [l.id, l])); const siteOf = id => { let n = LM[id], k = 0; while (n && n.type !== 'site' && k++ < 6) n = LM[n.parent]; return n?.type === 'site' ? n.nom : null; };
-    const EQ = equipements.map(e => ({ site: siteOf(e.lieu_id), id: e.id, idn: e.idn, nom: e.nom, cat: e.cat, tech: e.technique_id, lieu: e.lieu_id, bat: e.bat, etage: e.etage, local: e.local, marque: e.marque, modele: e.modele, serie: e.serie, mes: e.mise_service, statut: e.statut, h: e.duree_h, consigne: e.consigne, st: e.sous_traite, stid: e.sous_traitant_id || null, contrat: e.contrat_id || null }));
+    const EQ = equipements.map(e => ({ site: siteOf(e.lieu_id), id: e.id, idn: e.idn, nom: e.nom, cat: e.cat, tech: e.technique_id, lieu: e.lieu_id, bat: e.bat, etage: e.etage, local: e.local, marque: e.marque, modele: e.modele, serie: e.serie, mes: e.mise_service, statut: e.statut, h: e.duree_h, consigne: e.consigne, st: e.sous_traite, stid: e.sous_traitant_id || null, contrat: e.contrat_id || null, photo: e.photo || null }));
     const ST = stt.map(s => ({ id: s.id, nom: s.nom, contact: s.contact || '', tel: s.telephone || '', email: s.email || '', contrat: s.contrat || '', fin: s.fin_contrat || '', dom: s.domaines || '', rem: s.remarque || '', actif: s.actif !== false, type: s.type || 'Sous-traitant', tva: s.tva || '', adr: s.adresse || '', cp: s.code_postal || '', ville: s.ville || '', pays: s.pays || '', web: s.site_web || '', spec: s.specificites || '', code: s.code || '', client: s.num_client || '', delai: s.delai_jours == null ? null : +s.delai_jours, ancien: s.ancien_id || null, _v28: 'num_client' in s }));
     const STD = { S: ST,
       CT: sct.map(c => ({ id: c.id, soc: c.societe_id, nom: c.nom, role: c.role || '', tel: c.telephone || '', gsm: c.gsm || '', email: c.email || '', princ: !!c.principal, rem: c.remarque || '' })),
@@ -157,7 +157,7 @@ window.DB = (() => {
       CAT: outils.map(c => ({ ref: c.ref, fr: c.fr, nl: c.nl, fam: c.famille, type: c.type, aff: c.affectation, lieu: c.lieu, cat: c.categorie, scat: c.sous_categorie, d2: c.generique, mod: c.modele, marque: c.marque, etalReq: c.etalonnage_requis ? 'Oui' : 'Non', etal: c.etalonnage, etat: c.etat || 'Bon', arch: c.archive })),
       AFF: affect.map(a => ({ id: a.id, src: a.source, tech: a.personne, ref: a.ref, fr: a.fr, nl: a.nl, met: a.metier, aff: a.affectation, q: a.quantite, in: a.entree, out: a.sortie, st: a.statut, lieu: a.lieu, rem: a.remarque, cree: a.cree, modif: a.modif })),
       EMP: emprunts.map(e => ({ id: e.id, enc: (e.encode_le || '').slice(0, 16).replace('T', ' '), ref: e.ref, desc: e.ref, qui: e.qui, sortie: e.sortie, prev: e.retour_prevu, reel: e.retour_reel, st: e.statut, es: e.etat_sortie, er: e.etat_retour, int: e.intervention_txt, intId: e.intervention_id, com: e.commentaire, par: e.par })),
-      EPID: epi.map(x => ({ id: x.id, qui: x.personne, ref: x.ref, taille: x.taille, remis: x.remis, fin: x.fin, rem: x.remarque || '' })),
+      EPID: epi.map(x => ({ id: x.id, qui: x.personne, ref: x.ref, taille: x.taille, remis: x.remis, fin: x.fin, rem: x.remarque || '', article_id: x.article_id || null, mvt_id: x.mvt_id || null })),
       EPC: epc.map(x => ({ id: x.id, nom: x.nom, ref: x.ref, lieu: x.lieu, q: x.quantite, ctrl: x.controle, etat: x.etat, rem: x.remarque || '' })),
       CONS: cons.map(x => ({ id: x.id, ref: x.ref, nom: x.nom, emp: x.emplacement, qte: +x.quantite, min: +x.seuil, u: x.unite })),
       MVT: mvt.slice().reverse().map(m => ({ at: (m.at || '').slice(0, 16).replace('T', ' '), ref: m.ref, nom: cons.find(c => c.ref === m.ref)?.nom || m.ref, q: +m.quantite, u: cons.find(c => c.ref === m.ref)?.unite || '', qui: aff(m.par) || '', src: m.origine || '', intId: m.intervention_id, reste: m.reste })),
@@ -172,9 +172,9 @@ window.DB = (() => {
       sol: (raw.conges_soldes || []).map(r => ({ id: r.id, pid: r.personne_id, an: +r.annee, type: r.type, droit: +r.droit || 0, report: +r.report || 0, aj: +r.ajustement || 0, note: r.note || '' })) };
     /* B3.46 : outillage v2 (socle) — objets gardés avec les noms de colonnes de la base */
     const d10 = v => v ? String(v).slice(0, 10) : null, n0 = v => v == null ? null : +v;
-    const V28 = (raw.out_version || []).some(r => r.cle === 'schema' && +r.valeur >= 28), V29 = (raw.out_version || []).some(r => r.cle === 'schema' && +r.valeur >= 29);
+    const V28 = (raw.out_version || []).some(r => r.cle === 'schema' && +r.valeur >= 28), V29 = (raw.out_version || []).some(r => r.cle === 'schema' && +r.valeur >= 29), V30 = (raw.out_version || []).some(r => r.cle === 'schema' && +r.valeur >= 30);
     const NTF = { ready: V29, L: (raw.notifications || []).map(r => ({ ...r })) };
-    const OUT2 = { v28: V28, ready: !raw._noOut2, stock: !raw._noOut2 && !raw._noStk, achat: !raw._noOut2 && !raw._noStk && !raw._noAch,
+    const OUT2 = { v28: V28, v30: V30, ready: !raw._noOut2, stock: !raw._noOut2 && !raw._noStk, achat: !raw._noOut2 && !raw._noStk && !raw._noAch,
       DA: (raw.out_demandes || []).map(r => ({ ...r, qte: +r.qte, qte_recue: +r.qte_recue || 0, prix_htva: n0(r.prix_htva) })),
       CMD: (raw.out_commandes || []).map(r => ({ ...r, date_cmd: d10(r.date_cmd), date_prevue: d10(r.date_prevue) })),
       CTL: (raw.out_controles || []).map(r => ({ ...r, date_ctrl: d10(r.date_ctrl) })),

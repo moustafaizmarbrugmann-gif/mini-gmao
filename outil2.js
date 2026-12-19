@@ -8,11 +8,11 @@ window.OUT2 = (() => {
   let D = { ready: false, stock: false, LIS: [], LST: [], FOU: [], ART: [], EXE: [], MVT: [], SEU: [], PAR: {} };
   let keyOn = false;
   const st = { q: '', type: '', cat: '', fam: '', suivi: '', arch: false, anom: false, lim: 60, eq: '', elieu: '', eusage: '', eetat: '', eart: '', elim: 60, reg: '',
-    sv: 'stock', sq: '', slieu: '', sbas: false, slim: 60, jq: '', jl: '', jt: '', jp: '30', jlim: 100, invL: '', invC: {}, invX: [], invM: '', sel: new Set(), lastCodes: [] };
+    sv: 'stock', stype: '', eemp: '', sq: '', slieu: '', sbas: false, slim: 60, jq: '', jl: '', jt: '', jp: '30', jlim: 100, invL: '', invC: {}, invX: [], invM: '', sel: new Set(), lastCodes: [] };
   const TYPES = ['Outil', 'Appareil de mesure', 'EPI', 'EPC', 'Consommable', 'Pièce de rechange'];
   const USAGES = ['Individuel', 'Commun'];
   const LTYPES = [['categorie', 'Catégories', 'sous_categorie', 'Sous-catégories'], ['famille', 'Familles métier', 'sous_famille', 'Sous-familles'], ['etat', 'États du matériel'], ['unite', 'Unités'], ['tva', 'Taux de TVA (%)'], ['motif', 'Motifs de sortie']];
-  const LTYPES_LIEU = ['Magasin', 'Atelier', 'Camionnette', 'Armoire', 'Local technique'];
+  const LTYPES_LIEU = ['Magasin', 'Atelier', 'Véhicule', 'Camionnette', 'Armoire', 'Local technique'];
   const lv = k => C.lvl(k);
   const canEdit = () => lv('o_cat') >= 2, canDel = () => lv('o_cat') >= 3, canReg = () => lv('o_list') >= 2;
   const canPrix = () => C.isAdmin() || C.can('stock.cat.prix') || lv('o_cat') >= 2;
@@ -54,12 +54,12 @@ window.OUT2 = (() => {
   const nextEtal = e => { const a = art(e.article_id); return a && a.etal_requis ? addMonths(e.dernier_etal, a.etal_mois || 12) : null; };
   const nextVca = e => { const a = art(e.article_id); return a && a.vca_requise ? addMonths(e.dernier_vca, a.vca_mois || 12) : null; };
   const OLD = () => window.OUT ? OUT._dump() : { CAT: [], AFF: [] };
-  const holder = e => { if (!e.ancienne_affectation) return null; const a = OLD().AFF.find(x => x.id === e.ancienne_affectation); return a && a.st === 'Actif' ? a.tech : null; };
+  const holder = e => { if (D.v30 && window.OUTS && OUTS.on()) { const p = OUTS.empOf(e); return p.type === 'Technicien' ? p.lib : null; } if (!e.ancienne_affectation) return null; const a = OLD().AFF.find(x => x.id === e.ancienne_affectation); return a && a.st === 'Actif' ? a.tech : null; };
   const rer = () => { if (window.OUT) OUT.render(); };
 
   function init(ctx, X) {
     C = ctx; ({ $, esc, fr, iso, TODAY, toast } = ctx);
-    if (X && X.ready) D = { v28: !!X.v28, ready: true, stock: !!X.stock, achat: !!X.achat, LIS: X.LIS || [], LST: X.LST || [], FOU: X.FOU || [], ART: X.ART || [], EXE: X.EXE || [], MVT: X.MVT || [], SEU: X.SEU || [], PAR: X.PAR || {}, DA: X.DA || [], CMD: X.CMD || [], CTL: X.CTL || [], RES: X.RES || [], PCO: X.PCO || [] };
+    if (X && X.ready) D = { v28: !!X.v28, v30: !!X.v30, ready: true, stock: !!X.stock, achat: !!X.achat, LIS: X.LIS || [], LST: X.LST || [], FOU: X.FOU || [], ART: X.ART || [], EXE: X.EXE || [], MVT: X.MVT || [], SEU: X.SEU || [], PAR: X.PAR || {}, DA: X.DA || [], CMD: X.CMD || [], CTL: X.CTL || [], RES: X.RES || [], PCO: X.PCO || [] };
     else D = { ready: false, stock: false, achat: false, LIS: [], LST: [], FOU: [], ART: [], EXE: [], MVT: [], SEU: [], PAR: {}, DA: [], CMD: [], CTL: [], RES: [], PCO: [] };
     if (!keyOn) { keyOn = true; document.addEventListener('keydown', onKey); }
   }
@@ -124,7 +124,7 @@ window.OUT2 = (() => {
     const ex = isNew ? [] : exOf(v.id);
     const cats = L('categorie').map(x => x.fr), fams = L('famille').map(x => x.fr), tvas = L('tva').map(x => x.fr), unis = L('unite').map(x => x.fr);
     const subOpts = (t, p, cur) => opt(Lsub(t, p).map(x => x.fr), cur, true);
-    sheet(`<h2>${isNew ? 'Nouvel article au catalogue' : esc(v.fr)}</h2><p class="mut">${isNew ? 'Le catalogue décrit ce qui existe ; les outils physiques (avec leur n° d\'étiquette) forment le matériel (onglet Matériel).' : esc(v.id) + (v.ancienne_ref ? ' · ancienne réf. ' + esc(v.ancienne_ref) : '') + ' · ' + ex.length + ' matériel' + (ex.length > 1 ? 's' : '') + ' (n° OT-…)'}</p>
+    sheet(`<h2>${isNew ? 'Nouvel article au catalogue' : esc(v.fr)}</h2><p class="mut">${isNew ? 'Le catalogue décrit ce qui existe ; les outils physiques (avec leur n° d\'étiquette) forment le matériel (onglet Matériel).' : esc(v.id) + (v.ancienne_ref ? ' · ancienne réf. ' + esc(v.ancienne_ref) : '') + ' · ' + ex.length + ' matériel' + (ex.length > 1 ? 's' : '') + ' (n° OT-…)'}</p>${!isNew && window.PHO && PHO.on('art') ? `<div class="o6top" style="padding:8px"><div class="o6ph">${PHO.block('art', v, v.fr)}</div><div class="mut" style="flex:1;min-width:180px">Photo de l'article (catalogue). Chaque matériel numéroté peut aussi avoir sa propre photo.</div></div>` : ''}
       <fieldset ${ro ? 'disabled' : ''} style="border:0;padding:0;margin:0">
       <div class="f2">${fld('a_type', 'Type', `<select id="a_type">${opt(TYPES, v.type)}</select>`)}${fld('a_suivi', 'Suivi', `<select id="a_suivi">${opt([['unite', 'À l\'unité (matériel numéroté)'], ['quantite', 'En quantité (stock)']], v.suivi)}</select>`)}</div>
       <div class="f2">${fld('a_fr', 'Description FR *', inp('a_fr', v.fr), true)}${fld('a_en', 'Description EN', inp('a_en', v.en), true)}${fld('a_nl', 'Description NL', inp('a_nl', v.nl), true)}</div>
@@ -184,10 +184,10 @@ window.OUT2 = (() => {
     const v = e || { usage: 'Individuel', etat: 'Bon', origine: 'Neuf', date_entree: iso(TODAY), ...preset };
     const a = art(v.article_id); const etats = L('etat').map(x => x.fr); const motifs = L('motif').map(x => x.fr);
     const arts = D.ART.filter(x => x.suivi === 'unite' && (!x.archive || x.id === v.article_id)).sort((x, y) => x.fr.localeCompare(y.fr, 'fr'));
-    sheet(`<h2>${isNew ? 'Nouveau matériel' : esc(v.id) + ' · ' + esc(a?.fr || '?')}</h2><p class="mut">${isNew ? 'Un matériel = un outil physique, avec son propre n° d\'étiquette (OT-…).' : (holder(v) ? 'Attribué à ' + esc(holder(v)) + ' (écran « Par technicien »)' : v.usage === 'Commun' ? 'Outil commun empruntable' : 'Individuel, sans attribution active')}</p>
+    sheet(`<h2>${isNew ? 'Nouveau matériel' : esc(v.id) + ' · ' + esc(a?.fr || '?')}</h2><p class="mut">${isNew ? 'Un matériel = un outil physique, avec son propre n° d\'étiquette (OT-…).' : window.OUTS && OUTS.on() ? (v.usage === 'Commun' ? 'Outil commun empruntable' : 'Outil individuel') + (art(v.article_id)?.type ? ' · ' + esc(art(v.article_id).type) : '') : (holder(v) ? 'Attribué à ' + esc(holder(v)) + ' (écran « Par technicien »)' : v.usage === 'Commun' ? 'Outil commun empruntable' : 'Individuel, sans attribution active')}</p>${!isNew && window.OUTS && OUTS.on() ? OUTS.exeBlock(v) : ''}
       <fieldset ${ro ? 'disabled' : ''} style="border:0;padding:0;margin:0">
       <div class="f2">${fld('e_art', 'Article (catalogue) *', `<select id="e_art" ${isNew ? '' : 'disabled'}>${opt(arts.map(x => [x.id, x.fr + (x.marque ? ' · ' + x.marque : '') + (x.modele ? ' ' + x.modele : '') + ' · ' + x.id]), v.article_id, true)}</select>`, true)}</div>
-      <div class="f2">${fld('e_ns', 'N° de série', inp('e_ns', v.num_serie))}${fld('e_lieu', 'Lieu de stockage', `<select id="e_lieu">${opt(D.LST.filter(l => l.actif !== false || l.id === v.lieu_id).map(l => [l.id, l.nom]), v.lieu_id, true)}</select>`)}
+      <div class="f2">${fld('e_ns', 'N° de série', inp('e_ns', v.num_serie))}${fld('e_lieu', window.OUTS && OUTS.on() ? 'Lieu de rangement habituel' : 'Lieu de stockage', `<select id="e_lieu">${opt(D.LST.filter(l => l.actif !== false || l.id === v.lieu_id).map(l => [l.id, l.nom]), v.lieu_id, true)}</select>`)}
         ${fld('e_usage', 'Usage', `<select id="e_usage">${opt(USAGES, v.usage)}</select>`)}${fld('e_etat', 'État', `<select id="e_etat">${opt(etats.length ? etats : ['Bon'], v.etat)}</select>`)}${fld('e_orig', 'Origine', `<select id="e_orig">${opt(['Neuf', 'Récupération'], v.origine || 'Neuf')}</select>`)}</div>
       <div class="f2">${fld('e_in', 'Date d\'entrée', inp('e_in', v.date_entree, 'date'))}${canPrix() ? fld('e_prix', 'Prix d\'achat HTVA (€)', inp('e_prix', v.prix_achat_htva, 'number')) + fld('e_tva', 'TVA (%)', `<select id="e_tva">${opt(['', ...L('tva').map(x => x.fr)], v.tva == null ? '' : String(+v.tva))}</select>`) : ''}${fld('e_gar', 'Fin de garantie', inp('e_gar', v.fin_garantie, 'date'))}</div>
       <div class="f2">${fld('e_etal', 'Dernier étalonnage', inp('e_etal', v.dernier_etal, 'date'))}${fld('e_vca', 'Dernière vérification VCA', inp('e_vca', v.dernier_vca, 'date'))}</div>
@@ -251,7 +251,7 @@ window.OUT2 = (() => {
   function tabExemplaires() {
     if (!D.ready) return notReady();
     const q = st.eq.toLowerCase();
-    const list = D.EXE.filter(e => { const a = art(e.article_id) || {}; return (!st.elieu || e.lieu_id === st.elieu || (st.elieu === '-' && !e.lieu_id)) && (!st.eusage || e.usage === st.eusage) && (!st.eetat || (st.eetat === 'sortis' ? !!e.date_sortie : st.eetat === 'service' ? !e.date_sortie : e.etat === st.eetat))
+    const V3 = !!(window.OUTS && OUTS.on()); const list = D.EXE.filter(e => { const a = art(e.article_id) || {}; return (!st.eemp || !V3 || OUTS.empOf(e).type === st.eemp) && (!st.elieu || e.lieu_id === st.elieu || (st.elieu === '-' && !e.lieu_id)) && (!st.eusage || e.usage === st.eusage) && (!st.eetat || (st.eetat === 'sortis' ? !!e.date_sortie : st.eetat === 'service' ? !e.date_sortie : e.etat === st.eetat))
       && (!q || [e.id, e.num_serie, a.fr, a.marque, a.modele, holder(e)].join(' ').toLowerCase().includes(q)); });
     const late = D.EXE.filter(e => !e.date_sortie && [nextEtal(e), nextVca(e)].some(d => d && dleft(d) < 0)).length;
     st.lastCodes = list.map(e => e.id);
@@ -259,13 +259,13 @@ window.OUT2 = (() => {
       <p class="mut">${D.EXE.filter(e => !e.date_sortie).length} outils en service · ${D.EXE.filter(e => e.date_sortie).length} sortis (rebut, perte…) · <b style="color:${late ? 'var(--bad)' : 'inherit'}">${late}</b> contrôle${late > 1 ? 's' : ''} dépassé${late > 1 ? 's' : ''}</p>
       ${fBtn()}<div class="filters o2fil${st.fopen ? ' open' : ''}"><input id="o2eq" placeholder="Rechercher (OT-…, n° de série, outil, technicien)" value="${esc(st.eq)}">
         <select id="o2elieu"><option value="">Tous les lieux</option>${opt([...D.LST.map(l => [l.id, l.nom]), ['-', 'Sans lieu']], st.elieu)}</select>
-        <select id="o2eusage"><option value="">Individuel et commun</option>${opt(USAGES, st.eusage)}</select>
+        ${V3 ? `<select id="o2eemp"><option value="">Tous les emplacements</option>${opt(Object.keys(OUTS.ETLAB).map(k => [k, OUTS.ET[k] + ' ' + OUTS.ETLAB[k]]), st.eemp)}</select>` : ''}<select id="o2eusage"><option value="">Individuel et commun</option>${opt(USAGES, st.eusage)}</select>
         <select id="o2eetat"><option value="">Tous</option>${opt([['service', 'En service'], ['sortis', 'Sortis'], ...L('etat').map(x => [x.fr, x.fr])], st.eetat)}</select></div>
       <p class="mut">${list.length} résultat${list.length > 1 ? 's' : ''}</p>${selBar()}
-      <table class="stack o2tbl"><thead><tr><th></th><th>N°</th><th>Outil</th><th>Lieu</th><th>Usage / dotation</th><th>État</th><th>Étalonnage</th><th>VCA</th></tr></thead><tbody>
+      <table class="stack o2tbl"><thead><tr><th></th><th>N°</th><th>Outil</th><th>${V3 ? 'Où est-il ?' : 'Lieu'}</th><th>Usage / dotation</th><th>État</th><th>Étalonnage</th><th>VCA</th></tr></thead><tbody>
       ${list.slice(0, st.elim).map(e => { const a = art(e.article_id) || {}; const h = holder(e); return `<tr data-o2="exe" data-id="${esc(e.id)}" style="cursor:pointer;${e.date_sortie ? 'opacity:.55' : ''}">${ck(e.id)}<td class="o2t"><b>${esc(e.id)}</b><div class="mut">${e.num_serie ? 'n° ' + esc(e.num_serie) : ''}</div></td>
-        <td>${esc(a.fr || '?')}<div class="mut">${esc([a.marque, a.modele].filter(Boolean).join(' '))}</div></td><td>${esc(lieu(e.lieu_id)?.nom || '—')}</td>
-        <td>${esc(e.usage)}${h ? '<div class="mut">' + esc(h) + '</div>' : ''}</td><td>${e.date_sortie ? `<span class="tag s-plan">sorti · ${esc(e.motif_sortie || '')}</span>` : ['Bon'].includes(e.etat) ? esc(e.etat) : `<span class="tag s-retard">${esc(e.etat)}</span>`}${e.indispo ? `<div><span class="tag s-att">${esc(e.indispo)}</span></div>` : ''}${e.bloque ? '<div><span class="tag s-retard">bloqué</span></div>' : ''}</td>
+        <td>${esc(a.fr || '?')}<div class="mut">${esc([a.marque, a.modele].filter(Boolean).join(' '))}</div></td><td>${V3 ? OUTS.empCell(e) : esc(lieu(e.lieu_id)?.nom || '—')}</td>
+        <td>${esc(e.usage)}${h && !V3 ? '<div class="mut">' + esc(h) + '</div>' : ''}</td><td>${e.date_sortie ? `<span class="tag s-plan">sorti · ${esc(e.motif_sortie || '')}</span>` : ['Bon'].includes(e.etat) ? esc(e.etat) : `<span class="tag s-retard">${esc(e.etat)}</span>`}${e.indispo ? `<div><span class="tag s-att">${esc(e.indispo)}</span></div>` : ''}${e.bloque ? '<div><span class="tag s-retard">bloqué</span></div>' : ''}</td>
         <td>${a.etal_requis ? (e.dernier_etal ? due(nextEtal(e), 'prochain') : '<span class="tag s-att">date à saisir</span>') : '<span class="mut">—</span>'}</td><td>${a.vca_requise ? (e.dernier_vca ? due(nextVca(e), 'prochaine') : '<span class="tag s-att">date à saisir</span>') : '<span class="mut">—</span>'}</td></tr>`; }).join('')}</tbody></table>
       ${list.length > st.elim ? `<button class="btn sec" data-o2="emore" style="margin-top:10px">Afficher 60 de plus (${list.length - st.elim} restants)</button>` : ''}</div>`;
   }
@@ -461,10 +461,13 @@ window.OUT2 = (() => {
   /* ---------- onglet Stock ---------- */
   function tabStock() {
     if (!stockOn()) return initBanner();
-    const SV = [['stock', 'Stock par lieu'], ['journal', 'Journal'], ...(canInv() ? [['inv', 'Inventaire']] : []), ...(window.OUT3 && OUT3.on() ? [['besoin', 'Besoin à 8 semaines']] : [])];
+    const V3 = !!(window.OUTS && OUTS.on()), canS = lv('o_cons') >= 1;
+    const SV = [...(canS ? [['stock', V3 ? 'Stock en quantité' : 'Stock par lieu']] : []), ...(V3 && lv('o_cat') >= 1 ? [['mat', 'Matériel numéroté']] : []), ...(canS ? [['journal', 'Journal']] : []), ...(canInv() ? [['inv', 'Inventaire']] : []), ...(window.OUT3 && OUT3.on() ? [['besoin', 'Besoin à 8 semaines']] : [])];
+    if (!SV.some(z => z[0] === st.sv) && SV.length) st.sv = SV[0][0];
+    if (st.sv === 'mat') return `${V3 ? OUTS.banner() : ''}<div class="card" style="padding-bottom:8px"><div class="row" style="flex-wrap:wrap;gap:8px"><h2>Stock</h2></div><div class="tabs" style="margin-top:8px">${SV.map(([k, l]) => `<button data-o2="sv" data-k="${k}" class="${st.sv === k ? 'on' : ''}">${l}</button>`).join('')}</div><p class="mut" style="margin:8px 0 0">Tout le matériel numéroté (OT-…) avec l'endroit où il se trouve : lieu, véhicule, technicien, prêt, société, équipement.</p></div>${tabExemplaires()}`;
     const body = st.sv === 'besoin' && window.OUT3 && OUT3.on() ? OUT3.viewBesoin() : st.sv === 'journal' ? viewJournal() : st.sv === 'inv' && canInv() ? viewInv() : viewStock();
     return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px"><h2>Stock</h2><span class="sp"></span><button class="btn sec" data-o2="scan">Scanner</button>${canStk() ? '<button class="btn sec" data-o2="mvIn">+ Entrée</button><button class="btn sec" data-o2="mvOut">− Sortie</button><button class="btn sec" data-o2="trf">Transfert</button>' : ''}</div>
-      <div class="tabs" style="margin-top:8px">${SV.map(([k, l]) => `<button data-o2="sv" data-k="${k}" class="${st.sv === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>${body}`;
+      <div class="tabs" style="margin-top:8px">${SV.map(([k, l]) => `<button data-o2="sv" data-k="${k}" class="${st.sv === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>${V3 ? OUTS.banner() : ''}${body}`;
   }
   function viewStock() {
     const M = stockMap(), P = pmpAll(), q = st.sq.toLowerCase(), arts = qArts(), rows = [];
@@ -476,11 +479,11 @@ window.OUT2 = (() => {
       L.forEach(l => { const qty = M.get(a.id + '@' + l) || 0, s = l ? seuil(a.id, l) : null; tot += qty; const low = qty < 0 || (s && s.mini != null && qty < s.mini); if (low) bas++; rows.push({ a, l, qty, s, p, low }); });
       if (p != null && tot > 0) val += tot * p;
     });
-    const list = rows.filter(r => (!st.slieu || r.l === st.slieu) && (!st.sbas || r.low) && (!q || [r.a.id, r.a.fr, r.a.nl, r.a.ref_fabricant, r.a.ancienne_ref, r.s?.emplacement].join(' ').toLowerCase().includes(q)));
+    const list = rows.filter(r => (!st.stype || (st.stype === 'Consommable' ? !['EPI', 'EPC'].includes(r.a.type) : r.a.type === st.stype)) && (!st.slieu || r.l === st.slieu) && (!st.sbas || r.low) && (!q || [r.a.id, r.a.fr, r.a.nl, r.a.ref_fabricant, r.a.ancienne_ref, r.s?.emplacement].join(' ').toLowerCase().includes(q)));
     st.lastCodes = [...new Set(list.map(r => r.a.id))];
     const n30 = D.MVT.filter(m => dleft(String(m.at).slice(0, 10)) >= -30).length;
     return `<div class="grid"><div class="kpi"><b>${arts.length}</b><span>articles suivis en quantité</span></div><div class="kpi"><b style="color:${bas ? 'var(--bad)' : 'inherit'}">${bas}</b><span>sous le seuil ou négatifs</span></div>${canPrix() ? `<div class="kpi"><b>${eur(Math.round(val * 100) / 100)}</b><span>valeur du stock HTVA (prix moyen pondéré)</span></div>` : ''}<div class="kpi"><b>${n30}</b><span>mouvements sur 30 jours</span></div></div>
-      <div class="card">${fBtn()}<div class="filters o2fil${st.fopen ? ' open' : ''}"><input id="o2sq" placeholder="Rechercher (article, réf., emplacement, ART-…)" value="${esc(st.sq)}"><select id="o2slieu"><option value="">Tous les lieux</option>${opt(D.LST.map(l => [l.id, l.nom]), st.slieu)}</select></div>
+      <div class="card"><div class="cg-seg o5seg" role="tablist" aria-label="Type d'article">${[['', 'Tout'], ['Consommable', 'Consommables'], ['EPI', 'EPI'], ['EPC', 'EPC']].map(([k, l]) => `<button role="tab" aria-selected="${st.stype === k}" class="${st.stype === k ? 'on' : ''}" data-o2="stype" data-k="${k}">${l} <span class="mut">${k === '' ? arts.length : arts.filter(a => k === 'Consommable' ? !['EPI', 'EPC'].includes(a.type) : a.type === k).length}</span></button>`).join('')}</div>${fBtn()}<div class="filters o2fil${st.fopen ? ' open' : ''}"><input id="o2sq" placeholder="Rechercher (article, réf., emplacement, ART-…)" value="${esc(st.sq)}"><select id="o2slieu"><option value="">Tous les lieux</option>${opt(D.LST.map(l => [l.id, l.nom]), st.slieu)}</select></div>
       <label class="row" style="min-height:44px;margin-top:6px"><input type="checkbox" id="o2sbas" ${st.sbas ? 'checked' : ''} style="width:22px;height:22px"> Seulement sous le seuil</label>
       ${selBar()}
       <table class="stack o2tbl"><thead><tr><th></th><th>Article</th><th>Lieu · emplacement</th><th>Stock</th><th>Mini / cible</th>${canPrix() ? '<th>Prix moyen · valeur</th>' : ''}<th>État</th></tr></thead><tbody>
@@ -504,7 +507,7 @@ window.OUT2 = (() => {
       ${ed ? `<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><select id="ss_add"><option value="">Suivre dans un autre lieu…</option>${opt(D.LST.filter(l => l.actif !== false && !lieux.includes(l.id)).map(l => [l.id, l.nom]))}</select><button class="btn sec s" data-s3="add">Ajouter</button><span class="sp"></span><button class="btn s" data-s3="seuils">Enregistrer les seuils</button></div>` : ''}
       ${cmd ? `<h3 style="margin-top:12px">À commander</h3><ul class="mut" style="margin:4px 0 0 18px">${cmd}</ul>` : ''}
       <h3 style="margin-top:12px">Derniers mouvements</h3>${hist.length ? `<div class="list">${hist.map(m => `<div class="item" style="cursor:default"><div class="cat" style="color:${m.qte < 0 ? 'var(--bad)' : 'var(--ok)'}">${m.qte > 0 ? '+' : ''}${fq(m.qte)}</div><div><div class="t">${esc(m.type)} · ${esc(lieu(m.lieu_id)?.nom || '—')}</div><div class="mut">${fr(String(m.at).slice(0, 10))} ${String(m.at).slice(11, 16)}${m.lien ? ' · ' + esc(m.lien) : ''}${m.par ? ' · ' + esc(m.par) : ''}</div></div></div>`).join('')}</div>` : '<p class="mut">Aucun mouvement.</p>'}
-      <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn sec" data-s3="x">Fermer</button><button class="btn sec" data-s3="art">Fiche article</button><button class="btn sec" data-s3="etq">Étiquette</button><span class="sp"></span>${ed ? '<button class="btn sec" data-s3="trf">Transfert</button><button class="btn sec" data-s3="out">− Sortie</button><button class="btn" data-s3="in">+ Entrée</button>' : ''}</div>`, true);
+      <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn sec" data-s3="x">Fermer</button><button class="btn sec" data-s3="art">Fiche article</button><button class="btn sec" data-s3="etq">Étiquette</button>${a.type === 'EPI' && window.OUTS && OUTS.on() && lv('o_epi') >= 2 ? `<button class="btn sec" data-o6="epi" data-who="" data-aid="${esc(a.id)}">👷 Remettre à une personne</button>` : ''}<span class="sp"></span>${ed ? '<button class="btn sec" data-s3="trf">Transfert</button><button class="btn sec" data-s3="out">− Sortie</button><button class="btn" data-s3="in">+ Entrée</button>' : ''}</div>`, true);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-s3]'); if (!b) return; const k = b.dataset.s3;
       if (k === 'x') return close();
       if (k === 'art') { close(); return artForm(a); }
@@ -795,7 +798,7 @@ window.OUT2 = (() => {
       const r = invRows().find(x => x.a.id === t.dataset.inv), c = $('#ie-' + t.dataset.inv); if (r && c) { const d = t.value === '' ? null : r3(+t.value.replace(',', '.') - r.th); c.innerHTML = d == null ? '<span class="mut">—</span>' : d === 0 ? '<span class="tag s-real">0</span>' : `<b style="color:${d < 0 ? 'var(--bad)' : 'var(--ok)'}">${d > 0 ? '+' : ''}${fq(d)}</b>`; }
       const n = invRows().filter(x => st.invC[x.a.id] !== undefined && st.invC[x.a.id] !== '').length, nn = $('#o2invN'); if (nn) nn.textContent = n + ' ligne' + (n > 1 ? 's' : '') + ' comptée' + (n > 1 ? 's' : '') + ' sur ' + invRows().length; };
     on('o2eq', e => { st.eq = e.value; st.elim = 60; });
-    on('o2socq', e => { st.socq = e.value; }); on('o2soct', e => { st.soct = e.value; }); on('o2elieu', e => st.elieu = e.value); on('o2eusage', e => st.eusage = e.value); on('o2eetat', e => st.eetat = e.value);
+    on('o2socq', e => { st.socq = e.value; }); on('o2soct', e => { st.soct = e.value; }); on('o2elieu', e => st.elieu = e.value); on('o2eusage', e => st.eusage = e.value); on('o2eemp', e => st.eemp = e.value); on('o2eetat', e => st.eetat = e.value);
   }
   function click(b) {
     const k = b.dataset.o2, id = b.dataset.id;
@@ -809,7 +812,7 @@ window.OUT2 = (() => {
       ck: () => { st.sel.has(id) ? st.sel.delete(id) : st.sel.add(id); refreshSel(); },
       selAll: () => { st.lastCodes.forEach(c => st.sel.add(c)); refreshSel(); }, selClr: () => { st.sel.clear(); refreshSel(); }, selEtq: () => labelDialog([...st.sel]),
       scan: () => scan(openCode), initStk: () => { if (window.confirm('Initialiser le stock à partir des consommables actuels ?')) initStock(); },
-      sv: () => { st.sv = b.dataset.k; rer(); }, smore: () => { st.slim += 60; rer(); }, jmore: () => { st.jlim += 100; rer(); }, stk: () => stockSheet(id), mv: () => { const m = D.MVT.find(x => x.id === id); if (m) mvSheet(m); }, csv: exportCsv,
+      sv: () => { st.sv = b.dataset.k; rer(); }, stype: () => { st.stype = b.dataset.k; st.slim = 60; rer(); }, smore: () => { st.slim += 60; rer(); }, jmore: () => { st.jlim += 100; rer(); }, stk: () => stockSheet(id), mv: () => { const m = D.MVT.find(x => x.id === id); if (m) mvSheet(m); }, csv: exportCsv,
       mvIn: () => mvtForm('in', st.slieu ? { lieu_id: st.slieu } : {}), mvOut: () => mvtForm('out', st.slieu ? { lieu_id: st.slieu } : {}), trf: () => transferForm({}),
       invOk: invValidate, invClr: () => { st.invC = {}; rer(); },
       scanInv: () => scan(c => { const a = /^ART-/.test(c) ? art(c) : null; if (!a || a.suivi !== 'quantite') return toast('Ce code n\'est pas un article suivi en quantité : ' + c); if (!invRows().some(r => r.a.id === a.id)) st.invX.push(a.id); rer(); setTimeout(() => { const i = document.querySelector(`[data-inv="${a.id}"]`); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } }, 50); }, 'Scanner un article du lieu'),

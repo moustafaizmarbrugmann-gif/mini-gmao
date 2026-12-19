@@ -1,7 +1,7 @@
 /* Mini GMAO · B3.49 · Anneaux de choix de l'Outillage
    Un clic sur une liste courte (8 choix ou moins) ouvre un anneau à la place de la liste déroulante.
    Réglable dans Outillage › Réglages › Anneaux : anneau oui / non par champ, couleur, icône et ordre de chaque choix.
-   Le clavier garde la liste classique (accessibilité). Au-delà de 8 choix, la liste classique reste. */
+   Au clavier : Entrée ouvre l'anneau, flèches et Entrée pour choisir. Au-delà de 8 choix, la liste classique reste. */
 window.OUTR = (() => {
   const MAX = 8;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -34,7 +34,7 @@ window.OUTR = (() => {
   const ordered = (g, opts) => { const o = (OP().ord || {})[g] || []; return opts.slice().sort((a, b) => { const ia = o.indexOf(a.v), ib = o.indexOf(b.v); return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib); }); };
   const inOut = () => document.body.classList.contains('owide') || !!document.querySelector('#main #otc');
   function eligible(sel) {
-    if (!sel || sel.tagName !== 'SELECT' || sel.disabled || sel.multiple || !enabled() || !inOut()) return false;
+    if (!sel || sel.tagName !== 'SELECT' || sel.multiple || !enabled() || !inOut()) return false;
     if (!sel.closest('#modal,#main')) return false;
     if (sel.id && !fieldOn(sel.id)) return false;
     const n = [...sel.options].filter(o => o.value !== '' && !o.disabled).length;
@@ -64,22 +64,34 @@ window.OUTR = (() => {
     el.style.left = (cx - c0) + 'px'; el.style.top = (cy - c0) + 'px';
     document.body.appendChild(el); open = sel; requestAnimationFrame(() => el.classList.add('on'));
     el.addEventListener('click', ev => { ev.stopPropagation(); const b = ev.target.closest('.prs-ball'); if (!b || b.dataset.x) return close();
-      if (!preview && b.dataset.v !== undefined) { sel.value = b.dataset.v; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); try { sel.focus({ preventScroll: true }); } catch (e) { /* */ } }
+      if (!preview && b.dataset.v !== undefined) { sel.value = b.dataset.v; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); later(); const bt = sel.nextElementSibling; try { (bt && bt.classList.contains('o4btn') ? bt : sel).focus({ preventScroll: true }); } catch (e) { /* */ } }
       close(); });
-    el.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); close(); try { sel && sel.focus(); } catch (e) { /* */ } return; }
+    el.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); close(); try { const bt = sel && sel.nextElementSibling; (bt && bt.classList.contains('o4btn') ? bt : sel).focus(); } catch (e) { /* */ } return; }
       const B = [...el.querySelectorAll('.prs-ball:not(.prs-core)')], i = B.indexOf(document.activeElement); if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(ev.key)) { ev.preventDefault(); const d = ['ArrowRight', 'ArrowDown'].includes(ev.key) ? 1 : -1; (B[(i + d + B.length) % B.length] || B[0]).focus(); } });
     setTimeout(() => (el.querySelector('.prs-ball.cur') || el.querySelector('.prs-ball'))?.focus({ preventScroll: true }), 60);
   }
-  /* interception : souris / doigt seulement (le clavier garde la liste classique) */
-  let touchSel = null;
-  const target = ev => ev.target && ev.target.closest ? ev.target.closest('select') : null;
-  document.addEventListener('pointerdown', ev => { if (document.querySelector('.prs-ring.o4') && !ev.target.closest('.prs-ring.o4')) { close(); return; } const s = target(ev); if (!eligible(s) || ev.button > 0) return; ev.preventDefault(); if (ev.pointerType === 'touch') touchSel = s; }, true);
-  document.addEventListener('mousedown', ev => { const s = target(ev); if (eligible(s)) ev.preventDefault(); }, true);
-  document.addEventListener('touchstart', ev => { const s = target(ev); if (eligible(s)) ev.preventDefault(); }, { capture: true, passive: false });
-  document.addEventListener('touchend', ev => { const s = target(ev); if (s && s === touchSel && eligible(s)) { ev.preventDefault(); const t = ev.changedTouches[0]; setTimeout(() => show(s, t.clientX, t.clientY), 0); } touchSel = null; }, { capture: true, passive: false });
-  /* la souris ouvre l'anneau au clic (après l'appui, pour ne pas être refermé par la fermeture « clic à côté ») */
-  document.addEventListener('click', ev => { const s = target(ev); if (!eligible(s)) return; ev.preventDefault(); if (document.querySelector('.prs-ring.o4')) return; show(s, ev.clientX || innerWidth / 2, ev.clientY || innerHeight / 2); }, true);
-
+  /* B3.50 : la liste éligible est remplacée par un bouton qui ouvre l'anneau.
+     (Safari sur iPad / iPhone et certains Android ouvrent leur propre liste avant que l'application puisse l'intercepter.)
+     La liste reste dans la page, cachée : sa valeur et ses événements « change » ne changent pas. */
+  document.addEventListener('pointerdown', ev => { if (document.querySelector('.prs-ring.o4') && !ev.target.closest('.prs-ring.o4')) close(); }, true);
+  const btnHtml = sel => { const o = sel.options[sel.selectedIndex], v = o ? o.value : '', lab = o ? o.textContent.trim() : '', g = groupOf(sel), idx = [...sel.options].filter(x => x.value !== '').findIndex(x => x.value === v), s = v === '' ? { c: 'transparent', i: '' } : styleOf(g, v, lab, Math.max(0, idx));
+    return `${v === '' ? '<span class="o4bd o4be" aria-hidden="true">◌</span>' : `<span class="o4bd" style="--c:${esc(s.c)}" aria-hidden="true">${esc(String(s.i).slice(0, 3))}</span>`}<span class="o4bl">${esc(lab || 'Choisir…')}</span><span class="o4bc" aria-hidden="true">◎</span>`; };
+  function enhance(sel) {
+    let b = sel.nextElementSibling && sel.nextElementSibling.classList && sel.nextElementSibling.classList.contains('o4btn') ? sel.nextElementSibling : null;
+    const ok = eligible(sel);
+    if (!ok) { if (b) b.remove(); if (sel.dataset.o4) { sel.style.display = ''; delete sel.dataset.o4; } return; }
+    if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'o4btn'; b.setAttribute('aria-haspopup', 'menu'); sel.after(b); sel.dataset.o4 = '1'; sel.style.display = 'none';
+      b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); if (b.disabled) return; const r = b.getBoundingClientRect(); show(sel, r.left + Math.min(r.width / 2, 160), r.top + r.height / 2); });
+      if (sel.id) { b.id = sel.id + '__o4'; const l = document.querySelector(`label[for="${sel.id}"]`); if (l) { l.htmlFor = b.id; b.setAttribute('aria-label', l.textContent.replace(/\s*\*$/, '')); } } }
+    b.disabled = sel.matches(':disabled');
+    const h = btnHtml(sel); if (b.innerHTML !== h) b.innerHTML = h;
+  }
+  let sch = 0;
+  function scan() { sch = 0; document.querySelectorAll('#modal select, #main select').forEach(enhance); document.querySelectorAll('.o4btn').forEach(b => { const s = b.previousElementSibling; if (!s || s.tagName !== 'SELECT') b.remove(); }); }
+  const later = () => { if (!sch) sch = requestAnimationFrame(scan); };
+  new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+  ['change', 'input', 'click', 'keyup'].forEach(t => document.addEventListener(t, later, true));
+  /* après un choix dans l'anneau, le bouton reprend le focus */
   /* ---------- Réglages › Anneaux ---------- */
   const st = { g: 'etat' };
   function valuesOf(g) {
@@ -101,7 +113,7 @@ window.OUTR = (() => {
     Object.entries(F).forEach(([id, [g, lab, s]]) => (scr[s] = scr[s] || []).push([id, g, lab]));
     const vals = ordered(st.g, valuesOf(st.g)), many = vals.length > MAX;
     return `<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap"><h3 style="margin:0">Anneaux de choix</h3><span class="sp"></span><label class="row" style="min-height:44px"><input type="checkbox" id="o4on" ${enabled() ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:22px;height:22px"> Anneaux activés</label></div>
-      <p class="mut">Un clic sur une liste de ${MAX} choix ou moins ouvre un anneau à la place de la liste déroulante. Au-delà de ${MAX} choix, la liste classique reste. Au clavier, la liste classique reste toujours disponible.</p></div>
+      <p class="mut">Un clic sur une liste de ${MAX} choix ou moins ouvre un anneau à la place de la liste déroulante. Au-delà de ${MAX} choix, la liste classique reste. Au clavier : Tab jusqu'au champ, Entrée pour ouvrir l'anneau, flèches pour choisir, Échap pour fermer.</p></div>
       <div class="card"><h3>Anneau oui / non par champ</h3><div class="o4fields">${Object.entries(scr).map(([s, L]) => `<div><div class="mut" style="font-weight:600;margin:8px 0 4px">${esc(s)}</div>${L.map(([id, g, lab]) => `<label class="row" style="min-height:40px;gap:8px"><input type="checkbox" data-o4f="${id}" ${fieldOn(id) ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:20px;height:20px"> ${esc(lab)} <button type="button" class="lnk mut" data-o2="o4g" data-k="${g}" style="font-size:13px">choix ›</button></label>`).join('')}</div>`).join('')}</div>
         <p class="mut">Les autres listes courtes de l'Outillage (filtres, réception, inventaire…) utilisent aussi l'anneau, avec les couleurs par défaut.</p></div>
       <div class="card" id="o4cfg"><div class="row" style="gap:10px;flex-wrap:wrap"><h3 style="margin:0">Couleur, icône et ordre des choix</h3><span class="sp"></span><select id="o4g" aria-label="Groupe de choix">${x.opt(Object.entries(G).map(([k, l]) => [k, l]), st.g)}</select><button type="button" class="btn sec s" data-o2="o4prev">Aperçu</button></div>
@@ -130,5 +142,5 @@ window.OUTR = (() => {
     if (k === 'o4rst') { if (!window.confirm('Revenir aux couleurs, icônes et ordre par défaut pour « ' + G[st.g] + ' » ?')) return true; const all = { ...(OP().st || {}) }, ord = { ...(OP().ord || {}) }; delete all[st.g]; delete ord[st.g]; save({ st: all, ord }); x.rer(); return true; }
     return false;
   }
-  return { regAnneaux, bind, click, close, _show: show, _eligible: eligible };
+  return { regAnneaux, bind, click, close, scan, _show: show, _eligible: eligible };
 })();

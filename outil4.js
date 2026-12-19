@@ -3,13 +3,15 @@
    Réglable dans Outillage › Réglages › Anneaux : anneau oui / non par champ, couleur, icône et ordre de chaque choix.
    Au clavier : Entrée ouvre l'anneau, flèches et Entrée pour choisir. Au-delà de 8 choix, la liste classique reste. */
 window.OUTR = (() => {
-  const MAX = 8;
+  const MAX = 12;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   /* champ (id de la liste) → [groupe de choix, libellé, écran] */
   const F = {
     e_usage: ['usage', 'Usage', 'Fiche matériel'], e_etat: ['etat', 'État', 'Fiche matériel'], e_orig: ['origine', 'Origine', 'Fiche matériel'], e_lieu: ['lieu', 'Lieu de stockage', 'Fiche matériel'], e_motif: ['motif', 'Motif de sortie', 'Fiche matériel'], e_tva: ['tva', 'TVA', 'Fiche matériel'],
     m_type: ['mvt', 'Type de mouvement', 'Mouvements de stock'], m_lieu: ['lieu', 'Lieu', 'Mouvements de stock'], m_or: ['origine', 'Origine', 'Mouvements de stock'], m_tva: ['tva', 'TVA', 'Mouvements de stock'], t_de: ['lieu', 'Transfert : depuis', 'Mouvements de stock'], t_vers: ['lieu', 'Transfert : vers', 'Mouvements de stock'],
     a_type: ['type', 'Type', 'Fiche article'], a_suivi: ['suivi', 'Suivi', 'Fiche article'], a_cat: ['cat', 'Catégorie', 'Fiche article'], a_scat: ['scat', 'Sous-catégorie', 'Fiche article'], a_fam: ['fam', 'Famille métier', 'Fiche article'], a_sfam: ['sfam', 'Sous-famille', 'Fiche article'], a_unite: ['unite', 'Unité', 'Fiche article'], a_tva: ['tva', 'TVA', 'Fiche article'], a_etal: ['ouinon', 'Étalonnage requis', 'Fiche article'], a_vca: ['ouinon', 'VCA requise', 'Fiche article'],
+    menu_dash: ['menu', 'Tableau de bord : actions d\'une ligne', 'Menus d\'actions'], menu_rows: ['menu', 'Lignes des tableaux (Outillage commun, Par technicien…)', 'Menus d\'actions'],
+    o2type: ['type', 'Type', 'Filtres'], o2cat: ['cat', 'Catégorie', 'Filtres'], o2fam: ['fam', 'Famille métier', 'Filtres'], o2suivi: ['suivi', 'Suivi', 'Filtres'], o2elieu: ['lieu', 'Lieu', 'Filtres'], o2eusage: ['usage', 'Usage', 'Filtres'], o2eetat: ['etat', 'État', 'Filtres'], o2slieu: ['lieu', 'Lieu', 'Filtres'], o2jl: ['lieu', 'Lieu (journal)', 'Filtres'], o2jt: ['mvt', 'Type de mouvement (journal)', 'Filtres'], o2jp: ['periode', 'Période (journal)', 'Filtres'], o2invL: ['lieu', 'Lieu à inventorier', 'Filtres'], o3df: ['dfil', 'Demandes d\'achat', 'Filtres'], o3cf: ['cfil', 'Commandes', 'Filtres'],
     k_t: ['ctype', 'Type de contrôle', 'Autres écrans'], k_r: ['cres', 'Résultat du contrôle', 'Autres écrans'], d_or: ['dorig', 'Origine de la demande', 'Autres écrans'], d_lieu: ['lieu', 'Lieu de livraison', 'Autres écrans'], s_type: ['ltype', 'Type de lieu', 'Autres écrans'], l_fmt: ['fmt', 'Format d\'étiquettes', 'Autres écrans']
   };
   const G = { etat: 'États du matériel', usage: 'Usage', origine: 'Origine', lieu: 'Lieux de stockage', motif: 'Motifs de sortie', tva: 'Taux de TVA', mvt: 'Types de mouvement', type: 'Types d\'article', suivi: 'Suivi', cat: 'Catégories', scat: 'Sous-catégories', fam: 'Familles métier', sfam: 'Sous-familles', unite: 'Unités', ouinon: 'Oui / Non', ctype: 'Types de contrôle', cres: 'Résultats de contrôle', dorig: 'Origines des demandes', ltype: 'Types de lieu', fmt: 'Formats d\'étiquettes' };
@@ -41,35 +43,57 @@ window.OUTR = (() => {
     return n >= 2 && n <= MAX;
   }
   const groupOf = sel => (F[sel.id] || ['autre:' + (sel.id || 'liste')])[0];
-  const labelOf = sel => { const f = F[sel.id]; if (f) return f[1]; const l = sel.id && document.querySelector(`label[for="${sel.id}"]`); return l ? l.textContent.replace(/\s*\*$/, '') : 'Choisir'; };
+  const labelOf = sel => { const f = F[sel.id]; if (f) return f[1]; if (sel.getAttribute('aria-label')) return sel.getAttribute('aria-label'); const l = sel.id && document.querySelector(`label[for="${sel.id}"]`); return l ? l.textContent.replace(/\s*\*$/, '') : 'Choisir'; };
   let open = null;
   function close() { const r = document.querySelector('.prs-ring.o4'); if (r) r.remove(); open = null; }
-  function show(sel, x, y, preview) {
+  /* anneau générique : items [{v, lab, c, i}], cur = valeur choisie, onPick(v) */
+  function ring(x, y, { title, items, cur, onPick }) {
     close();
+    const N = items.length, rad = Math.max(112, Math.min(185, 24 * N)), S = 2 * rad + 150, c0 = S / 2;
+    const el = document.createElement('div'); el.className = 'prs-ring o4'; el.style.width = el.style.height = S + 'px';
+    el.innerHTML = `<div class="prs-rt">${esc(title)}</div><div class="prs-rbg" style="--r:${rad + 70}px"></div><div class="prs-rorb" style="--r:${rad}px"></div>` + items.map((it, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / N, dx = Math.round(rad * Math.cos(a)), dy = Math.round(rad * Math.sin(a));
+      return `<button type="button" class="prs-ball${cur !== undefined && it.v === cur ? ' cur' : ''}" role="menuitem" style="--x:${dx}px;--y:${dy}px;--c:${esc(it.c)};--d:${i * 22}ms" data-i="${i}" title="${esc(it.lab)}"><span class="ic">${esc(String(it.i).slice(0, 3))}</span><span class="lb">${esc(String(it.lab).slice(0, 22))}</span></button>`; }).join('')
+      + `<button type="button" class="prs-ball prs-core" style="--x:0px;--y:0px;--c:#9B5CFF;--d:0ms" data-x="1" aria-label="Fermer"><span class="ic">✕</span></button>`;
+    el.setAttribute('role', 'menu'); el.setAttribute('aria-label', title);
+    const vis = rad + 70, small = Math.min(innerWidth, innerHeight) < 700, k = small ? Math.min(1, Math.min(330, 0.9 * Math.min(innerWidth, innerHeight)) / (2 * vis)) : 1;
+    if (small) { x = innerWidth / 2; y = innerHeight / 2; }
+    if (k < 1) { el.style.transform = `scale(${k.toFixed(3)})`; el.style.transformOrigin = '50% 50%'; el.classList.add('sm'); }
+    const hv = vis * k, cx = Math.min(Math.max(hv + 4, x), innerWidth - hv - 4), cy = Math.min(Math.max(hv + 4, y), innerHeight - hv - 4);
+    el.style.left = (cx - c0) + 'px'; el.style.top = (cy - c0) + 'px';
+    document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
+    el.addEventListener('click', ev => { ev.stopPropagation(); const b = ev.target.closest('.prs-ball'); if (!b || b.dataset.x) return close(); const it = items[+b.dataset.i]; close(); if (it && onPick) onPick(it.v); });
+    el.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
+      const B = [...el.querySelectorAll('.prs-ball:not(.prs-core)')], i = B.indexOf(document.activeElement); if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(ev.key)) { ev.preventDefault(); const d = ['ArrowRight', 'ArrowDown'].includes(ev.key) ? 1 : -1; (B[(i + d + B.length) % B.length] || B[0]).focus(); } });
+    setTimeout(() => (el.querySelector('.prs-ball.cur') || el.querySelector('.prs-ball'))?.focus({ preventScroll: true }), 60);
+  }
+  function show(sel, x, y, preview) {
     const g = preview ? preview.g : groupOf(sel), title = preview ? preview.t : labelOf(sel);
     let opts = preview ? preview.opts : [...sel.options].filter(o => !o.disabled).map(o => ({ v: o.value, lab: o.textContent.trim() }));
     const blank = opts.find(o => o.v === ''); opts = ordered(g, opts.filter(o => o.v !== ''));
     const items = opts.map((o, i) => ({ ...o, ...styleOf(g, o.v, o.lab, i) }));
     if (blank && !preview) items.push({ v: '', lab: blank.lab || 'Aucun', c: '#64748b', i: '∅' });
-    const N = items.length, rad = Math.max(112, Math.min(170, 26 * N)), S = 2 * rad + 150, c0 = S / 2, cur = preview ? null : sel.value;
-    const el = document.createElement('div'); el.className = 'prs-ring o4'; el.style.width = el.style.height = S + 'px';
-    el.innerHTML = `<div class="prs-rt">${esc(title)}</div><div class="prs-rbg" style="--r:${rad + 70}px"></div><div class="prs-rorb" style="--r:${rad}px"></div>` + items.map((it, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / N, dx = Math.round(rad * Math.cos(a)), dy = Math.round(rad * Math.sin(a));
-      return `<button type="button" class="prs-ball${it.v === cur ? ' cur' : ''}" role="menuitemradio" aria-checked="${it.v === cur}" style="--x:${dx}px;--y:${dy}px;--c:${esc(it.c)};--d:${i * 22}ms" data-v="${esc(it.v)}" title="${esc(it.lab)}"><span class="ic">${esc(String(it.i).slice(0, 3))}</span><span class="lb">${esc(String(it.lab).slice(0, 18))}</span></button>`; }).join('')
-      + `<button type="button" class="prs-ball prs-core" style="--x:0px;--y:0px;--c:#9B5CFF;--d:0ms" data-x="1" aria-label="Fermer"><span class="ic">✕</span></button>`;
-    el.setAttribute('role', 'menu'); el.setAttribute('aria-label', title);
-    const vis = rad + 70, small = Math.min(innerWidth, innerHeight) < 700, k = small ? Math.min(1, Math.min(320, 0.88 * Math.min(innerWidth, innerHeight)) / (2 * vis)) : 1;
-    if (small) { x = innerWidth / 2; y = innerHeight / 2; }
-    if (k < 1) { el.style.transform = `scale(${k.toFixed(3)})`; el.style.transformOrigin = '50% 50%'; el.classList.add('sm'); }
-    const hv = vis * k, cx = Math.min(Math.max(hv + 4, x), innerWidth - hv - 4), cy = Math.min(Math.max(hv + 4, y), innerHeight - hv - 4);
-    el.style.left = (cx - c0) + 'px'; el.style.top = (cy - c0) + 'px';
-    document.body.appendChild(el); open = sel; requestAnimationFrame(() => el.classList.add('on'));
-    el.addEventListener('click', ev => { ev.stopPropagation(); const b = ev.target.closest('.prs-ball'); if (!b || b.dataset.x) return close();
-      if (!preview && b.dataset.v !== undefined) { sel.value = b.dataset.v; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); later(); const bt = sel.nextElementSibling; try { (bt && bt.classList.contains('o4btn') ? bt : sel).focus({ preventScroll: true }); } catch (e) { /* */ } }
-      close(); });
-    el.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); close(); try { const bt = sel && sel.nextElementSibling; (bt && bt.classList.contains('o4btn') ? bt : sel).focus(); } catch (e) { /* */ } return; }
-      const B = [...el.querySelectorAll('.prs-ball:not(.prs-core)')], i = B.indexOf(document.activeElement); if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(ev.key)) { ev.preventDefault(); const d = ['ArrowRight', 'ArrowDown'].includes(ev.key) ? 1 : -1; (B[(i + d + B.length) % B.length] || B[0]).focus(); } });
-    setTimeout(() => (el.querySelector('.prs-ball.cur') || el.querySelector('.prs-ball'))?.focus({ preventScroll: true }), 60);
+    ring(x, y, { title, items, cur: preview ? undefined : sel.value, onPick: v => { if (preview) return; sel.value = v; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); later(); const bt = sel.nextElementSibling; try { (bt && bt.classList.contains('o4btn') ? bt : sel).focus({ preventScroll: true }); } catch (e) { /* */ } } });
   }
+  /* menus d'actions en anneau (tableau de bord, lignes des tableaux) */
+  const AIC = [[/retour|disponible/i, '↩️', '#5CFFD0'], [/prolong/i, '📅', '#7dd3fc'], [/rappel/i, '✉️', '#C7B8FF'], [/perdu/i, '❓', '#94a3b8'], [/emprunt/i, '📤', '#FDE68A'], [/historique/i, '🕘', '#C7B8FF'], [/demande d'achat|commander|remplacement/i, '🛒', '#22c55e'], [/contrôle/i, '📏', '#7dd3fc'], [/étalonnage/i, '🚚', '#7dd3fc'], [/réparation/i, '🔧', '#f59e0b'], [/bloquer/i, '⛔', '#ef4444'], [/rebut|supprimer/i, '🗑️', '#ef4444'], [/réparé|remettre en service|valider/i, '✓', '#22c55e'], [/inventaire/i, '📋', '#FFB8D9'], [/fusionner/i, '🔗', '#C7B8FF'], [/garder/i, '✌️', '#9EF5DA'], [/compléter|modifier|éditer/i, '✏️', '#FDE68A'], [/départ|récupérer/i, '🚪', '#FFB8D9'], [/technicien/i, '👷', '#C7B8FF'], [/sans lieu|lieu/i, '📍', '#FFB8D9'], [/catalogue/i, '📚', '#C7B8FF'], [/fiche|ouvrir|voir/i, '📄', '#9EF5DA'], [/imprimer|pdf/i, '🖨️', '#C7B8FF']];
+  const actStyle = (lab, i) => { const m = AIC.find(([re]) => re.test(lab)); return m ? { i: m[1], c: m[2] } : { i: '•', c: PAL[i % PAL.length] }; };
+  const menuOn = k => enabled() && fieldOn(k);
+  function actions(x, y, title, acts, onPick, key = 'menu_dash') {
+    if (!menuOn(key) || !acts.length || acts.length > MAX) return false;
+    ring(x, y, { title, items: acts.map((a, i) => ({ v: a.k, lab: a.lab, ...actStyle(a.lab, i), ...(a.i ? { i: a.i } : {}), ...(a.c ? { c: a.c } : {}) })), onPick });
+    return true;
+  }
+  /* lignes des anciens tableaux (Outillage commun, Par technicien…) : un clic sur la ligne ouvre l'anneau de ses boutons */
+  document.addEventListener('click', ev => {
+    if (!inOut() || !menuOn('menu_rows') || ev.defaultPrevented) return;
+    const tr = ev.target.closest && ev.target.closest('#main tbody tr'); if (!tr || tr.closest('.prs-ring')) return;
+    if (ev.target.closest('button,a,input,select,textarea,label,[data-o2],[data-o3],[data-o]') && !ev.target.closest('td.o4row')) return;
+    if (tr.matches('[data-o2],[data-o3],[data-o]')) return;
+    const B = [...tr.querySelectorAll('button')].filter(b => !b.disabled && b.offsetParent !== null && b.textContent.trim());
+    if (B.length < 2 || B.length > MAX) return;
+    const t = (tr.querySelector('b') || tr.cells[0] || tr).textContent.trim().slice(0, 40);
+    actions(ev.clientX, ev.clientY, t, B.map((b, i) => ({ k: String(i), lab: b.textContent.trim() })), v => B[+v].click(), 'menu_rows');
+  });
   /* B3.50 : la liste éligible est remplacée par un bouton qui ouvre l'anneau.
      (Safari sur iPad / iPhone et certains Android ouvrent leur propre liste avant que l'application puisse l'intercepter.)
      La liste reste dans la page, cachée : sa valeur et ses événements « change » ne changent pas. */
@@ -114,7 +138,7 @@ window.OUTR = (() => {
     const vals = ordered(st.g, valuesOf(st.g)), many = vals.length > MAX;
     return `<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap"><h3 style="margin:0">Anneaux de choix</h3><span class="sp"></span><label class="row" style="min-height:44px"><input type="checkbox" id="o4on" ${enabled() ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:22px;height:22px"> Anneaux activés</label></div>
       <p class="mut">Un clic sur une liste de ${MAX} choix ou moins ouvre un anneau à la place de la liste déroulante. Au-delà de ${MAX} choix, la liste classique reste. Au clavier : Tab jusqu'au champ, Entrée pour ouvrir l'anneau, flèches pour choisir, Échap pour fermer.</p></div>
-      <div class="card"><h3>Anneau oui / non par champ</h3><div class="o4fields">${Object.entries(scr).map(([s, L]) => `<div><div class="mut" style="font-weight:600;margin:8px 0 4px">${esc(s)}</div>${L.map(([id, g, lab]) => `<label class="row" style="min-height:40px;gap:8px"><input type="checkbox" data-o4f="${id}" ${fieldOn(id) ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:20px;height:20px"> ${esc(lab)} <button type="button" class="lnk mut" data-o2="o4g" data-k="${g}" style="font-size:13px">choix ›</button></label>`).join('')}</div>`).join('')}</div>
+      <div class="card"><h3>Anneau oui / non par champ</h3><div class="o4fields">${Object.entries(scr).map(([s, L]) => `<div><div class="mut" style="font-weight:600;margin:8px 0 4px">${esc(s)}</div>${L.map(([id, g, lab]) => `<label class="row" style="min-height:40px;gap:8px"><input type="checkbox" data-o4f="${id}" ${fieldOn(id) ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:20px;height:20px"> ${esc(lab)} ${g === 'menu' ? '' : `<button type="button" class="lnk mut" data-o2="o4g" data-k="${g}" style="font-size:13px">choix ›</button>`}</label>`).join('')}</div>`).join('')}</div>
         <p class="mut">Les autres listes courtes de l'Outillage (filtres, réception, inventaire…) utilisent aussi l'anneau, avec les couleurs par défaut.</p></div>
       <div class="card" id="o4cfg"><div class="row" style="gap:10px;flex-wrap:wrap"><h3 style="margin:0">Couleur, icône et ordre des choix</h3><span class="sp"></span><select id="o4g" aria-label="Groupe de choix">${x.opt(Object.entries(G).map(([k, l]) => [k, l]), st.g)}</select><button type="button" class="btn sec s" data-o2="o4prev">Aperçu</button></div>
         ${many ? `<div class="alert w">${vals.length} choix : au-delà de ${MAX}, cette liste s'affiche en liste classique (les couleurs servent quand il y en a ${MAX} ou moins, par exemple les sous-catégories d'une catégorie).</div>` : ''}
@@ -142,5 +166,5 @@ window.OUTR = (() => {
     if (k === 'o4rst') { if (!window.confirm('Revenir aux couleurs, icônes et ordre par défaut pour « ' + G[st.g] + ' » ?')) return true; const all = { ...(OP().st || {}) }, ord = { ...(OP().ord || {}) }; delete all[st.g]; delete ord[st.g]; save({ st: all, ord }); x.rer(); return true; }
     return false;
   }
-  return { regAnneaux, bind, click, close, scan, _show: show, _eligible: eligible };
+  return { regAnneaux, bind, click, close, scan, actions, ring, _show: show, _eligible: eligible };
 })();

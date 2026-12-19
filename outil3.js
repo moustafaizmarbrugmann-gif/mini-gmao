@@ -364,8 +364,11 @@ window.OUT3 = (() => {
     return `<div class="grid o3k">${K.map(([k, l]) => { const n = by(k).length, r = red(k); return `<button class="kpi" data-o3="kpi" data-k="${k}" style="text-align:start;cursor:pointer;border:1px solid var(--line)"><b style="color:${r ? 'var(--bad)' : n ? 'var(--org)' : 'inherit'}">${n}${r ? ` <span style="font-size:15px">· dont ${r} en retard</span>` : ''}</b><span>${l}</span></button>`; }).join('')}</div>
       <div class="o3g">${K.map(cad).join('')}</div>`;
   }
-  function itemMenu(i) {
+  function itemMenu(i, anchor) {
     const x = X(), acts = i.acts.filter(k => (ACTOK[k] || (() => false))());
+    const lab = k => k === 'send' && i.ctx.ct && i.ctx.ct !== 'Étalonnage' ? 'Envoyer en contrôle' : ACT[k];
+    if (window.OUTR && anchor && acts.length) { const r = anchor.getBoundingClientRect(), tt = (i.tag + ' · ' + i.t).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').slice(0, 48); if (OUTR.actions(r.left + Math.min(r.width / 2, 260), r.top + r.height / 2, tt, acts.map(k => ({ k, lab: lab(k) })), k => doAct(k, i), 'menu_dash')) return; }
+    if (!acts.length) return toast('Votre profil ne permet aucune action sur cette ligne');
     x.sheet(`<h2>${i.t}</h2><p class="mut"><span class="tag ${i.cls}">${esc(i.tag)}</span> ${i.d}</p><div class="list">${acts.map(k => `<button class="item" data-m4="${k}" style="width:100%;text-align:start;cursor:pointer;border:0;background:none"><b>${esc(k === 'send' && i.ctx.ct && i.ctx.ct !== 'Étalonnage' ? 'Envoyer en contrôle' : ACT[k])}</b></button>`).join('') || '<p class="mut">Votre profil ne permet aucune action sur cette ligne.</p>'}</div><div class="row" style="margin-top:12px"><button class="btn sec" data-m4="x">Fermer</button></div>`);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-m4]'); if (!b) return; const k = b.dataset.m4; if (k === 'x') return x.close(); doAct(k, i); };
   }
@@ -437,7 +440,7 @@ window.OUT3 = (() => {
       daNew: () => daForm(), da: () => { const d = D().DA.find(o => o.id === id); if (d) daSheet(d); }, cmd: () => { const c = D().CMD.find(o => o.id === id); if (c) cmdSheet(c); },
       dsv: () => { st.dsv = b.dataset.k; rer(); }, cmdAll, goCmd: () => { if (window.OUT && OUT.goTab) OUT.goTab('Commandes'); },
       kpi: () => { const c = document.getElementById('cad' + b.dataset.k); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
-      exp: () => { st.exp[b.dataset.k] = !st.exp[b.dataset.k]; rer(); }, it: () => { const i = st.items[+b.dataset.i]; if (i) itemMenu(i); },
+      exp: () => { st.exp[b.dataset.k] = !st.exp[b.dataset.k]; rer(); }, it: () => { const i = st.items[+b.dataset.i]; if (i) itemMenu(i, b); },
       ctl: () => ctlForm(ex(), null, then), send: () => sendForm(ex(), b.dataset.k, then), back: () => { const e = ex(); e.indispo = null; e.indispo_depuis = null; e.indispo_retour = null; e.modif = x.nowTs(); x.mirror(x.art(e.article_id) || {}); toast('Matériel disponible'); rer(); if (then) then(); },
       block: () => { const e = ex(); e.bloque = !e.bloque; e.modif = x.nowTs(); x.mirror(x.art(e.article_id) || {}); toast(e.bloque ? 'Bloqué' : 'Débloqué'); rer(); if (then) then(); },
       res: () => resForm(ex(), then), resDel: () => { const r = D().RES.find(o => o.id === id); if (r && window.confirm('Supprimer cette réservation ?')) { D().RES.splice(D().RES.indexOf(r), 1); rer(); if (then) then(); } },

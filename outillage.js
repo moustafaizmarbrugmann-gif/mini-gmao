@@ -130,9 +130,9 @@ window.OUT = (() => {
         else { Object.assign(c, o); toast('Outil modifié'); }
       },
       onDel: isNew || !L3('o_cat') ? null : () => used(v.ref)
-        ? confirm(`<b>${esc(v.fr)}</b> est utilisé dans des affectations, emprunts ou EPI : il ne peut pas être supprimé sans perdre l'historique. Il sera <b>archivé</b> : il reste dans l'historique mais n'est plus proposé.`, () => { c.arch = true; toast('Outil archivé'); }, 'Archiver')
+        ? confirm(`<b>${esc(v.fr)}</b> est utilisé dans des affectations, emprunts ou EPI : il ne peut pas être supprimé sans perdre l'historique. Il sera <b>archivé</b> : il reste dans l'historique mais n'est plus proposé.`, () => { c.arch = true; toast('Outil archivé'); }, 'Masquer (récupérable)')
         : confirm(`Supprimer définitivement <b>${esc(v.fr)}</b> du catalogue ?`, () => { CAT.splice(CAT.indexOf(c), 1); delete CATM[c.ref]; toast('Outil supprimé'); }, 'Supprimer'),
-      delLabel: !isNew && used(v.ref) ? 'Archiver' : 'Supprimer',
+      delLabel: !isNew && used(v.ref) ? 'Masquer (récupérable)' : 'Supprimer',
       note: v.aff === 'Commun' && v.type !== 'Outil commun empruntable' ? 'Incohérence : affectation « Commun » mais type « ' + esc(v.type) + ' ». Choisissez « Outil commun empruntable » ou passez l\'affectation en « Individuel ».' : null
     });
   }
@@ -140,7 +140,7 @@ window.OUT = (() => {
     const cats = [...new Set(CAT.map(c => c.cat).filter(Boolean))].sort(), scats = [...new Set(CAT.filter(c => !st.cat || c.cat === st.cat).map(c => c.scat).filter(Boolean))].sort();
     const Lc = CAT.filter(c => (!st.q || [c.ref, c.fr, c.nl, c.marque, c.mod].join(' ').toLowerCase().includes(st.q)) && (!st.cat || c.cat === st.cat) && (!st.scat || c.scat === st.scat) && (!st.type || c.type === st.type) && (!st.anom || isAnom(c)));
     return `<div class="card"><div class="row"><h2>Catalogue (BD1)</h2><span class="sp"></span>${langT()}${L2('o_cat') ? '<button class="btn" data-o="catNew">+ Nouvel outil</button>' : ''}</div>
-    <p class="mut">${CAT.length} références · ${CAT.filter(c => c.arch).length} archivée(s) · catégorie › sous-catégorie › description › modèle › marque</p>
+    <p class="mut">${CAT.length} références · ${CAT.filter(c => c.arch).length} masquée(s) · catégorie › sous-catégorie › description › modèle › marque</p>
     <div class="filters"><input id="oq" placeholder="Rechercher (FR, NL, réf., marque, modèle)" value="${esc(st.q)}"><select id="ocat"><option value="">Toutes catégories</option>${cats.map(x => `<option ${x === st.cat ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><select id="oscat"><option value="">Toutes sous-catégories</option>${scats.map(x => `<option ${x === st.scat ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><select id="otype"><option value="">Tous types</option>${TYPES.map(x => `<option ${x === st.type ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
     <label class="row" style="margin-top:8px;min-height:44px"><input type="checkbox" id="oanom" ${st.anom ? 'checked' : ''} style="width:22px;height:22px"> Afficher seulement les lignes à corriger</label>
     <p class="mut">${Lc.length} résultat${Lc.length > 1 ? 's' : ''}</p>
@@ -410,6 +410,7 @@ window.OUT = (() => {
     on('olang', e => st.lang = e.value[0] === 'N' ? 'NL' : 'FR'); on('otech', e => st.tech = e.value); on('omet', e => st.met = e.value); on('ofilt', e => st.filt = e.value); on('oonly', e => st.only = e.value);
     on('oq', e => { st.q = e.value.toLowerCase(); st.lim = 50; }); on('ocat', e => { st.cat = e.value; st.scat = ''; }); on('oscat', e => st.scat = e.value); on('otype', e => st.type = e.value); on('oanom', e => st.anom = e.checked); on('oepi', e => st.epiP = e.value);
     $('#main').onclick = ev => {
+      const b5 = ev.target.closest('[data-o5]'); if (b5 && window.OUTX) return void OUTX.click(b5.dataset.o5, b5);
       const b3 = ev.target.closest('[data-o3]'); if (b3 && window.OUT3) return OUT3.click(b3);
       const b2 = ev.target.closest('[data-o2]'); if (b2 && window.OUT2) return OUT2.click(b2);
       const b = ev.target.closest('[data-ot],[data-o],[data-lg],[data-ef]'); if (!b) return;

@@ -26,7 +26,27 @@ window.OUT2 = (() => {
   const Lsub = (t, parentFr) => { const p = D.LIS.find(x => x.type === (t === 'sous_categorie' ? 'categorie' : 'famille') && x.fr === parentFr); return L(t).filter(x => !parentFr || !p || x.parent === p.id); };
   const art = id => D.ART.find(a => a.id === id);
   const lieu = id => D.LST.find(l => l.id === id);
-  const fou = id => D.FOU.find(f => f.id === id);
+  /* B3.53 : sociétés communes (table sous_traitants, type Fournisseur) — repli sur l'ancienne table tant que le script 28 n'est pas passé */
+  const V28 = () => !!D.v28 && !!window.STM;
+  const SOC = () => V28() ? STM._dump().S : D.FOU.map(f => ({ id: f.id, nom: f.nom, contact: f.contact, tel: f.telephone, email: f.email, web: f.site, tva: f.tva, client: f.num_client, delai: f.delai_jours, rem: f.remarque, actif: f.actif !== false, type: 'Fournisseur', _old: f }));
+  const isFou = s => /fournisseur/i.test(s.type || '');
+  const socId = id => { if (!id) return null; if (V28() && /^F-/.test(id)) { const x = STM._dump().S.find(o => o.ancien === id); return x ? x.id : null; } return id; };
+  const fou = id => { id = socId(id); const x = id && SOC().find(o => o.id === id); return x ? { id: x.id, nom: x.nom, contact: x.contact, telephone: x.tel, email: x.email, site: x.web, tva: x.tva, num_client: x.client, delai_jours: x.delai, type: x.type, code: x.code } : null; };
+  const afou = a => a ? socId(V28() ? (a.societe_id || a.fournisseur_id) : a.fournisseur_id) : null;
+  const setAfou = (a, v) => { if (V28()) a.societe_id = v || null; else a.fournisseur_id = v || null; };
+  const fouOpts = (cur, all) => opt(SOC().filter(o => ((all || isFou(o)) && o.actif !== false) || o.id === cur).sort((p, q) => String(p.nom).localeCompare(String(q.nom), 'fr')).map(o => [o.id, o.nom + (all && o.type ? ' · ' + o.type.toLowerCase() : '')]), cur, true);
+  /* B3.53 : référence intelligente magasin-métier-numéro, numéro pris dans la tranche réservée à la technique */
+  const TECHS = () => (window.EQV && EQV._dump ? EQV._dump().TECH : []).filter(t => !t.parent).sort((p, q) => p.nom.localeCompare(q.nom, 'fr'));
+  const slug3 = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 3);
+  function refsCfg() { const o = OP().refs || {}, gen = o.gen ?? 90000, bl = { ...(o.blocs || {}) }, used = Object.values(bl).map(Number); let changed = false;
+    TECHS().forEach(t => { if (bl[t.id] == null) { let n = 10000; while (used.includes(n) || n === +gen) n += 10000; bl[t.id] = n; used.push(n); changed = true; } });
+    const r = { blocs: bl, gen, taille: o.taille ?? 10000 }; if (changed && canReg()) setOP({ refs: r }); return r; }
+  const techRoot = id => { const T = window.EQV && EQV._dump ? EQV._dump().TECH : []; let t = T.find(x => x.id === id); while (t && t.parent) t = T.find(x => x.id === t.parent); return t ? t.id : null; };
+  const blocOf = a => { const r = refsCfg(), root = techRoot(a.technique_id); return root && r.blocs[root] != null ? +r.blocs[root] : +r.gen; };
+  function nextNumero(a) { const r = refsCfg(), s = blocOf(a), e = s + (+r.taille) - 1; let m = s; D.ART.forEach(x => { if (x.numero != null && +x.numero > m && +x.numero <= e) m = +x.numero; }); return m + 1 <= e ? m + 1 : null; }
+  const metCode = a => { const l = D.LIS.find(x => x.type === 'famille' && x.fr === a.famille); return (l && l.code) || (a.famille ? slug3(a.famille) : ''); };
+  const lieuCode = id => { const l = lieu(id); return l ? (l.code || slug3(l.nom)) : ''; };
+  const notreRef = (a, lid) => !a || a.numero == null ? '' : [lid ? lieuCode(lid) : null, metCode(a) || null, a.numero].filter(x => x != null && x !== '').join('-');
   const exOf = id => D.EXE.filter(e => e.article_id === id);
   const addMonths = (d, m) => { if (!d || !m) return null; const x = new Date(d + 'T00:00'); x.setMonth(x.getMonth() + +m); return iso(x); };
   const dleft = d => Math.round((new Date(d + 'T00:00') - TODAY) / 864e5);
@@ -39,7 +59,7 @@ window.OUT2 = (() => {
 
   function init(ctx, X) {
     C = ctx; ({ $, esc, fr, iso, TODAY, toast } = ctx);
-    if (X && X.ready) D = { ready: true, stock: !!X.stock, achat: !!X.achat, LIS: X.LIS || [], LST: X.LST || [], FOU: X.FOU || [], ART: X.ART || [], EXE: X.EXE || [], MVT: X.MVT || [], SEU: X.SEU || [], PAR: X.PAR || {}, DA: X.DA || [], CMD: X.CMD || [], CTL: X.CTL || [], RES: X.RES || [], PCO: X.PCO || [] };
+    if (X && X.ready) D = { v28: !!X.v28, ready: true, stock: !!X.stock, achat: !!X.achat, LIS: X.LIS || [], LST: X.LST || [], FOU: X.FOU || [], ART: X.ART || [], EXE: X.EXE || [], MVT: X.MVT || [], SEU: X.SEU || [], PAR: X.PAR || {}, DA: X.DA || [], CMD: X.CMD || [], CTL: X.CTL || [], RES: X.RES || [], PCO: X.PCO || [] };
     else D = { ready: false, stock: false, achat: false, LIS: [], LST: [], FOU: [], ART: [], EXE: [], MVT: [], SEU: [], PAR: {}, DA: [], CMD: [], CTL: [], RES: [], PCO: [] };
     if (!keyOn) { keyOn = true; document.addEventListener('keydown', onKey); }
   }
@@ -110,8 +130,9 @@ window.OUT2 = (() => {
       <div class="f2">${fld('a_fr', 'Description FR *', inp('a_fr', v.fr), true)}${fld('a_en', 'Description EN', inp('a_en', v.en), true)}${fld('a_nl', 'Description NL', inp('a_nl', v.nl), true)}</div>
       <div class="f2">${fld('a_cat', 'Catégorie', `<select id="a_cat">${opt(cats, v.categorie, true)}</select>`)}${fld('a_scat', 'Sous-catégorie', `<select id="a_scat">${subOpts('sous_categorie', v.categorie, v.sous_categorie)}</select>`)}
         ${fld('a_fam', 'Famille métier', `<select id="a_fam">${opt(fams, v.famille, true)}</select>`)}${fld('a_sfam', 'Sous-famille', `<select id="a_sfam">${subOpts('sous_famille', v.famille, v.sous_famille)}</select>`)}</div>
+      ${V28() ? `<div class="f2">${fld('a_tech', 'Technique (tranche de numéros)', `<select id="a_tech">${opt([['', 'Général / plusieurs techniques'], ...TECHS().map(t => [t.id, t.nom])], techRoot(v.technique_id) || '')}</select>`)}${fld('a_num', 'Notre n°' + (isNew ? ' (attribué à l\'enregistrement)' : ''), `<input id="a_num" disabled value="${esc(v.numero ?? '')}">`)}${fld('a_nref', 'Notre référence (métier-n°)', `<input id="a_nref" disabled value="${esc(notreRef(v) || '')}">`)}</div>` : ''}
       <div class="f2">${fld('a_marque', 'Marque', inp('a_marque', v.marque))}${fld('a_modele', 'Modèle', inp('a_modele', v.modele))}${fld('a_ref', 'Référence fabricant', inp('a_ref', v.ref_fabricant))}</div>
-      ${canPrix() ? `<div class="f2">${fld('a_fou', 'Fournisseur principal', `<select id="a_fou">${opt(D.FOU.filter(f => f.actif !== false || f.id === v.fournisseur_id).map(f => [f.id, f.nom]), v.fournisseur_id, true)}</select>`)}${fld('a_reff', 'Réf. fournisseur', inp('a_reff', v.ref_fournisseur))}
+      ${canPrix() ? `<div class="f2">${fld('a_fou', 'Fournisseur principal', `<select id="a_fou">${fouOpts(afou(v))}</select>`)}${fld('a_reff', 'Réf. fournisseur', inp('a_reff', v.ref_fournisseur))}
         ${fld('a_prix', 'Prix HTVA (€)', inp('a_prix', v.prix_htva, 'number'))}${fld('a_tva', 'TVA (%)', `<select id="a_tva">${opt(tvas.length ? tvas : ['21', '6', '0'], v.tva == null ? '21' : String(+v.tva))}</select>`)}
         ${fld('a_tvac', 'Prix TVAC (calculé)', `<input id="a_tvac" disabled value="${esc(num2(tvac(v.prix_htva, v.tva ?? 21)))}">`)}</div>` : ''}
       <div class="f2">${fld('a_unite', 'Unité', `<select id="a_unite">${opt(unis.length ? unis : ['pc'], v.unite || 'pc')}</select>`)}${fld('a_cond', 'Conditionnement (achat par…)', inp('a_cond', v.conditionnement, 'number'))}${fld('a_vie', 'Durée de vie (mois)', inp('a_vie', v.duree_vie_mois, 'number'))}</div>
@@ -121,9 +142,9 @@ window.OUT2 = (() => {
       ${!isNew && ex.length ? `<h3 style="margin-top:14px">Matériel (n° OT-…)</h3><div class="list">${ex.map(e => `<div class="item"><div class="cat">${esc(e.usage === 'Commun' ? 'COM' : 'IND')}</div><div><div class="t">${esc(e.id)}${e.num_serie ? ' · n° ' + esc(e.num_serie) : ''}</div><div class="mut">${esc(lieu(e.lieu_id)?.nom || 'sans lieu')} · ${esc(e.etat)}${holder(e) ? ' · ' + esc(holder(e)) : ''}${e.date_sortie ? ' · sorti le ' + fr(e.date_sortie) : ''}</div></div><button class="btn sec s" data-a2="exe" data-id="${esc(e.id)}">Ouvrir</button></div>`).join('')}</div>` : ''}
       <div id="a_w"></div>
       <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:8px"><button class="btn sec" data-a2="x">${ro ? 'Fermer' : 'Annuler'}</button>
-        ${!isNew && canEdit() ? `<button class="btn sec" data-a2="arch">${v.archive ? 'Désarchiver' : 'Archiver'}</button>` : ''}
+        ${!isNew && canEdit() ? `<button class="btn sec" data-a2="arch" title="Masquer ne supprime rien : l'article reste dans la base et peut être réaffiché">${v.archive ? 'Réafficher' : 'Masquer (récupérable)'}</button>` : ''}
         ${!isNew && canDel() && !ex.length ? '<button class="btn sec" data-a2="del" style="color:var(--bad)">Supprimer</button>' : ''}
-        ${!isNew && canEdit() && v.suivi === 'unite' ? '<button class="btn sec" data-a2="addex">+ Matériel</button>' : ''}${!isNew ? '<button class="btn sec" data-a2="etq">Étiquette</button>' : ''}${!isNew && v.suivi === 'quantite' && stockOn() ? '<button class="btn sec" data-a2="stk">Stock</button>' : ''}
+        ${!isNew && canEdit() && v.suivi === 'unite' ? '<button class="btn sec" data-a2="addex">+ Matériel</button>' : ''}${!isNew ? '<button class="btn sec" data-a2="etq">Étiquette</button>' : ''}${!isNew && window.OUTX ? '<button class="btn sec" data-a2="hist">Historique</button>' : ''}${!isNew && v.suivi === 'quantite' && stockOn() ? '<button class="btn sec" data-a2="stk">Stock</button>' : ''}
         <span class="sp"></span>${ro ? '' : '<button class="btn" data-a2="save">Enregistrer</button>'}</div>`, true);
     const M = $('#modal');
     M.onchange = ev => { const t = ev.target;
@@ -138,18 +159,21 @@ window.OUT2 = (() => {
       if (k === 'addex') { close(); return exeForm(null, { article_id: v.id }); }
       if (k === 'etq') { close(); return labelDialog(v.suivi === 'unite' && exOf(v.id).length && window.confirm('Imprimer une étiquette pour chacun des ' + exOf(v.id).filter(e => !e.date_sortie).length + ' matériels numérotés (OK), ou seulement l\'étiquette de l\'article (Annuler) ?') ? exOf(v.id).filter(e => !e.date_sortie).map(e => e.id) : [v.id]); }
       if (k === 'stk') { close(); return stockSheet(v.id); }
-      if (k === 'arch') { a.archive = !a.archive; a.modif = nowTs(); mirror(a); toast(a.archive ? 'Article archivé : il n\'est plus proposé' : 'Article réactivé'); close(); return rer(); }
+      if (k === 'hist') return OUTX.history('out_articles', a.id, a.fr, () => artForm(a));
+      if (k === 'arch') { a.archive = !a.archive; a.modif = nowTs(); mirror(a); toast(a.archive ? 'Article masqué : il n\'est plus proposé, mais reste récupérable (« Afficher les masqués »)' : 'Article réaffiché'); close(); return rer(); }
       if (k === 'del') { if (exOf(a.id).length) return; if (!window.confirm(`Supprimer définitivement « ${a.fr} » du catalogue ?`)) return; D.ART.splice(D.ART.indexOf(a), 1); toast('Article supprimé'); close(); return rer(); }
       if (k === 'save') {
         const o = { type: val('a_type'), suivi: val('a_suivi'), fr: val('a_fr'), en: val('a_en'), nl: val('a_nl'), categorie: val('a_cat'), sous_categorie: val('a_scat'), famille: val('a_fam'), sous_famille: val('a_sfam'), marque: val('a_marque'), modele: val('a_modele'), ref_fabricant: val('a_ref'),
           unite: val('a_unite') || 'pc', conditionnement: numv('a_cond'), duree_vie_mois: numv('a_vie'), etal_requis: val('a_etal') === '1', etal_mois: numv('a_etalm'), vca_requise: val('a_vca') === '1', vca_mois: numv('a_vcam'), remarque: val('a_rem') };
-        if (canPrix()) Object.assign(o, { fournisseur_id: val('a_fou'), ref_fournisseur: val('a_reff'), prix_htva: numv('a_prix'), tva: numv('a_tva') });
+        if (V28()) { const t = val('a_tech') || null; if (techRoot(a?.technique_id) !== t) o.technique_id = t; }
+        if (canPrix()) Object.assign(o, { ref_fournisseur: val('a_reff'), prix_htva: numv('a_prix'), tva: numv('a_tva') });
         if (!o.fr) { $('#a_w').innerHTML = '<div class="alert bad">La description FR est obligatoire.</div>'; return; }
         if (o.etal_requis && !o.etal_mois) o.etal_mois = 12; if (o.vca_requise && !o.vca_mois) o.vca_mois = 12;
         const dup = D.ART.find(x => x !== a && !x.archive && x.fr.toLowerCase() === o.fr.toLowerCase() && (x.modele || '') === (o.modele || '') && (x.marque || '') === (o.marque || ''));
         if (dup && !b.dataset.force) { $('#a_w').innerHTML = `<div class="alert w">Un article identique existe déjà : ${esc(dup.id)} · ${esc(dup.fr)}. Cliquez encore sur Enregistrer pour créer quand même.</div>`; b.dataset.force = '1'; return; }
-        if (isNew) { const n = { id: nextId(D.ART, 'ART-', 6), ...o, archive: false, ancienne_ref: null, cree: nowTs(), modif: nowTs() }; D.ART.unshift(n); mirror(n); toast('Article ajouté : ' + n.id); close(); rer(); if (n.suivi === 'unite' && window.confirm('Ajouter tout de suite ce matériel au parc (avec son n° OT-…) ?')) exeForm(null, { article_id: n.id }); return; }
-        Object.assign(a, o, { modif: nowTs() }); mirror(a); toast('Article modifié'); close(); rer();
+        const fsel = canPrix() ? val('a_fou') : undefined;
+        if (isNew) { const n = { id: nextId(D.ART, 'ART-', 6), ...o, archive: false, ancienne_ref: null, cree: nowTs(), modif: nowTs() }; if (fsel !== undefined) setAfou(n, fsel); if (V28()) { const nb = nextNumero(n); if (nb) n.numero = nb; else toast('Tranche de numéros pleine pour cette technique : voir Réglages › Références'); } D.ART.unshift(n); mirror(n); toast('Article ajouté : ' + n.id); close(); rer(); if (n.suivi === 'unite' && window.confirm('Ajouter tout de suite ce matériel au parc (avec son n° OT-…) ?')) exeForm(null, { article_id: n.id }); return; }
+        Object.assign(a, o, { modif: nowTs() }); if (fsel !== undefined) setAfou(a, fsel); if (V28() && a.numero == null) { const nb = nextNumero(a); if (nb) a.numero = nb; } mirror(a); toast('Article modifié'); close(); rer();
       }
     };
   }
@@ -173,7 +197,7 @@ window.OUT2 = (() => {
       <div class="f2">${fld('e_rem', 'Remarque', `<textarea id="e_rem" rows="2">${esc(v.remarque || '')}</textarea>`, true)}</div>
       ${isNew ? `<div class="f2">${fld('e_n', 'Nombre de matériels identiques à créer', inp('e_n', 1, 'number', 'min="1" max="50"'))}</div>` : ''}</fieldset>
       <div id="e_w"></div>
-      <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:8px"><button class="btn sec" data-e2="x">${ro ? 'Fermer' : 'Annuler'}</button>${!isNew && a ? '<button class="btn sec" data-e2="art">Voir l\'article</button><button class="btn sec" data-e2="etq">Étiquette</button>' : ''}
+      <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:8px"><button class="btn sec" data-e2="x">${ro ? 'Fermer' : 'Annuler'}</button>${!isNew && a ? '<button class="btn sec" data-e2="art">Voir l\'article</button><button class="btn sec" data-e2="etq">Étiquette</button>' : ''}${!isNew && window.OUTX ? '<button class="btn sec" data-e2="hist">Historique</button>' : ''}
         ${!isNew && canDel() && !v.ancienne_affectation ? '<button class="btn sec" data-e2="del" style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span>${ro ? '' : '<button class="btn" data-e2="save">Enregistrer</button>'}</div>`, true);
     const M = $('#modal');
     M.onclick = ev => { const b3 = ev.target.closest('[data-o3]'); if (b3 && window.OUT3) return OUT3.click(b3, () => exeForm(D.EXE.find(x => x.id === e.id)));
@@ -181,6 +205,7 @@ window.OUT2 = (() => {
       if (k === 'x') return close();
       if (k === 'art') { close(); return artForm(a); }
       if (k === 'etq') { close(); return labelDialog([e.id]); }
+      if (k === 'hist') return OUTX.history('out_exemplaires', e.id, e.id + ' · ' + (a?.fr || ''), () => exeForm(e));
       if (k === 'del') { if (!window.confirm(`Supprimer définitivement le matériel ${e.id} ? (Pour un outil cassé ou perdu, préférez une date de sortie avec un motif : l'historique reste.)`)) return; D.EXE.splice(D.EXE.indexOf(e), 1); const aa = art(e.article_id); if (aa) mirror(aa); toast('Matériel supprimé'); close(); return rer(); }
       if (k === 'save') {
         const o = { num_serie: val('e_ns'), lieu_id: val('e_lieu'), usage: val('e_usage'), etat: val('e_etat') || 'Bon', origine: val('e_orig'), date_entree: val('e_in'), fin_garantie: val('e_gar'), dernier_etal: val('e_etal'), dernier_vca: val('e_vca'), date_sortie: val('e_out'), motif_sortie: val('e_motif'), remarque: val('e_rem') };
@@ -204,19 +229,19 @@ window.OUT2 = (() => {
       && (!q || [a.id, a.fr, a.en, a.nl, a.marque, a.modele, a.ref_fabricant, a.ancienne_ref].join(' ').toLowerCase().includes(q)));
     const nA = D.ART.filter(a => !a.archive).length, nE = D.EXE.filter(e => !e.date_sortie).length;
     st.lastCodes = list.map(a => a.id);
-    return `${migBanner()}<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Catalogue</h2><span class="sp"></span><button class="btn sec" data-o2="scan">Scanner</button>${canEdit() ? '<button class="btn" data-o2="artNew">+ Nouvel article</button>' : ''}</div>
+    return `${migBanner()}<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Catalogue</h2><span class="sp"></span><button class="btn sec" data-o2="scan">Scanner</button>${window.OUTX ? '<button class="btn sec" data-o5="xl">📊 Excel</button>' : ''}${canEdit() ? '<button class="btn" data-o2="artNew">+ Nouvel article</button>' : ''}</div>
       <p class="mut">${nA} articles actifs · ${nE} matériels numérotés en service · le catalogue décrit ce qui existe, sans personne ni lieu ; chaque outil physique d'un article « à l'unité » est dans l'onglet Matériel.</p>
       ${fBtn()}<div class="filters o2fil${st.fopen ? ' open' : ''}"><input id="o2q" placeholder="Rechercher (FR, EN, NL, réf., marque, modèle, ART-…)" value="${esc(st.q)}">
         <select id="o2type"><option value="">Tous les types</option>${opt(TYPES, st.type)}</select>
         <select id="o2cat"><option value="">Toutes catégories</option>${opt(cats.map(x => x.fr), st.cat)}</select>
         <select id="o2fam"><option value="">Toutes familles</option>${opt(fams.map(x => x.fr), st.fam)}</select>
         <select id="o2suivi"><option value="">Unité et quantité</option>${opt([['unite', 'À l\'unité'], ['quantite', 'En quantité']], st.suivi)}</select></div>
-      <div class="row" style="gap:16px;margin-top:8px;flex-wrap:wrap"><label class="row" style="min-height:44px"><input type="checkbox" id="o2anom" ${st.anom ? 'checked' : ''} style="width:22px;height:22px"> Seulement les lignes à compléter</label><label class="row" style="min-height:44px"><input type="checkbox" id="o2arch" ${st.arch ? 'checked' : ''} style="width:22px;height:22px"> Afficher les archivés</label></div>
+      <div class="row" style="gap:16px;margin-top:8px;flex-wrap:wrap"><label class="row" style="min-height:44px"><input type="checkbox" id="o2anom" ${st.anom ? 'checked' : ''} style="width:22px;height:22px"> Seulement les lignes à compléter</label><label class="row" style="min-height:44px"><input type="checkbox" id="o2arch" ${st.arch ? 'checked' : ''} style="width:22px;height:22px"> Afficher les masqués</label></div>
       <p class="mut">${list.length} résultat${list.length > 1 ? 's' : ''}</p>${selBar()}
       <table class="stack o2tbl"><thead><tr><th></th><th>Article</th><th>Classement</th><th>Famille</th><th>Type</th>${canPrix() ? '<th>Prix HTVA / TVAC</th>' : ''}<th>Matériel</th><th>Contrôles</th></tr></thead><tbody>
-      ${list.slice(0, st.lim).map(a => { const ex = exOf(a.id).filter(e => !e.date_sortie); return `<tr class="o2row" data-o2="art" data-id="${esc(a.id)}" style="cursor:pointer;${a.archive ? 'opacity:.5' : ''}">${ck(a.id)}<td class="o2t"><b>${esc(a.fr)}</b>${a.archive ? ' <span class="tag s-plan">archivé</span>' : ''}${isAnom(a) ? ' <span class="tag s-att">à compléter</span>' : ''}<div class="mut">${esc(a.id)}${a.marque || a.modele ? ' · ' + esc([a.marque, a.modele].filter(Boolean).join(' ')) : ''}${a.nl ? ' · NL : ' + esc(a.nl) : ''}</div></td>
+      ${list.slice(0, st.lim).map(a => { const ex = exOf(a.id).filter(e => !e.date_sortie); return `<tr class="o2row" data-o2="art" data-id="${esc(a.id)}" style="cursor:pointer;${a.archive ? 'opacity:.5' : ''}">${ck(a.id)}<td class="o2t"><b>${esc(a.fr)}</b>${a.archive ? ' <span class="tag s-plan">masqué</span>' : ''}${isAnom(a) ? ' <span class="tag s-att">à compléter</span>' : ''}<div class="mut">${a.numero != null ? '<b>' + esc(notreRef(a)) + '</b> · ' : ''}${esc(a.id)}${a.ref_fournisseur ? ' · réf. fourn. ' + esc(a.ref_fournisseur) : ''}${a.marque || a.modele ? ' · ' + esc([a.marque, a.modele].filter(Boolean).join(' ')) : ''}${a.nl ? ' · NL : ' + esc(a.nl) : ''}</div></td>
         <td>${esc(a.categorie || '—')}${a.sous_categorie ? '<div class="mut">› ' + esc(a.sous_categorie) + '</div>' : ''}</td><td>${esc(a.famille || '—')}${a.sous_famille ? '<div class="mut">› ' + esc(a.sous_famille) + '</div>' : ''}</td>
-        <td>${esc(a.type)}<div class="mut">${a.suivi === 'unite' ? 'à l\'unité' : 'en quantité · ' + esc(a.unite || 'pc')}</div></td>${canPrix() ? `<td>${eur(a.prix_htva)}<div class="mut">${a.prix_htva == null ? '' : eur(tvac(a.prix_htva, a.tva)) + ' TVAC'}${a.fournisseur_id ? ' · ' + esc(fou(a.fournisseur_id)?.nom || '') : ''}</div></td>` : ''}
+        <td>${esc(a.type)}<div class="mut">${a.suivi === 'unite' ? 'à l\'unité' : 'en quantité · ' + esc(a.unite || 'pc')}</div></td>${canPrix() ? `<td>${eur(a.prix_htva)}<div class="mut">${a.prix_htva == null ? '' : eur(tvac(a.prix_htva, a.tva)) + ' TVAC'}${afou(a) ? ' · ' + esc(fou(afou(a))?.nom || '') : ''}</div></td>` : ''}
         <td>${a.suivi === 'unite' ? `<b>${ex.length}</b><div class="mut">${ex.filter(e => e.usage === 'Commun').length} commun · ${ex.filter(e => e.usage !== 'Commun').length} indiv.</div>` : stockOn() ? `<b>${fq(qTot(a.id))}</b> <span class="mut">${esc(a.unite || 'pc')} en stock</span>` : '<span class="mut">en quantité</span>'}</td>
         <td>${[a.etal_requis ? 'Étalonnage ' + (a.etal_mois || 12) + ' m' : '', a.vca_requise ? 'VCA ' + (a.vca_mois || 12) + ' m' : '', a.duree_vie_mois ? 'Vie ' + a.duree_vie_mois + ' m' : ''].filter(Boolean).map(esc).join('<br>') || '<span class="mut">—</span>'}</td></tr>`; }).join('')}</tbody></table>
       ${list.length > st.lim ? `<button class="btn sec" data-o2="more" style="margin-top:10px">Afficher 60 de plus (${list.length - st.lim} restants)</button>` : ''}</div>`;
@@ -230,7 +255,7 @@ window.OUT2 = (() => {
       && (!q || [e.id, e.num_serie, a.fr, a.marque, a.modele, holder(e)].join(' ').toLowerCase().includes(q)); });
     const late = D.EXE.filter(e => !e.date_sortie && [nextEtal(e), nextVca(e)].some(d => d && dleft(d) < 0)).length;
     st.lastCodes = list.map(e => e.id);
-    return `${migBanner()}<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Matériel</h2><span class="sp"></span><button class="btn sec" data-o2="scan">Scanner</button>${canEdit() ? '<button class="btn" data-o2="exeNew">+ Nouveau matériel</button>' : ''}</div>
+    return `${migBanner()}<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Matériel</h2><span class="sp"></span><button class="btn sec" data-o2="scan">Scanner</button>${window.OUTX ? '<button class="btn sec" data-o5="xl">📊 Excel</button>' : ''}${canEdit() ? '<button class="btn" data-o2="exeNew">+ Nouveau matériel</button>' : ''}</div>
       <p class="mut">${D.EXE.filter(e => !e.date_sortie).length} outils en service · ${D.EXE.filter(e => e.date_sortie).length} sortis (rebut, perte…) · <b style="color:${late ? 'var(--bad)' : 'inherit'}">${late}</b> contrôle${late > 1 ? 's' : ''} dépassé${late > 1 ? 's' : ''}</p>
       ${fBtn()}<div class="filters o2fil${st.fopen ? ' open' : ''}"><input id="o2eq" placeholder="Rechercher (OT-…, n° de série, outil, technicien)" value="${esc(st.eq)}">
         <select id="o2elieu"><option value="">Tous les lieux</option>${opt([...D.LST.map(l => [l.id, l.nom]), ['-', 'Sans lieu']], st.elieu)}</select>
@@ -252,7 +277,10 @@ window.OUT2 = (() => {
     const T = [
       ['listes', '🗂️', 'Listes', `${D.LIS.filter(l => l.actif !== false).length} valeurs`, 'Catégories, familles, états, unités, TVA, motifs de sortie'],
       ['lieux', '🏬', 'Lieux de stockage', `${D.LST.filter(l => l.actif !== false).length} lieux actifs`, 'Magasins, ateliers, camionnettes, armoires, responsables'],
-      ['fou', '🚚', 'Fournisseurs', `${D.FOU.filter(f => f.actif !== false).length} fournisseurs`, 'Coordonnées, n° client, délai de livraison'],
+      ['fou', '🏢', 'Sociétés', `${SOC().filter(f => isFou(f) && f.actif !== false).length} fournisseurs`, V28() ? 'Fournisseurs et sous-traitants : une seule liste pour toute l\'application' : 'Coordonnées, n° client, délai de livraison'],
+      ...(window.OUTX && V28() ? [['refs', '🔢', 'Références', 'Tranches de ' + (refsCfg().taille).toLocaleString('fr-BE') + ' par technique', 'Notre référence : magasin-métier-numéro'],
+        ['excel', '📊', 'Export / import Excel', 'Corriger en masse', 'Exporter, corriger dans Excel, réimporter avec aperçu ; fusion des doublons'],
+        ['qualite', '🧹', 'Qualité des données', OUTX.qualCount() + ' point(s) à vérifier', 'Doublons et informations en double entre les tables']] : []),
       ...(window.OUTR ? [['anneaux', '⭕', 'Anneaux de choix', ann ? 'Activés' : 'Désactivés', 'Anneau par champ, couleur, icône et ordre des choix']] : []),
       ['etq', '🏷️', 'Étiquettes', (FMT[o.fmt] || FMT['a4-3x8']).l.split(' (')[0], 'Format par défaut, ligne d\'en-tête'],
       ...(stockReady() ? [['stock', '📦', 'Stock', o.lieuDefaut ? 'Lieu par défaut : ' + (lieu(o.lieuDefaut)?.nom || '—') : 'Pas de lieu par défaut', 'Lieu utilisé pour les sorties des interventions et des rondes']] : []),
@@ -265,7 +293,7 @@ window.OUT2 = (() => {
         <div class="o4tiles">${T.map(([k, ic, t, sub, d]) => `<button type="button" class="o4tile" data-o2="reg" data-k="${k}"><span class="o4ti" aria-hidden="true">${ic}</span><b>${esc(t)}</b><span class="o4ts">${esc(sub)}</span><span class="mut">${esc(d)}</span></button>`).join('')}</div>`;
     }
     const cur = T.find(t => t[0] === st.reg);
-    const body = st.reg === 'achats' ? OUT3.regAchats() : st.reg === 'anneaux' ? OUTR.regAnneaux() : st.reg === 'etq' ? regEtq('etq') : st.reg === 'stock' ? regEtq('stock') : st.reg === 'lieux' ? regLieux() : st.reg === 'fou' ? regFou() : st.reg === 'ancien' ? (oldListes ? oldListes() : '') : regListes();
+    const body = st.reg === 'refs' ? OUTX.regRefs() : st.reg === 'excel' ? OUTX.regExcel() : st.reg === 'qualite' ? OUTX.regQualite() : st.reg === 'achats' ? OUT3.regAchats() : st.reg === 'anneaux' ? OUTR.regAnneaux() : st.reg === 'etq' ? regEtq('etq') : st.reg === 'stock' ? regEtq('stock') : st.reg === 'lieux' ? regLieux() : st.reg === 'fou' ? regFou() : st.reg === 'ancien' ? (oldListes ? oldListes() : '') : regListes();
     return `${head}<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn sec s" data-o2="reg" data-k="">← Réglages</button><h2 style="margin:0">${cur[1]} ${esc(cur[2])}</h2><span class="sp"></span>
       <div class="tabs o4mini" style="margin:0">${T.map(([k, ic, t]) => `<button data-o2="reg" data-k="${k}" class="${st.reg === k ? 'on' : ''}" title="${esc(t)}" aria-label="${esc(t)}">${ic}</button>`).join('')}</div></div>
       ${canReg() ? '' : '<p class="mut">Lecture seule : les droits se règlent dans Paramètres › Profils et droits › Outillage › Réglages.</p>'}</div>${body}`;
@@ -282,7 +310,7 @@ window.OUT2 = (() => {
     if (!canReg()) return; const isNew = !x; const v = x || { type: t, parent: parent || null, actif: true };
     const ptype = v.type === 'sous_categorie' ? 'categorie' : v.type === 'sous_famille' ? 'famille' : null;
     sheet(`<h2>${isNew ? 'Ajouter une valeur' : 'Modifier « ' + esc(v.fr) + ' »'}</h2><p class="mut">${esc({ categorie: 'Catégorie', sous_categorie: 'Sous-catégorie', famille: 'Famille métier', sous_famille: 'Sous-famille', etat: 'État', unite: 'Unité', tva: 'Taux de TVA', motif: 'Motif de sortie' }[v.type] || v.type)}</p>
-      <div class="f2">${fld('l_fr', 'Libellé FR *', inp('l_fr', v.fr), true)}${fld('l_en', 'Libellé EN', inp('l_en', v.en))}${fld('l_nl', 'Libellé NL', inp('l_nl', v.nl))}
+      <div class="f2">${fld('l_fr', 'Libellé FR *', inp('l_fr', v.fr), true)}${V28() ? fld('l_code', v.type === 'famille' ? 'Code métier (pour notre référence, ex. ELE)' : 'Code court', inp('l_code', v.code || (v.fr ? slug3(v.fr) : ''), 'text', 'maxlength="6"')) : ''}${''}${fld('l_en', 'Libellé EN', inp('l_en', v.en))}${fld('l_nl', 'Libellé NL', inp('l_nl', v.nl))}
       ${ptype ? fld('l_p', 'Rattaché à', `<select id="l_p">${opt(L(ptype).map(p => [p.id, p.fr]), v.parent, true)}</select>`) : ''}${fld('l_o', 'Ordre', inp('l_o', v.ordre ?? '', 'number'))}${isNew ? '' : fld('l_a', 'Active', `<select id="l_a">${opt([['1', 'Oui'], ['0', 'Non (n\'est plus proposée)']], v.actif === false ? '0' : '1')}</select>`)}</div>
       <div id="l_w"></div><div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" data-l2="x">Annuler</button>${!isNew && lv('o_list') >= 3 ? '<button class="btn sec" data-l2="del" style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" data-l2="save">Enregistrer</button></div>`);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-l2]'); if (!b) return; const k = b.dataset.l2;
@@ -291,7 +319,7 @@ window.OUT2 = (() => {
       if (k === 'del') { const n = field ? D.ART.filter(a => a[field] === v.fr).length : v.type === 'etat' ? D.EXE.filter(e => e.etat === v.fr).length : 0; if (n) { $('#l_w').innerHTML = `<div class="alert w">Encore utilisée par ${n} ligne${n > 1 ? 's' : ''} : passez-la plutôt en « Active : Non ».</div>`; return; } if (D.LIS.some(s => s.parent === v.id)) { $('#l_w').innerHTML = '<div class="alert w">Des sous-valeurs y sont rattachées : déplacez-les ou supprimez-les d\'abord.</div>'; return; } D.LIS.splice(D.LIS.indexOf(x), 1); toast('Valeur supprimée'); close(); return rer(); }
       if (k === 'save') { const frv = val('l_fr'); if (!frv) { $('#l_w').innerHTML = '<div class="alert bad">Le libellé FR est obligatoire.</div>'; return; }
         const par = ptype ? val('l_p') : null; if (D.LIS.some(o => o !== x && o.type === v.type && o.fr.toLowerCase() === frv.toLowerCase() && (o.parent || null) === (par || null))) { $('#l_w').innerHTML = '<div class="alert bad">Cette valeur existe déjà.</div>'; return; }
-        const o = { fr: frv, en: val('l_en'), nl: val('l_nl'), parent: par, ordre: numv('l_o') || 0, actif: isNew ? true : val('l_a') !== '0' };
+        const o = { ...(V28() ? { code: (val('l_code') || '').toUpperCase() || null } : {}), fr: frv, en: val('l_en'), nl: val('l_nl'), parent: par, ordre: numv('l_o') || 0, actif: isNew ? true : val('l_a') !== '0' };
         if (isNew) { let id = (v.type.slice(0, 3) + '-' + slug(frv)).slice(0, 55); while (D.LIS.some(l => l.id === id)) id += 'x'; D.LIS.push({ id, type: v.type, ...o }); toast('Valeur ajoutée'); }
         else { const old = x.fr; Object.assign(x, o); if (field && old !== frv) { let n = 0; D.ART.forEach(a => { if (a[field] === old) { a[field] = frv; a.modif = nowTs(); mirror(a); n++; } }); if (n) toast(`Renommé dans ${n} article${n > 1 ? 's' : ''}`); } else if (v.type === 'etat' && old !== frv) D.EXE.forEach(e => { if (e.etat === old) e.etat = frv; }); toast('Valeur modifiée'); }
         close(); rer(); }
@@ -300,39 +328,58 @@ window.OUT2 = (() => {
   function regLieux() {
     const ed = canReg(); const P = window.PERS && PERS._dump ? PERS._dump() : [];
     return `<div class="card"><div class="row"><h3>Lieux de stockage</h3><span class="mut">${D.LST.length}</span><span class="sp"></span>${ed ? '<button class="btn sec s" data-o2="lsNew">+ Nouveau lieu</button>' : ''}</div>
-      ${(st.lastCodes = D.LST.map(l => l.id), selBar())}<table class="stack" style="margin-top:8px"><thead><tr><th></th><th>Lieu</th><th>Type</th><th>Bâtiment · local</th><th>Responsable</th><th>Matériel</th></tr></thead><tbody>${D.LST.map(l => `<tr ${ed ? `data-o2="lsEdit" data-id="${esc(l.id)}" style="cursor:pointer;${l.actif === false ? 'opacity:.5' : ''}"` : ''}>${ck(l.id)}<td><b>${esc(l.nom)}</b><div class="mut">${esc(l.id)}</div></td><td>${esc(l.type || '—')}</td><td>${esc([l.batiment, l.local].filter(Boolean).join(' · ') || '—')}</td><td>${esc((P.find(p => p.id === l.responsable_id) || {}).aff || '—')}</td><td>${D.EXE.filter(e => e.lieu_id === l.id && !e.date_sortie).length}</td></tr>`).join('')}</tbody></table></div>`;
+      ${(st.lastCodes = D.LST.map(l => l.id), selBar())}<table class="stack" style="margin-top:8px"><thead><tr><th></th><th>Lieu</th><th>Type</th><th>Emplacement sur le site</th><th>Responsable</th><th>Matériel</th></tr></thead><tbody>${D.LST.map(l => `<tr ${ed ? `data-o2="lsEdit" data-id="${esc(l.id)}" style="cursor:pointer;${l.actif === false ? 'opacity:.5' : ''}"` : ''}>${ck(l.id)}<td><b>${esc(l.nom)}</b><div class="mut">${l.code ? '<b>' + esc(l.code) + '</b> · ' : ''}${esc(l.id)}</div></td><td>${esc(l.type || '—')}</td><td>${l.lieu_id && window.EQV ? esc(EQV.locPath(l.lieu_id)) : esc([l.batiment, l.local].filter(Boolean).join(' · ') || '—')}${V28() && !l.lieu_id ? ' <span class="tag s-att">à relier</span>' : ''}</td><td>${esc((P.find(p => p.id === l.responsable_id) || {}).aff || '—')}</td><td>${D.EXE.filter(e => e.lieu_id === l.id && !e.date_sortie).length}</td></tr>`).join('')}</tbody></table></div>`;
   }
+  const geoOpts = () => { if (!window.EQV || !EQV._dump) return []; return EQV._dump().LIEUX.filter(l => l.type !== 'site').map(l => [l.id, EQV.locPath(l.id)]).sort((p, q) => p[1].localeCompare(q[1], 'fr', { numeric: true })); };
   function lieuForm(x) {
     if (!canReg()) return; const isNew = !x; const v = x || { actif: true }; const P = (window.PERS && PERS._dump ? PERS._dump() : []).filter(p => p.actif !== false).sort((a, b) => (a.aff || '').localeCompare(b.aff || '', 'fr'));
-    sheet(`<h2>${isNew ? 'Nouveau lieu de stockage' : esc(v.nom)}</h2><div class="f2">${fld('s_nom', 'Nom *', inp('s_nom', v.nom), true)}${fld('s_type', 'Type', `<select id="s_type">${opt(LTYPES_LIEU, v.type, true)}</select>`)}${fld('s_bat', 'Bâtiment', inp('s_bat', v.batiment))}${fld('s_loc', 'Local', inp('s_loc', v.local))}
+    sheet(`<h2>${isNew ? 'Nouveau lieu de stockage' : esc(v.nom)}</h2><div class="f2">${fld('s_nom', 'Nom *', inp('s_nom', v.nom), true)}${fld('s_type', 'Type', `<select id="s_type">${opt(LTYPES_LIEU, v.type, true)}</select>`)}${V28() ? fld('s_code', 'Code magasin (pour notre référence)', inp('s_code', v.code || slug3(v.nom || ''), 'text', 'maxlength="6"')) + fld('s_geo', 'Emplacement sur le site (liste commune des lieux)', `<select id="s_geo">${opt(geoOpts(), v.lieu_id, true)}</select>`, true) + (v.batiment || v.local ? `<p class="mut" style="grid-column:1/-1">Ancien texte (n'est plus utilisé) : ${esc([v.batiment, v.local].filter(Boolean).join(' · '))}</p>` : '') : fld('s_bat', 'Bâtiment', inp('s_bat', v.batiment)) + fld('s_loc', 'Local', inp('s_loc', v.local))}
       ${fld('s_resp', 'Responsable', `<select id="s_resp">${opt(P.map(p => [p.id, p.aff]), v.responsable_id, true)}</select>`)}${isNew ? '' : fld('s_act', 'Actif', `<select id="s_act">${opt([['1', 'Oui'], ['0', 'Non']], v.actif === false ? '0' : '1')}</select>`)}${fld('s_rem', 'Remarque', `<textarea id="s_rem" rows="2">${esc(v.remarque || '')}</textarea>`, true)}</div>
-      <div id="s_w"></div><div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" data-s2="x">Annuler</button>${isNew ? '' : '<button class="btn sec" data-s2="etq">Étiquette</button>'}${!isNew && lv('o_list') >= 3 ? '<button class="btn sec" data-s2="del" style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" data-s2="save">Enregistrer</button></div>`);
+      <div id="s_w"></div><div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" data-s2="x">Annuler</button>${isNew ? '' : '<button class="btn sec" data-s2="etq">Étiquette</button>'}${!isNew && window.OUTX ? '<button class="btn sec" data-s2="hist">Historique</button>' : ''}${!isNew && lv('o_list') >= 3 ? '<button class="btn sec" data-s2="del" style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" data-s2="save">Enregistrer</button></div>`);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-s2]'); if (!b) return; const k = b.dataset.s2;
+      if (k === 'hist') return OUTX.history('out_lieux', x.id, x.nom, () => lieuForm(x));
       if (k === 'x') return close();
       if (k === 'etq') { close(); return labelDialog([x.id]); }
       if (k === 'del') { const n = D.EXE.filter(e => e.lieu_id === x.id).length; if (n) { $('#s_w').innerHTML = `<div class="alert w">${n} matériel${n > 1 ? 's' : ''} y ${n > 1 ? 'sont rangés' : 'est rangé'} : passez le lieu en « Actif : Non » ou déplacez-les.</div>`; return; } D.LST.splice(D.LST.indexOf(x), 1); toast('Lieu supprimé'); close(); return rer(); }
-      if (k === 'save') { const o = { nom: val('s_nom'), type: val('s_type'), batiment: val('s_bat'), local: val('s_loc'), responsable_id: val('s_resp'), remarque: val('s_rem'), actif: isNew ? true : val('s_act') !== '0' }; if (!o.nom) { $('#s_w').innerHTML = '<div class="alert bad">Le nom est obligatoire.</div>'; return; }
+      if (k === 'save') { const o = { nom: val('s_nom'), type: val('s_type'), responsable_id: val('s_resp'), remarque: val('s_rem'), actif: isNew ? true : val('s_act') !== '0', ...(V28() ? { code: (val('s_code') || '').toUpperCase() || null, lieu_id: val('s_geo') } : { batiment: val('s_bat'), local: val('s_loc') }) };
+        if (V28() && o.code && D.LST.some(l => l !== x && (l.code || '').toUpperCase() === o.code)) { $('#s_w').innerHTML = '<div class="alert bad">Ce code magasin est déjà utilisé par un autre lieu.</div>'; return; } if (!o.nom) { $('#s_w').innerHTML = '<div class="alert bad">Le nom est obligatoire.</div>'; return; }
         if (isNew) { D.LST.push({ id: nextId(D.LST, 'LS-', 4), ...o }); toast('Lieu ajouté'); } else { Object.assign(x, o); toast('Lieu modifié'); } close(); rer(); }
     };
   }
   function regFou() {
-    const ed = canReg();
-    return `<div class="card"><div class="row"><h3>Fournisseurs</h3><span class="mut">${D.FOU.length}</span><span class="sp"></span>${ed ? '<button class="btn sec s" data-o2="fNew">+ Nouveau fournisseur</button>' : ''}</div>
-      ${D.FOU.length ? `<table class="stack" style="margin-top:8px"><thead><tr><th>Fournisseur</th><th>Contact</th><th>Téléphone · e-mail</th><th>N° client</th><th>Articles</th></tr></thead><tbody>${D.FOU.map(f => `<tr ${ed ? `data-o2="fEdit" data-id="${esc(f.id)}" style="cursor:pointer;${f.actif === false ? 'opacity:.5' : ''}"` : ''}><td><b>${esc(f.nom)}</b><div class="mut">${esc(f.id)}${f.tva ? ' · TVA ' + esc(f.tva) : ''}</div></td><td>${esc(f.contact || '—')}</td><td>${esc([f.telephone, f.email].filter(Boolean).join(' · ') || '—')}</td><td>${esc(f.num_client || '—')}</td><td>${D.ART.filter(a => a.fournisseur_id === f.id).length}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Aucun fournisseur encodé.</p>'}</div>`;
+    const ed = canReg(), L = SOC().slice().sort((p, q) => String(p.nom).localeCompare(String(q.nom), 'fr')), q = (st.socq || '').toLowerCase(), tf = st.soct || 'f';
+    const list = L.filter(o => (tf === 'all' || (tf === 'f' ? isFou(o) : !isFou(o))) && (!q || [o.nom, o.code, o.tva, o.contact, o.email].join(' ').toLowerCase().includes(q)));
+    const nArt = id => D.ART.filter(a => afou(a) === id).length;
+    st.lastCodes = [];
+    return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h3 style="margin:0">Sociétés</h3><span class="mut">${L.length}</span><span class="sp"></span>${ed ? '<button class="btn sec s" data-o2="fNew">+ Nouvelle société</button>' : ''}</div>
+      <p class="mut">${V28() ? 'Une seule liste pour toute l\'application : les fournisseurs de l\'outillage et les sous-traitants sont les mêmes fiches que dans l\'onglet Sous-traitance. Les contrats se gèrent dans Sous-traitance.' : 'Exécutez le script 28 pour réunir fournisseurs et sous-traitants en une seule liste.'}</p>
+      <div class="filters"><input id="o2socq" placeholder="Rechercher (nom, code, TVA, contact)" value="${esc(st.socq || '')}"><select id="o2soct" aria-label="Type de société">${opt([['f', 'Fournisseurs'], ['s', 'Sous-traitants seulement'], ['all', 'Toutes']], tf)}</select></div>
+      ${list.length ? `<table class="stack o2tbl" style="margin-top:8px"><thead><tr><th>Société</th><th>Type</th><th>Contact</th><th>Téléphone · e-mail</th><th>N° client · délai</th><th>Articles</th></tr></thead><tbody>${list.map(f => `<tr ${ed && (isFou(f) || !V28()) ? `data-o2="fEdit" data-id="${esc(f.id)}" style="cursor:pointer;${f.actif === false ? 'opacity:.5' : ''}"` : `style="${f.actif === false ? 'opacity:.5' : ''}"`}><td class="o2t"><b>${esc(f.nom)}</b><div class="mut">${f.code ? esc(f.code) + ' · ' : ''}${f.tva ? 'TVA ' + esc(f.tva) : ''}${f.actif === false ? ' · masquée' : ''}</div></td><td>${esc(f.type || '—')}</td><td>${esc(f.contact || '—')}</td><td>${esc([f.tel, f.email].filter(Boolean).join(' · ') || '—')}</td><td>${esc(f.client || '—')}${f.delai != null ? ' · ' + esc(f.delai) + ' j' : ''}</td><td>${nArt(f.id)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Aucune société.</p>'}</div>`;
   }
   function fouForm(x) {
-    if (!canReg()) return; const isNew = !x; const v = x || { actif: true };
-    sheet(`<h2>${isNew ? 'Nouveau fournisseur' : esc(v.nom)}</h2><div class="f2">${fld('f_nom', 'Nom *', inp('f_nom', v.nom), true)}${fld('f_tva', 'N° TVA', inp('f_tva', v.tva))}${fld('f_client', 'N° client', inp('f_client', v.num_client))}${fld('f_contact', 'Contact', inp('f_contact', v.contact))}
-      ${fld('f_tel', 'Téléphone', inp('f_tel', v.telephone, 'tel'))}${fld('f_mail', 'E-mail', inp('f_mail', v.email, 'email'))}${fld('f_site', 'Site web', inp('f_site', v.site))}${fld('f_delai', 'Délai habituel (jours)', inp('f_delai', v.delai_jours, 'number'))}
-      ${isNew ? '' : fld('f_act', 'Actif', `<select id="f_act">${opt([['1', 'Oui'], ['0', 'Non']], v.actif === false ? '0' : '1')}</select>`)}${fld('f_rem', 'Remarque', `<textarea id="f_rem" rows="2">${esc(v.remarque || '')}</textarea>`, true)}</div>
-      <div id="f_w"></div><div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" data-f2="x">Annuler</button>${!isNew && lv('o_list') >= 3 ? '<button class="btn sec" data-f2="del" style="color:var(--bad)">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" data-f2="save">Enregistrer</button></div>`);
+    if (!canReg()) return; const isNew = !x; const v = x || { actif: true, type: 'Fournisseur' };
+    const TY = ['Fournisseur', 'Fournisseur et sous-traitant'];
+    sheet(`<h2>${isNew ? 'Nouvelle société' : esc(v.nom)}</h2><p class="mut">${V28() ? 'Fiche commune à toute l\'application (aussi visible dans Sous-traitance).' : ''}</p>
+      <div class="f2">${fld('f_nom', 'Nom *', inp('f_nom', v.nom), true)}${V28() ? fld('f_type', 'Type', `<select id="f_type">${opt(TY, TY.includes(v.type) ? v.type : 'Fournisseur')}</select>`) + fld('f_code', 'Code court', inp('f_code', v.code, 'text', 'maxlength="10"')) : ''}
+        ${fld('f_tva', 'N° TVA', inp('f_tva', v.tva))}${fld('f_client', 'Notre n° client', inp('f_client', v.client))}${fld('f_contact', 'Contact', inp('f_contact', v.contact))}
+        ${fld('f_tel', 'Téléphone', inp('f_tel', v.tel, 'tel'))}${fld('f_mail', 'E-mail', inp('f_mail', v.email, 'email'))}${fld('f_site', 'Site web', inp('f_site', v.web))}${fld('f_delai', 'Délai habituel (jours)', inp('f_delai', v.delai, 'number'))}
+        ${isNew ? '' : fld('f_act', 'Statut', `<select id="f_act">${opt([['1', 'Active'], ['0', 'Masquée (récupérable)']], v.actif === false ? '0' : '1')}</select>`)}${fld('f_rem', 'Remarque', `<textarea id="f_rem" rows="2">${esc(v.rem || '')}</textarea>`, true)}</div>
+      <div id="f_w"></div><div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn sec" data-f2="x">Annuler</button>${!isNew && window.OUTX ? '<button class="btn sec" data-f2="hist">Historique</button>' : ''}<span class="sp"></span><button class="btn" data-f2="save">Enregistrer</button></div>`);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-f2]'); if (!b) return; const k = b.dataset.f2;
       if (k === 'x') return close();
-      if (k === 'del') { const n = D.ART.filter(a => a.fournisseur_id === x.id).length; if (n) { $('#f_w').innerHTML = `<div class="alert w">Fournisseur principal de ${n} article${n > 1 ? 's' : ''} : passez-le en « Actif : Non ».</div>`; return; } D.FOU.splice(D.FOU.indexOf(x), 1); toast('Fournisseur supprimé'); close(); return rer(); }
-      if (k === 'save') { const o = { nom: val('f_nom'), tva: val('f_tva'), num_client: val('f_client'), contact: val('f_contact'), telephone: val('f_tel'), email: val('f_mail'), site: val('f_site'), delai_jours: numv('f_delai'), remarque: val('f_rem'), actif: isNew ? true : val('f_act') !== '0' }; if (!o.nom) { $('#f_w').innerHTML = '<div class="alert bad">Le nom est obligatoire.</div>'; return; }
-        if (isNew) { D.FOU.push({ id: nextId(D.FOU, 'F-', 4), ...o }); toast('Fournisseur ajouté'); } else { Object.assign(x, o); toast('Fournisseur modifié'); } close(); rer(); }
+      if (k === 'hist') return OUTX.history(V28() ? 'sous_traitants' : 'out_fournisseurs', x.id, x.nom, () => fouForm(x));
+      if (k === 'save') { const o = { nom: val('f_nom'), tva: val('f_tva') || '', client: val('f_client') || '', contact: val('f_contact') || '', tel: val('f_tel') || '', email: val('f_mail') || '', web: val('f_site') || '', delai: numv('f_delai'), rem: val('f_rem') || '', actif: isNew ? true : val('f_act') !== '0' };
+        if (!o.nom) { $('#f_w').innerHTML = '<div class="alert bad">Le nom est obligatoire.</div>'; return; }
+        const dup = SOC().find(z => z !== x && (z._old || z) !== x && String(z.nom).trim().toLowerCase() === o.nom.trim().toLowerCase());
+        if (dup && !b.dataset.force) { b.dataset.force = '1'; $('#f_w').innerHTML = `<div class="alert w">Une société porte déjà ce nom (${esc(dup.type || '')}). Cliquez encore pour créer quand même — ou utilisez la fiche existante.</div>`; return; }
+        if (V28()) { Object.assign(o, { type: val('f_type'), code: val('f_code') || '' });
+          if (isNew) { STM._dump().S.push({ id: uuid(), contrat: '', fin: '', dom: '', adr: '', cp: '', ville: '', pays: '', spec: '', ancien: null, _v28: true, ...o }); toast('Société ajoutée'); } else { Object.assign(x, o); toast('Société modifiée'); } }
+        else { const old = { nom: o.nom, tva: o.tva, num_client: o.client, contact: o.contact, telephone: o.tel, email: o.email, site: o.web, delai_jours: o.delai, remarque: o.rem, actif: o.actif };
+          if (isNew) { D.FOU.push({ id: nextId(D.FOU, 'F-', 4), ...old }); toast('Fournisseur ajouté'); } else { Object.assign(x._old || x, old); toast('Fournisseur modifié'); } }
+        close(); rer(); }
     };
   }
+
 
 
   /* =====================================================================
@@ -437,7 +484,7 @@ window.OUT2 = (() => {
       <label class="row" style="min-height:44px;margin-top:6px"><input type="checkbox" id="o2sbas" ${st.sbas ? 'checked' : ''} style="width:22px;height:22px"> Seulement sous le seuil</label>
       ${selBar()}
       <table class="stack o2tbl"><thead><tr><th></th><th>Article</th><th>Lieu · emplacement</th><th>Stock</th><th>Mini / cible</th>${canPrix() ? '<th>Prix moyen · valeur</th>' : ''}<th>État</th></tr></thead><tbody>
-      ${list.slice(0, st.slim).map(r => `<tr data-o2="stk" data-id="${esc(r.a.id)}" style="cursor:pointer">${ck(r.a.id)}<td class="o2t"><b>${esc(r.a.fr)}</b><div class="mut">${esc(r.a.id)}${r.a.ancienne_ref ? ' · ' + esc(r.a.ancienne_ref) : ''}</div></td>
+      ${list.slice(0, st.slim).map(r => `<tr data-o2="stk" data-id="${esc(r.a.id)}" style="cursor:pointer">${ck(r.a.id)}<td class="o2t"><b>${esc(r.a.fr)}</b><div class="mut">${notreRef(r.a, r.l) ? '<b>' + esc(notreRef(r.a, r.l)) + '</b> · ' : ''}${esc(r.a.id)}${r.a.ref_fournisseur ? ' · réf. fourn. ' + esc(r.a.ref_fournisseur) : ''}${r.a.ancienne_ref ? ' · ' + esc(r.a.ancienne_ref) : ''}</div></td>
         <td>${esc(lieu(r.l)?.nom || (r.l ? r.l : '—'))}${r.s?.emplacement ? '<div class="mut">' + esc(r.s.emplacement) + '</div>' : ''}</td><td><b>${fq(r.qty)}</b> <span class="mut">${esc(r.a.unite || 'pc')}</span></td>
         <td>${r.s && (r.s.mini != null || r.s.cible != null) ? `${r.s.mini != null ? fq(r.s.mini) : '—'} / ${r.s.cible != null ? fq(r.s.cible) : '—'}` : '<span class="mut">—</span>'}</td>
         ${canPrix() ? `<td>${r.p == null ? '<span class="mut">—</span>' : eur(Math.round(r.p * 100) / 100) + '<div class="mut">' + eur(Math.round(Math.max(0, r.qty) * r.p * 100) / 100) + '</div>'}</td>` : ''}
@@ -726,7 +773,7 @@ window.OUT2 = (() => {
 
   const fBtn = () => `<button class="btn sec s o2fbtn" data-o2="ftog" aria-expanded="${st.fopen ? 'true' : 'false'}">${st.fopen ? 'Masquer les filtres' : 'Filtres et recherche'}</button>`;
   /* accès interne pour outil3.js */
-  function _x() { return { D, st, sheet, close, opt, fld, inp, val, numv, art, lieu, fou, exOf, addMvt, qTot, qAt, stockMap, pmpAll, pmpOf, seuil, qArts, nextId, nowTs, eur, num2, tvac, fq, r3, dleft, addMonths, nextEtal, nextVca, holder, canPrix, canEdit, canStk, canReg, exeForm, artForm, stockSheet, mvtForm, labelDialog, scan, mirror, rer, meName, OP, setOP, stockOn }; }
+  function _x() { return { D, st, sheet, close, opt, fld, inp, val, numv, art, lieu, fou, exOf, addMvt, qTot, qAt, stockMap, pmpAll, pmpOf, seuil, qArts, nextId, nowTs, eur, num2, tvac, fq, r3, dleft, addMonths, nextEtal, nextVca, holder, canPrix, canEdit, canStk, canReg, exeForm, artForm, stockSheet, mvtForm, labelDialog, scan, mirror, rer, meName, OP, setOP, stockOn, lv, V28, SOC, isFou, socId, afou, setAfou, fouOpts, TECHS, refsCfg, techRoot, nextNumero, notreRef, metCode, lieuCode, slug3, geoOpts, L, invRows, FMT, labelInfo }; }
   /* ---------- bannières ---------- */
   function notReady() { return `<div class="card"><div class="alert w"><b>Nouveau catalogue pas encore installé.</b> Exécutez le script SQL « 25_outillage_socle.sql » dans Supabase (SQL Editor), puis rechargez l'application.</div></div>`; }
   function migBanner() {
@@ -738,6 +785,7 @@ window.OUT2 = (() => {
   /* ---------- événements ---------- */
   function bind() {
     if (window.OUTR && st.reg === 'anneaux') OUTR.bind();
+    if (window.OUTX && ['excel', 'refs', 'qualite'].includes(st.reg)) OUTX.bind();
     const on = (id, fn, ev = 'onchange') => { const e = $('#' + id); if (e) e[ev] = () => { fn(e); rer(); }; };
     on('o2q', e => { st.q = e.value; st.lim = 60; }); on('o2type', e => st.type = e.value); on('o2cat', e => st.cat = e.value); on('o2fam', e => st.fam = e.value); on('o2suivi', e => st.suivi = e.value); on('o2anom', e => st.anom = e.checked); on('o2arch', e => st.arch = e.checked);
     on('o2sq', e => { st.sq = e.value; st.slim = 60; }); on('o2slieu', e => st.slieu = e.value); on('o2sbas', e => st.sbas = e.checked);
@@ -746,7 +794,8 @@ window.OUT2 = (() => {
     const iv = $('#o2inv'); if (iv) iv.oninput = ev => { const t = ev.target; if (t.id === 'o2invM') { st.invM = t.value; return; } if (t.dataset.inv === undefined) return; st.invC[t.dataset.inv] = t.value;
       const r = invRows().find(x => x.a.id === t.dataset.inv), c = $('#ie-' + t.dataset.inv); if (r && c) { const d = t.value === '' ? null : r3(+t.value.replace(',', '.') - r.th); c.innerHTML = d == null ? '<span class="mut">—</span>' : d === 0 ? '<span class="tag s-real">0</span>' : `<b style="color:${d < 0 ? 'var(--bad)' : 'var(--ok)'}">${d > 0 ? '+' : ''}${fq(d)}</b>`; }
       const n = invRows().filter(x => st.invC[x.a.id] !== undefined && st.invC[x.a.id] !== '').length, nn = $('#o2invN'); if (nn) nn.textContent = n + ' ligne' + (n > 1 ? 's' : '') + ' comptée' + (n > 1 ? 's' : '') + ' sur ' + invRows().length; };
-    on('o2eq', e => { st.eq = e.value; st.elim = 60; }); on('o2elieu', e => st.elieu = e.value); on('o2eusage', e => st.eusage = e.value); on('o2eetat', e => st.eetat = e.value);
+    on('o2eq', e => { st.eq = e.value; st.elim = 60; });
+    on('o2socq', e => { st.socq = e.value; }); on('o2soct', e => { st.soct = e.value; }); on('o2elieu', e => st.elieu = e.value); on('o2eusage', e => st.eusage = e.value); on('o2eetat', e => st.eetat = e.value);
   }
   function click(b) {
     const k = b.dataset.o2, id = b.dataset.id;
@@ -754,8 +803,8 @@ window.OUT2 = (() => {
     const A = {
       artNew: () => artForm(null), art: () => artForm(art(id)), more: () => { st.lim += 60; rer(); },
       exeNew: () => exeForm(null), exe: () => exeForm(D.EXE.find(e => e.id === id)), emore: () => { st.elim += 60; rer(); },
-      reg: () => { st.reg = b.dataset.k; rer(); }, lNew: () => listForm(null, b.dataset.t, b.dataset.p), lEdit: () => listForm(D.LIS.find(x => x.id === id)),
-      lsNew: () => lieuForm(null), lsEdit: () => lieuForm(D.LST.find(x => x.id === id)), fNew: () => fouForm(null), fEdit: () => fouForm(D.FOU.find(x => x.id === id)),
+      reg: () => { st.reg = b.dataset.k; if (b.dataset.go && window.OUT && OUT.goTab) { OUT.goTab('Réglages'); } rer(); }, lNew: () => listForm(null, b.dataset.t, b.dataset.p), lEdit: () => listForm(D.LIS.find(x => x.id === id)),
+      lsNew: () => lieuForm(null), lsEdit: () => lieuForm(D.LST.find(x => x.id === id)), fNew: () => fouForm(null), fEdit: () => { const o = V28() ? STM._dump().S.find(x => x.id === id) : SOC().find(x => x.id === id); if (o) fouForm(o); },
       ftog: () => { st.fopen = !st.fopen; rer(); },
       ck: () => { st.sel.has(id) ? st.sel.delete(id) : st.sel.add(id); refreshSel(); },
       selAll: () => { st.lastCodes.forEach(c => st.sel.add(c)); refreshSel(); }, selClr: () => { st.sel.clear(); refreshSel(); }, selEtq: () => labelDialog([...st.sel]),

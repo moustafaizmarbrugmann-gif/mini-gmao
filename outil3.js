@@ -28,7 +28,9 @@ window.OUT3 = (() => {
   const daPrix = d => d.prix_htva ?? (X().art(d.article_id) || {}).prix_htva ?? null;
   const daTot = d => { const p = daPrix(d); return p == null ? null : Math.round((+d.qte || 0) * p * 100) / 100; };
   const daLab = d => { const a = X().art(d.article_id); return a ? a.fr : d.designation || '(sans désignation)'; };
-  const daFou = d => { const a = X().art(d.article_id); return a ? a.fournisseur_id : null; };
+  const daFou = d => { const a = X().art(d.article_id); return a ? X().afou(a) : null; };
+  const cfou = c => X().V28() ? (c.societe_id || X().socId(c.fournisseur_id)) : c.fournisseur_id;
+  const setCfou = (c, v) => { if (X().V28()) c.societe_id = v || null; else c.fournisseur_id = v || null; };
   const seuil2 = () => +(X().OP().seuil2 ?? 500);
   const rer = () => X().rer();
 
@@ -51,7 +53,7 @@ window.OUT3 = (() => {
     const q = $('#d_art_q'), s = $('#d_art');
     q.oninput = () => { const t = q.value.toLowerCase(), cur = s.value; s.innerHTML = x.opt(arts.filter(a => !t || [a.id, a.fr, a.ancienne_ref, a.ref_fabricant, a.marque, a.modele].join(' ').toLowerCase().includes(t)).map(a => [a.id, a.fr + ' · ' + (a.ancienne_ref || a.id)]), cur, true); };
     const info = () => { const a = x.art(s.value), qq = x.numv('d_q') || 0, p = (canMont() && x.numv('d_p') != null) ? x.numv('d_p') : a?.prix_htva; let t = '';
-      if (a) t += `Unité : ${esc(a.unite || 'pc')}${a.conditionnement ? ' · conditionnement ' + x.fq(a.conditionnement) : ''}${a.fournisseur_id ? ' · fournisseur ' + esc(x.fou(a.fournisseur_id)?.nom || '') : ''}. `;
+      if (a) t += `Unité : ${esc(a.unite || 'pc')}${a.conditionnement ? ' · conditionnement ' + x.fq(a.conditionnement) : ''}${x.afou(a) ? ' · fournisseur ' + esc(x.fou(x.afou(a))?.nom || '') : ''}. `;
       if (canMont() && p != null && qq) { const h = Math.round(qq * p * 100) / 100; t += `Total : ${x.fq(qq)} × ${x.num2(p)} = <b>${x.eur(h)} HTVA</b>${h > seuil2() && seuil2() ? ' · <b>2 validations</b>' : ''}.`; }
       $('#d_info').innerHTML = t; };
     $('#modal').oninput = info; $('#modal').onchange = ev => { if (ev.target.id === 'd_art' && canMont()) { const a = x.art(s.value); if (a && $('#d_p') && $('#d_p').value === '') $('#d_p').value = a.prix_htva ?? ''; } info(); }; info();
@@ -80,7 +82,7 @@ window.OUT3 = (() => {
         ${canMont() ? `<tr><td>Montant estimé</td><td>${tot == null ? '—' : `${x.fq(d.qte)} × ${x.num2(daPrix(d))} = <b>${x.eur(tot)} HTVA</b>`}${big ? ' · 2 validations (seuil ' + x.eur(seuil2()) + ')' : ''}</td></tr>` : ''}
         <tr><td>Origine</td><td>${esc(d.origine || '—')}${d.lien ? ' · ' + esc(d.lien) : ''}</td></tr>
         <tr><td>Lieu</td><td>${esc(x.lieu(d.lieu_id)?.nom || '—')}</td></tr>
-        ${a?.fournisseur_id ? `<tr><td>Fournisseur</td><td>${esc(x.fou(a.fournisseur_id)?.nom || '')}${a.ref_fournisseur ? ' · réf. ' + esc(a.ref_fournisseur) : ''}</td></tr>` : ''}
+        ${a && x.afou(a) ? `<tr><td>Fournisseur</td><td>${esc(x.fou(x.afou(a))?.nom || '')}${a.ref_fournisseur ? ' · réf. ' + esc(a.ref_fournisseur) : ''}</td></tr>` : ''}
         ${d.valide1_par ? `<tr><td>Validation</td><td>${esc(d.valide1_par)} le ${fr(String(d.valide1_le).slice(0, 10))}${d.valide2_par ? ' · 2e : ' + esc(d.valide2_par) + ' le ' + fr(String(d.valide2_le).slice(0, 10)) : ''}</td></tr>` : ''}
         ${d.centre_cout ? `<tr><td>Centre de coût</td><td>${esc(d.centre_cout)}</td></tr>` : ''}${d.remarque ? `<tr><td>Remarque</td><td>${esc(d.remarque)}</td></tr>` : ''}
       </tbody></table>
@@ -100,12 +102,12 @@ window.OUT3 = (() => {
   function pickCmd(das) {
     const x = X(), f = daFou(das[0]), drafts = D().CMD.filter(c => c.etat === 'Brouillon');
     x.sheet(`<h2>Ajouter à une commande</h2><p class="mut">${das.length} demande${das.length > 1 ? 's' : ''} · ${esc(das.map(daLab).join(', ').slice(0, 160))}</p>
-      <div class="f2">${x.fld('p_cmd', 'Commande', `<select id="p_cmd">${x.opt([['', '+ Nouvelle commande'], ...drafts.map(c => [c.id, c.id + ' · ' + (x.fou(c.fournisseur_id)?.nom || 'sans fournisseur')])], drafts.find(c => c.fournisseur_id === f)?.id || '')}</select>`, true)}
-      ${x.fld('p_fou', 'Fournisseur (nouvelle commande)', `<select id="p_fou">${x.opt(D().FOU.filter(o => o.actif !== false).map(o => [o.id, o.nom]), f, true)}</select>`, true)}</div>
+      <div class="f2">${x.fld('p_cmd', 'Commande', `<select id="p_cmd">${x.opt([['', '+ Nouvelle commande'], ...drafts.map(c => [c.id, c.id + ' · ' + (x.fou(cfou(c))?.nom || 'sans fournisseur')])], drafts.find(c => cfou(c) === f)?.id || '')}</select>`, true)}
+      ${x.fld('p_fou', 'Fournisseur (nouvelle commande)', `<select id="p_fou">${x.fouOpts(f)}</select>`, true)}</div>
       <div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" data-p3="x">Annuler</button><span class="sp"></span><button class="btn" data-p3="ok">Ajouter</button></div>`);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-p3]'); if (!b) return; if (b.dataset.p3 === 'x') return back();
       let c = D().CMD.find(o => o.id === x.val('p_cmd'));
-      if (!c) { const y = iso(TODAY).slice(0, 4); c = { id: x.nextId(D().CMD, 'CMD-' + y + '-', 4), cree: x.nowTs(), fournisseur_id: x.val('p_fou'), etat: 'Brouillon', date_cmd: null, date_prevue: null, num_fournisseur: null, par: x.meName(), remarque: null, modif: x.nowTs() }; D().CMD.unshift(c); }
+      if (!c) { const y = iso(TODAY).slice(0, 4); c = { id: x.nextId(D().CMD, 'CMD-' + y + '-', 4), cree: x.nowTs(), fournisseur_id: null, etat: 'Brouillon', date_cmd: null, date_prevue: null, num_fournisseur: null, par: x.meName(), remarque: null, modif: x.nowTs() }; setCfou(c, x.val('p_fou')); D().CMD.unshift(c); }
       das.forEach(d => { d.commande_id = c.id; d.modif = x.nowTs(); });
       toast(`${das.length} demande(s) dans ${c.id}`); cmdSheet(c); rer(); };
   }
@@ -114,27 +116,27 @@ window.OUT3 = (() => {
   const cmdLines = c => D().DA.filter(d => d.commande_id === c.id);
   const cmdTot = c => cmdLines(c).reduce((s, d) => s + (daTot(d) || 0), 0);
   function cmdSheet(c) {
-    const x = X(), Ls = cmdLines(c), ed = canCmd(), f = x.fou(c.fournisseur_id), tot = Math.round(cmdTot(c) * 100) / 100;
+    const x = X(), Ls = cmdLines(c), ed = canCmd(), f = x.fou(cfou(c)), tot = Math.round(cmdTot(c) * 100) / 100;
     const avail = D().DA.filter(d => d.etat === 'Validée' && !d.commande_id);
     x.sheet(`<h2>${esc(c.id)} · ${esc(c.etat)}</h2><p class="mut">${esc(f?.nom || 'Fournisseur non choisi')}${f?.num_client ? ' · n° client ' + esc(f.num_client) : ''}${c.date_cmd ? ' · commandée le ' + fr(c.date_cmd) : ''}${c.date_prevue ? ' · livraison prévue le ' + fr(c.date_prevue) : ''}</p>
-      <fieldset ${ed && !['Reçue', 'Annulée'].includes(c.etat) ? '' : 'disabled'} style="border:0;padding:0;margin:0"><div class="f2">${x.fld('c_fou', 'Fournisseur', `<select id="c_fou">${x.opt(D().FOU.map(o => [o.id, o.nom]), c.fournisseur_id, true)}</select>`)}${x.fld('c_num', 'N° de bon / référence fournisseur', x.inp('c_num', c.num_fournisseur))}
+      <fieldset ${ed && !['Reçue', 'Annulée'].includes(c.etat) ? '' : 'disabled'} style="border:0;padding:0;margin:0"><div class="f2">${x.fld('c_fou', 'Fournisseur', `<select id="c_fou">${x.fouOpts(cfou(c))}</select>`)}${x.fld('c_num', 'N° de bon / référence fournisseur', x.inp('c_num', c.num_fournisseur))}
         ${x.fld('c_prev', 'Livraison prévue', x.inp('c_prev', c.date_prevue, 'date'))}${x.fld('c_rem', 'Remarque', x.inp('c_rem', c.remarque))}</div></fieldset>
       <h3 style="margin-top:12px">Lignes</h3><table class="stack"><thead><tr><th>Article</th><th>Quantité</th><th>Reçu</th>${canMont() ? '<th>Prix HTVA</th><th>Total</th>' : ''}<th>Demandeur</th><th></th></tr></thead><tbody>
       ${Ls.map(d => `<tr><td><b>${esc(daLab(d))}</b><div class="mut">${esc(d.id)}${x.art(d.article_id)?.ref_fournisseur ? ' · réf. ' + esc(x.art(d.article_id).ref_fournisseur) : ''}</div></td><td>${x.fq(d.qte)}</td><td>${x.fq(d.qte_recue || 0)}</td>${canMont() ? `<td>${daPrix(d) == null ? '—' : x.eur(daPrix(d))}</td><td>${daTot(d) == null ? '—' : x.eur(daTot(d))}</td>` : ''}<td>${esc(d.demandeur || '')}</td><td>${ed && c.etat === 'Brouillon' ? `<button class="btn sec s" data-c3="rm" data-id="${esc(d.id)}">Retirer</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="mut">Aucune ligne.</td></tr>'}</tbody></table>
       ${canMont() ? `<p>Total : <b>${x.eur(tot)} HTVA</b> · ${x.eur(Math.round(Ls.reduce((s, d) => s + (daTot(d) || 0) * (1 + ((x.art(d.article_id)?.tva ?? 21) / 100)), 0) * 100) / 100)} TVAC</p>` : ''}
-      ${ed && c.etat === 'Brouillon' && avail.length ? `<div class="row" style="gap:8px;flex-wrap:wrap"><select id="c_add"><option value="">Ajouter une demande validée…</option>${x.opt(avail.map(d => [d.id, daLab(d) + ' · ' + x.fq(d.qte) + (daFou(d) && daFou(d) === c.fournisseur_id ? ' · même fournisseur' : '')]))}</select><button class="btn sec s" data-c3="add">Ajouter</button></div>` : ''}
+      ${ed && c.etat === 'Brouillon' && avail.length ? `<div class="row" style="gap:8px;flex-wrap:wrap"><select id="c_add"><option value="">Ajouter une demande validée…</option>${x.opt(avail.map(d => [d.id, daLab(d) + ' · ' + x.fq(d.qte) + (daFou(d) && daFou(d) === cfou(c) ? ' · même fournisseur' : '')]))}</select><button class="btn sec s" data-c3="add">Ajouter</button></div>` : ''}
       <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn sec" data-c3="x">Fermer</button><button class="btn sec" data-c3="pdf">Bon de commande (PDF)</button><span class="sp"></span>
         ${ed && c.etat === 'Brouillon' ? '<button class="btn sec" data-c3="save">Enregistrer</button>' + (lv('o_achat') >= 3 || adm() ? '<button class="btn sec" data-c3="del" style="color:var(--bad)">Supprimer</button>' : '') + `<button class="btn" data-c3="send" ${Ls.length ? '' : 'disabled'}>Passer en commandé</button>` : ''}
         ${ed && ['Envoyée', 'Reçue partiellement'].includes(c.etat) ? '<button class="btn sec" data-c3="save">Enregistrer</button><button class="btn sec" data-c3="ann" style="color:var(--bad)">Annuler</button><button class="btn" data-c3="rec">Réceptionner</button>' : ''}</div><div id="c_w"></div>`, true);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-c3]'); if (!b) return; const k = b.dataset.c3, now = x.nowTs();
-      const save = () => { if (!$('#c_fou') || $('#c_fou').disabled) return; c.fournisseur_id = x.val('c_fou'); c.num_fournisseur = x.val('c_num'); c.date_prevue = x.val('c_prev'); c.remarque = x.val('c_rem'); c.modif = now; };
+      const save = () => { if (!$('#c_fou') || $('#c_fou').disabled) return; setCfou(c, x.val('c_fou')); c.num_fournisseur = x.val('c_num'); c.date_prevue = x.val('c_prev'); c.remarque = x.val('c_rem'); c.modif = now; };
       if (k === 'x') return back();
       if (k === 'pdf') return cmdPdf(c);
       if (k === 'rm') { const d = D().DA.find(o => o.id === b.dataset.id); if (d) { d.commande_id = null; d.modif = now; } save(); return cmdSheet(c); }
       if (k === 'add') { const d = D().DA.find(o => o.id === x.val('c_add')); if (d) { d.commande_id = c.id; d.modif = now; } save(); return cmdSheet(c); }
       if (k === 'save') { save(); toast('Commande enregistrée'); x.close(); return rer(); }
       if (k === 'del') { if (!window.confirm('Supprimer cette commande (brouillon) ? Les demandes redeviennent « Validée ».')) return; Ls.forEach(d => { d.commande_id = null; d.modif = now; }); D().CMD.splice(D().CMD.indexOf(c), 1); toast('Commande supprimée'); x.close(); return rer(); }
-      if (k === 'send') { save(); if (!c.fournisseur_id) return void ($('#c_w').innerHTML = '<div class="alert bad">Choisissez le fournisseur.</div>'); c.etat = 'Envoyée'; c.date_cmd = iso(TODAY); if (!c.date_prevue && x.fou(c.fournisseur_id)?.delai_jours) c.date_prevue = dAdd(+x.fou(c.fournisseur_id).delai_jours); Ls.forEach(d => { if (d.etat === 'Validée') d.etat = 'Commandée'; d.modif = now; }); C.log('Outillage', 'Commande ' + c.id + ' passée'); toast('Commande passée : ' + c.id); return cmdSheet(c); }
+      if (k === 'send') { save(); if (!cfou(c)) return void ($('#c_w').innerHTML = '<div class="alert bad">Choisissez le fournisseur.</div>'); c.etat = 'Envoyée'; c.date_cmd = iso(TODAY); if (!c.date_prevue && x.fou(cfou(c))?.delai_jours) c.date_prevue = dAdd(+x.fou(cfou(c)).delai_jours); Ls.forEach(d => { if (d.etat === 'Validée') d.etat = 'Commandée'; d.modif = now; }); C.log('Outillage', 'Commande ' + c.id + ' passée'); toast('Commande passée : ' + c.id); return cmdSheet(c); }
       if (k === 'ann') { if (!window.confirm('Annuler cette commande ? Les demandes non reçues redeviennent « Validée ».')) return; c.etat = 'Annulée'; c.modif = now; Ls.forEach(d => { if (!d.qte_recue) { d.etat = 'Validée'; d.commande_id = null; } d.modif = now; }); toast('Commande annulée'); x.close(); return rer(); }
       if (k === 'rec') { save(); return receive(c); }
     };
@@ -164,7 +166,7 @@ window.OUT3 = (() => {
   }
   function cmdPdf(c) {
     if (!window.jspdf) return toast('Générateur PDF indisponible');
-    const x = X(), { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' }), f = x.fou(c.fournisseur_id) || {}, Ls = cmdLines(c);
+    const x = X(), { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' }), f = x.fou(cfou(c)) || {}, Ls = cmdLines(c);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text('Bon de commande ' + c.id, 15, 20);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
     doc.text([x.OP().logoTxt || 'CHU Brugmann – Régie technique', 'Date : ' + fr(c.date_cmd || iso(TODAY)) + (c.date_prevue ? ' · livraison souhaitée : ' + fr(c.date_prevue) : ''), 'Établi par : ' + (c.par || x.meName())], 15, 28);
@@ -193,7 +195,7 @@ window.OUT3 = (() => {
       <div class="tabs" style="margin-top:8px"><button data-o3="dsv" data-k="da" class="${st.dsv === 'da' ? 'on' : ''}">Demandes</button><button data-o3="dsv" data-k="cmd" class="${st.dsv === 'cmd' ? 'on' : ''}">Commandes</button></div></div>
       ${st.dsv === 'cmd' ? `<div class="card"><div class="filters"><select id="o3cf">${X().opt([['ouvertes', 'En cours'], ['tous', 'Toutes']], st.cmdF)}</select></div>
         <table class="stack o2tbl"><thead><tr><th>Commande</th><th>Fournisseur</th><th>État</th><th>Lignes</th>${canMont() ? '<th>Montant HTVA</th>' : ''}<th>Livraison</th></tr></thead><tbody>
-        ${cmds.map(c => `<tr data-o3="cmd" data-id="${esc(c.id)}" style="cursor:pointer"><td class="o2t"><b>${esc(c.id)}</b><div class="mut">${c.num_fournisseur ? esc(c.num_fournisseur) : ''}</div></td><td>${esc(x.fou(c.fournisseur_id)?.nom || '—')}</td><td>${badge(c.etat)}</td><td>${cmdLines(c).length}</td>${canMont() ? `<td>${x.eur(Math.round(cmdTot(c) * 100) / 100)}</td>` : ''}<td>${c.date_prevue ? (dl(c.date_prevue) < 0 && !['Reçue', 'Annulée'].includes(c.etat) ? `<span class="tag s-retard">prévue ${fr(c.date_prevue)}</span>` : fr(c.date_prevue)) : '—'}</td></tr>`).join('') || '<tr><td colspan="6" class="mut o2t">Aucune commande.</td></tr>'}</tbody></table></div>`
+        ${cmds.map(c => `<tr data-o3="cmd" data-id="${esc(c.id)}" style="cursor:pointer"><td class="o2t"><b>${esc(c.id)}</b><div class="mut">${c.num_fournisseur ? esc(c.num_fournisseur) : ''}</div></td><td>${esc(x.fou(cfou(c))?.nom || '—')}</td><td>${badge(c.etat)}</td><td>${cmdLines(c).length}</td>${canMont() ? `<td>${x.eur(Math.round(cmdTot(c) * 100) / 100)}</td>` : ''}<td>${c.date_prevue ? (dl(c.date_prevue) < 0 && !['Reçue', 'Annulée'].includes(c.etat) ? `<span class="tag s-retard">prévue ${fr(c.date_prevue)}</span>` : fr(c.date_prevue)) : '—'}</td></tr>`).join('') || '<tr><td colspan="6" class="mut o2t">Aucune commande.</td></tr>'}</tbody></table></div>`
       : `<div class="card"><div class="filters"><input id="o3dq" placeholder="Rechercher (article, demandeur, lien, DA-…)" value="${esc(st.daQ)}"><select id="o3df">${X().opt([['ouvertes', 'En cours'], ['avalider', 'À valider'], ['mes', 'Mes demandes'], ['Reçue', 'Reçues'], ['Refusée', 'Refusées'], ['Annulée', 'Annulées'], ['tous', 'Toutes']], st.daF)}</select></div>
         ${canCmd() ? `<div class="row" style="margin:8px 0"><span class="mut">${nC} validée${nC > 1 ? 's' : ''} sans commande</span><span class="sp"></span>${nC ? '<button class="btn sec s" data-o3="cmdAll">Regrouper par fournisseur en commandes</button>' : ''}</div>` : ''}
         <table class="stack o2tbl"><thead><tr><th>Article</th><th>Quantité</th><th>Origine</th><th>Demandeur · responsable</th><th>État</th>${canMont() ? '<th>Montant HTVA</th>' : ''}<th>Date</th></tr></thead><tbody>
@@ -201,7 +203,7 @@ window.OUT3 = (() => {
   }
   function cmdAll() {
     const x = X(), by = {}; D().DA.filter(d => d.etat === 'Validée' && !d.commande_id).forEach(d => { const f = daFou(d) || ''; (by[f] = by[f] || []).push(d); });
-    let n = 0; Object.entries(by).forEach(([f, das]) => { let c = D().CMD.find(o => o.etat === 'Brouillon' && (o.fournisseur_id || '') === f); if (!c) { c = { id: x.nextId(D().CMD, 'CMD-' + iso(TODAY).slice(0, 4) + '-', 4), cree: x.nowTs(), fournisseur_id: f || null, etat: 'Brouillon', date_cmd: null, date_prevue: null, num_fournisseur: null, par: x.meName(), remarque: null, modif: x.nowTs() }; D().CMD.unshift(c); n++; } das.forEach(d => { d.commande_id = c.id; d.modif = x.nowTs(); }); });
+    let n = 0; Object.entries(by).forEach(([f, das]) => { let c = D().CMD.find(o => o.etat === 'Brouillon' && (cfou(o) || '') === f); if (!c) { c = { id: x.nextId(D().CMD, 'CMD-' + iso(TODAY).slice(0, 4) + '-', 4), cree: x.nowTs(), fournisseur_id: null, ...(x.V28() ? { societe_id: f || null } : { fournisseur_id: f || null }), etat: 'Brouillon', date_cmd: null, date_prevue: null, num_fournisseur: null, par: x.meName(), remarque: null, modif: x.nowTs() }; D().CMD.unshift(c); n++; } das.forEach(d => { d.commande_id = c.id; d.modif = x.nowTs(); }); });
     st.dsv = 'cmd'; toast(`${n} commande(s) en brouillon créée(s)`); rer();
   }
 
@@ -341,7 +343,7 @@ window.OUT3 = (() => {
     /* cadre 4 : qualité des données */
     const ok = new Set(x.OP().dupOk || []), seen = {}; D().ART.filter(a => !a.archive).forEach(a => { const k = [a.fr.trim().toLowerCase(), (a.marque || '').toLowerCase(), (a.modele || '').toLowerCase()].join('|'); (seen[k] = seen[k] || []).push(a); });
     Object.entries(seen).filter(([k, v]) => v.length > 1 && !ok.has(k)).forEach(([k, v]) => it(4, 'Doublon', 's-att', esc(v[0].fr), `${v.length} articles identiques : ${v.map(a => a.id).join(', ')}`, ['merge', 'keep'], { v, k }, 2));
-    const nof = D().ART.filter(a => !a.archive && (!a.categorie || !a.famille)).length, nop = D().ART.filter(a => !a.archive && (a.prix_htva == null || !a.fournisseur_id)).length, nol = D().EXE.filter(e => !e.date_sortie && !e.lieu_id && !x.holder(e)).length;
+    const nof = D().ART.filter(a => !a.archive && (!a.categorie || !a.famille)).length, nop = D().ART.filter(a => !a.archive && (a.prix_htva == null || !X().afou(a))).length, nol = D().EXE.filter(e => !e.date_sortie && !e.lieu_id && !x.holder(e)).length;
     if (nof) it(4, 'Catalogue', 's-att', `${nof} article${nof > 1 ? 's' : ''} sans catégorie ou sans famille`, 'nécessaire pour la dotation métier et les filtres', ['goAnom'], {}, 1);
     if (nop) it(4, 'Catalogue', 's-att', `${nop} article${nop > 1 ? 's' : ''} sans prix ou sans fournisseur`, 'nécessaire pour la valeur du stock et les commandes', ['goCat'], {}, 1);
     if (nol) it(4, 'Matériel', 's-att', `${nol} matériel${nol > 1 ? 's' : ''} sans lieu ni détenteur`, 'on ne sait pas où le trouver', ['goNoLieu'], {}, 1);
@@ -406,7 +408,7 @@ window.OUT3 = (() => {
   }
   function mergeForm(v) {
     const x = X();
-    x.sheet(`<h2>Fusionner des doublons</h2><p class="mut">Le matériel, le stock, les seuils, les demandes et les consommables prévus des autres articles passent sur celui que vous gardez ; les autres sont archivés (rien n'est supprimé).</p>
+    x.sheet(`<h2>Fusionner des doublons</h2><p class="mut">Le matériel, le stock, les seuils, les demandes et les consommables prévus des autres articles passent sur celui que vous gardez ; les autres sont masqués (récupérables, rien n'est supprimé).</p>
       <div class="list">${v.map((a, k) => `<label class="item" style="cursor:pointer"><input type="radio" name="mg" value="${esc(a.id)}" ${k ? '' : 'checked'} style="width:22px;height:22px"><div><div class="t">${esc(a.id)} · ${esc(a.fr)}</div><div class="mut">${esc([a.categorie, a.famille, a.marque, a.modele].filter(Boolean).join(' · '))} · ${x.exOf(a.id).length} matériel(s)${a.ancienne_ref ? ' · ancienne réf. ' + esc(a.ancienne_ref) : ''}</div></div></label>`).join('')}</div>
       <div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" data-g3="x">Annuler</button><span class="sp"></span><button class="btn" data-g3="ok">Fusionner</button></div>`);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-g3]'); if (!b) return; if (b.dataset.g3 === 'x') return x.close();
@@ -417,7 +419,7 @@ window.OUT3 = (() => {
         D().DA.forEach(d => { if (d.article_id === a.id) { d.article_id = keep; d.modif = now; } });
         D().SEU.filter(s => s.article_id === a.id).forEach(s => { const nid = keep + '@' + s.lieu_id; const ex = D().SEU.find(o => o.id === nid); D().SEU.splice(D().SEU.indexOf(s), 1); if (!ex) D().SEU.push({ ...s, id: nid, article_id: keep }); });
         D().PCO.filter(l => l.article_id === a.id).forEach(l => { const nid = l.plan_id + '@' + keep; D().PCO.splice(D().PCO.indexOf(l), 1); if (!D().PCO.some(o => o.id === nid)) D().PCO.push({ ...l, id: nid, article_id: keep }); });
-        ['categorie', 'sous_categorie', 'famille', 'sous_famille', 'marque', 'modele', 'ref_fabricant', 'fournisseur_id', 'prix_htva', 'nl', 'en'].forEach(f => { if (K[f] == null && a[f] != null) K[f] = a[f]; });
+        ['categorie', 'sous_categorie', 'famille', 'sous_famille', 'marque', 'modele', 'ref_fabricant', 'fournisseur_id', 'societe_id', 'technique_id', 'prix_htva', 'nl', 'en'].forEach(f => { if (K[f] == null && a[f] != null) K[f] = a[f]; });
         a.archive = true; a.remarque = [a.remarque, 'Fusionné dans ' + keep].filter(Boolean).join(' · '); a.modif = now; x.mirror(a); });
       K.modif = now; x.mirror(K); C.log('Outillage', `Doublons fusionnés dans ${keep} : ${v.filter(a => a.id !== keep).map(a => a.id).join(', ')}`); toast('Fusion faite'); x.close(); rer(); };
   }

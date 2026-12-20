@@ -63,10 +63,49 @@ window.OUT3 = (() => {
       if (!o.article_id && !o.designation) return void ($('#d_w').innerHTML = '<div class="alert bad">Choisissez un article ou écrivez une désignation.</div>');
       if (!o.qte || o.qte <= 0) return void ($('#d_w').innerHTML = '<div class="alert bad">Indiquez une quantité positive.</div>');
       if (edit) { Object.assign(edit, o, { modif: x.nowTs() }); toast('Demande modifiée'); }
-      else { const d = { id: 'DA-' + iso(TODAY).slice(2).replace(/-/g, '') + '-' + t36(), cree: x.nowTs(), etat: 'Demandée', demandeur: x.meName(), qte_recue: 0, commande_id: null, ...o, modif: x.nowTs() }; D().DA.unshift(d); C.log('Outillage', 'Demande d\'achat ' + d.id + ' : ' + x.fq(d.qte) + ' × ' + daLab(d)); toast('Demande envoyée : ' + d.id); if (window.NTF && d.responsable && d.responsable !== x.meName()) NTF.send(d.responsable, { type: 'Demande d\'achat', titre: 'À valider : ' + daLab(d) + ' × ' + x.fq(d.qte), texte: d.id + ' · demandé par ' + x.meName(), lien: 'da:' + d.id }); }
+      else { const d = { id: 'DA-' + iso(TODAY).slice(2).replace(/-/g, '') + '-' + t36(), cree: x.nowTs(), etat: 'Demandée', demandeur: x.meName(), qte_recue: 0, commande_id: null, ...o, modif: x.nowTs() }; jr(d, 'Demandée', o.remarque); D().DA.unshift(d); C.log('Outillage', 'Demande d\'achat ' + d.id + ' : ' + x.fq(d.qte) + ' × ' + daLab(d)); toast('Demande envoyée : ' + d.id); if (window.NTF && d.responsable && d.responsable !== x.meName()) NTF.send(d.responsable, { type: 'Demande d\'achat', titre: 'À valider : ' + daLab(d) + ' × ' + x.fq(d.qte), texte: d.id + ' · demandé par ' + x.meName(), lien: 'da:' + d.id }); }
       rer(); if (st.back) back(); else x.close(); };
   }
   const back = () => { const f = st.back; st.back = null; X().close(); if (f) f(); };
+  /* ---------- suivi étape par étape (script 31) ---------- */
+  const J = () => !!D().v31;
+  function jr(o, etape, com, extra) { if (!J()) return; o.journal = [...(Array.isArray(o.journal) ? o.journal : []), { at: X().nowTs(), etape, par: X().meName(), com: com || null, ...(extra || {}) }]; }
+  const retQ = d => (Array.isArray(d.journal) ? d.journal : []).filter(e => e.etape === 'Retirée du stock').reduce((s, e) => s + (+e.q || 0), 0);
+  const toRetire = d => { const a = X().art(d.article_id); if (!a || !d.qte_recue || ['Annulée', 'Refusée'].includes(d.etat)) return 0; return Math.max(0, X().r3(d.qte_recue - retQ(d))); };
+  function suivi(d, cmd) {
+    const x = X(), E = [], j = Array.isArray(d.journal) ? d.journal : [];
+    if (j.length) j.forEach(e => E.push(e));
+    else { E.push({ at: d.cree, etape: 'Demandée', par: d.demandeur }); if (d.valide1_le) E.push({ at: d.valide1_le, etape: d.valide2_le ? '1re validation' : 'Validée', par: d.valide1_par }); if (d.valide2_le) E.push({ at: d.valide2_le, etape: 'Validée (2e validation)', par: d.valide2_par });
+      if (cmd && cmd.date_cmd) E.push({ at: cmd.date_cmd, etape: 'Commandée (' + cmd.id + ')', par: cmd.par }); if (['Refusée', 'Annulée', 'Reçue', 'Reçue partiellement'].includes(d.etat)) E.push({ at: d.modif, etape: d.etat, com: d.etat === 'Refusée' ? d.remarque : null }); }
+    const ic = t => /refus/i.test(t) ? '⛔' : /annul/i.test(t) ? '✖️' : /valid/i.test(t) ? '✅' : /command/i.test(t) ? '📨' : /livr|reçu/i.test(t) ? '📦' : /retir/i.test(t) ? '🖐️' : /comment/i.test(t) ? '💬' : '📝';
+    const dt = v => { if (!v) return '—'; const z = new Date(v); return isNaN(z) ? fr(String(v).slice(0, 10)) : z.toLocaleDateString('fr-BE') + ' ' + z.toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }); };
+    return `<div class="list">${E.map(e => `<div class="item" style="cursor:default;display:flex;gap:10px"><span aria-hidden="true" style="font-size:20px">${ic(e.etape)}</span><div style="flex:1;min-width:0"><b>${esc(e.etape)}</b>${e.q != null ? ' · ' + x.fq(e.q) : ''}<div class="mut">${dt(e.at)}${e.par ? ' · ' + esc(e.par) : ''}</div>${e.com ? `<div>${esc(e.com)}</div>` : ''}</div></div>`).join('')}</div>${j.length || !J() ? '' : ''}`;
+  }
+  /* fenêtre d'étape : commentaire (obligatoire ou non) + champs en plus */
+  function stepForm(o, done, cancel) {
+    const x = X();
+    x.sheet(`<h2>${esc(o.title)}</h2>${o.desc ? `<p class="mut">${o.desc}</p>` : ''}<div class="f2">${o.extra || ''}${x.fld('sf_c', o.label || ('Commentaire' + (o.req ? ' *' : ' (facultatif)')), `<textarea id="sf_c" rows="3" placeholder="${esc(o.ph || '')}"></textarea>`, true)}</div>
+      <p class="mut">L'étape est enregistrée avec la date, l'heure et votre nom.</p><div id="sf_w"></div>
+      <div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" data-sf="x">Retour</button><span class="sp"></span><button class="btn" data-sf="ok" ${o.danger ? 'style="background:var(--bad);border-color:var(--bad)"' : ''}>${esc(o.ok || 'Confirmer')}</button></div>`, true);
+    $('#modal').onchange = null; $('#modal').oninput = null;
+    $('#modal').onclick = ev => { const b = ev.target.closest('[data-sf]'); if (!b) return; if (b.dataset.sf === 'x') return cancel(); const com = ($('#sf_c').value || '').trim();
+      if (o.req && !com) return void ($('#sf_w').innerHTML = '<div class="alert bad">Le commentaire est obligatoire pour cette étape.</div>'); const r = done(com); if (typeof r === 'string') $('#sf_w').innerHTML = `<div class="alert bad">${esc(r)}</div>`; };
+  }
+  /* retrait du stock par la personne qui a demandé (ou le magasinier pour elle) */
+  function retrait(d, after) {
+    const x = X(), a = x.art(d.article_id), rest = toRetire(d), goBack = () => (after ? after() : daSheet(d)); if (!a || rest <= 0) return toast('Rien à retirer pour cette demande');
+    if (a.suivi === 'unite') {
+      const E = D().EXE.filter(e => e.article_id === a.id && !e.date_sortie && String(e.remarque || '').includes(d.id) && !(window.OUTS && OUTS.empOf(e).type === 'Technicien'));
+      return stepForm({ title: 'Remettre le matériel · ' + daLab(d), desc: `${E.length} matériel(s) reçu(s) pour cette demande : ${esc(E.map(e => e.id).join(', ') || '—')}. Il${E.length > 1 ? 's passent' : ' passe'} chez ${esc(d.demandeur || '?')} (« Par technicien » mis à jour).`, ok: 'Remettre à ' + (d.demandeur || '?') },
+        com => { if (!E.length) return 'Aucun matériel numéroté trouvé pour cette demande : remettez-le depuis sa fiche (📍 Déplacer).'; if (!window.OUTS || !OUTS.assignTech) return 'Fonction indisponible (script 30 non installé)'; E.forEach(e => OUTS.assignTech(e, d.demandeur, 'Demande ' + d.id + (com ? ' · ' + com : ''))); jr(d, 'Retirée du stock', com, { q: E.length }); d.modif = x.nowTs(); C.log('Outillage', `Retrait ${d.id} : ${E.length} matériel(s) remis à ${d.demandeur}`); toast('Matériel remis à ' + d.demandeur); rer(); goBack(); }, goBack);
+    }
+    const lieux = D().LST.filter(l => l.actif !== false);
+    stepForm({ title: 'Retirer du stock · ' + daLab(d), desc: `Reçu ${x.fq(d.qte_recue)} · déjà retiré ${x.fq(retQ(d))} · reste <b>${x.fq(rest)}</b> ${esc(a.unite || 'pc')}. La sortie de stock est notée pour ${esc(d.demandeur || '?')}.`, ok: 'Sortir du stock',
+      extra: x.fld('sf_q', 'Quantité *', x.inp('sf_q', rest, 'number')) + x.fld('sf_l', 'Lieu', `<select id="sf_l">${x.opt(lieux.map(l => [l.id, `${l.nom} (stock ${x.fq(x.qAt(a.id, l.id))})`]), d.lieu_id || x.OP().lieuDefaut || '')}</select>`) },
+      com => { const q = +String(x.val('sf_q')).replace(',', '.') || 0, l = x.val('sf_l'); if (q <= 0) return 'Quantité à indiquer.'; if (q > rest + 1e-9) return 'Plus que le reste à retirer (' + x.fq(rest) + ').'; if (!l) return 'Choisissez le lieu.';
+        x.addMvt({ article_id: a.id, lieu_id: l, type: 'Sortie', qte: -q, origine: 'Retrait demande d\'achat', lien: d.id, ...(D().v30 ? { personne: d.demandeur || null } : {}), remarque: 'Pour ' + (d.demandeur || '?') + (com ? ' · ' + com : '') });
+        jr(d, 'Retirée du stock', com, { q }); d.modif = x.nowTs(); C.log('Outillage', `Retrait ${d.id} : ${x.fq(q)} × ${a.fr} pour ${d.demandeur}`); toast(`Sorti du stock : ${x.fq(q)} × ${a.fr}`); rer(); goBack(); }, goBack);
+  }
   function notifyDa(d, k) {
     if (!window.NTF) return; const lab = daLab(d) + ' × ' + X().fq(d.qte);
     if (k === 'v1' && d.etat === 'Demandée' && d.responsable && d.responsable !== X().meName()) NTF.send(d.responsable, { type: 'Demande d\'achat', titre: '2e validation demandée : ' + lab, texte: d.id + ' · 1re validation par ' + X().meName(), lien: 'da:' + d.id });
@@ -77,6 +116,9 @@ window.OUT3 = (() => {
     const mine = d.demandeur === x.meName(), acts = [];
     if (d.etat === 'Demandée' && canValid()) { if (big && d.valide1_par && d.valide1_par !== x.meName()) acts.push(['v2', '2e validation']); else if (!d.valide1_par || !big) acts.push(['v1', big ? '1re validation' : 'Valider']); acts.push(['ref', 'Refuser']); }
     if (d.etat === 'Validée' && canCmd()) acts.push(['cmd', 'Ajouter à une commande']);
+    if (['Validée', 'Commandée'].includes(d.etat) && canCmd() && (!cmd || ['Brouillon', 'Envoyée'].includes(cmd.etat))) acts.push(['refA', 'Refuser (service achat)']);
+    if (toRetire(d) > 0 && (mine || x.canStk() || canCmd())) acts.push(['ret', (x.art(d.article_id) || {}).suivi === 'unite' ? '🖐️ Remettre le matériel' : '🖐️ Retirer du stock']);
+    if (J() && (mine || canAch() || canValid() || canCmd())) acts.push(['com', '💬 Commentaire']);
     if (cmd) acts.push(['ocmd', 'Ouvrir la commande ' + cmd.id]);
     if (d.etat === 'Demandée' && (mine || canAch())) acts.push(['edit', 'Modifier']);
     if (['Demandée', 'Validée'].includes(d.etat) && (mine || canAch())) acts.push(['ann', 'Annuler la demande']);
@@ -90,14 +132,21 @@ window.OUT3 = (() => {
         ${a && x.afou(a) ? `<tr><td>Fournisseur</td><td>${esc(x.fou(x.afou(a))?.nom || '')}${a.ref_fournisseur ? ' · réf. ' + esc(a.ref_fournisseur) : ''}</td></tr>` : ''}
         ${d.valide1_par ? `<tr><td>Validation</td><td>${esc(d.valide1_par)} le ${fr(String(d.valide1_le).slice(0, 10))}${d.valide2_par ? ' · 2e : ' + esc(d.valide2_par) + ' le ' + fr(String(d.valide2_le).slice(0, 10)) : ''}</td></tr>` : ''}
         ${d.centre_cout ? `<tr><td>Centre de coût</td><td>${esc(d.centre_cout)}</td></tr>` : ''}${d.remarque ? `<tr><td>Remarque</td><td>${esc(d.remarque)}</td></tr>` : ''}
+        ${toRetire(d) > 0 ? `<tr><td>À retirer</td><td><span class="tag s-att">${x.fq(toRetire(d))} ${esc(a?.unite || '')} au magasin ${esc(x.lieu(d.lieu_id)?.nom || '')}</span></td></tr>` : ''}
       </tbody></table>
+      <h3 style="margin-top:12px">Suivi</h3>${suivi(d, cmd)}
       <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn sec" data-a3="x">Fermer</button><span class="sp"></span>${acts.map(([k, l]) => `<button class="btn ${['v1', 'v2', 'cmd'].includes(k) ? '' : 'sec'}" data-a3="${k}" ${['del', 'ref', 'ann'].includes(k) ? 'style="color:var(--bad)"' : ''}>${esc(l)}</button>`).join('')}</div>`, true);
+    const fin = k => { C.log('Outillage', `Demande ${d.id} : ${d.etat}`); notifyDa(d, k); rer(); daSheet(d); };
+    const step = (k, o, f) => stepForm(o, com => { const now = x.nowTs(); const r = f(com, now); if (typeof r === 'string') return r; d.modif = now; fin(k); }, () => daSheet(d));
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-a3]'); if (!b) return; const k = b.dataset.a3, now = x.nowTs();
       if (k === 'x') return back();
-      if (k === 'v1') { d.valide1_par = x.meName(); d.valide1_le = now; if (!big) d.etat = 'Validée'; d.modif = now; toast(big ? '1re validation enregistrée : une 2e personne doit valider' : 'Demande validée'); }
-      if (k === 'v2') { d.valide2_par = x.meName(); d.valide2_le = now; d.etat = 'Validée'; d.modif = now; toast('Demande validée (2 validations)'); }
-      if (k === 'ref') { const r = window.prompt('Motif du refus :', ''); if (r === null) return; d.etat = 'Refusée'; d.remarque = [d.remarque, 'Refus : ' + r].filter(Boolean).join(' · '); d.modif = now; toast('Demande refusée'); }
-      if (k === 'ann') { if (!window.confirm('Annuler cette demande ?')) return; d.etat = 'Annulée'; d.modif = now; toast('Demande annulée'); }
+      if (k === 'v1') return step(k, { title: (big ? '1re validation · ' : 'Valider · ') + daLab(d), ok: 'Valider' }, (com, t) => { d.valide1_par = x.meName(); d.valide1_le = t; if (!big) d.etat = 'Validée'; jr(d, big ? '1re validation' : 'Validée', com); toast(big ? '1re validation enregistrée : une 2e personne doit valider' : 'Demande validée'); });
+      if (k === 'v2') return step(k, { title: '2e validation · ' + daLab(d), ok: 'Valider' }, (com, t) => { d.valide2_par = x.meName(); d.valide2_le = t; d.etat = 'Validée'; jr(d, 'Validée (2e validation)', com); toast('Demande validée (2 validations)'); });
+      if (k === 'ref') return step(k, { title: 'Refuser · ' + daLab(d), req: true, label: 'Motif du refus *', ok: 'Refuser la demande', danger: 1 }, com => { d.etat = 'Refusée'; d.remarque = [d.remarque, 'Refus : ' + com].filter(Boolean).join(' · '); jr(d, 'Refusée (validation)', com); toast('Demande refusée'); });
+      if (k === 'refA') return step('ref', { title: 'Refuser (service achat) · ' + daLab(d), desc: 'Article introuvable, trop cher, à commander autrement… La personne qui a demandé est prévenue.', req: true, label: 'Motif du refus *', ok: 'Refuser', danger: 1 }, com => { d.etat = 'Refusée'; if (cmd && cmd.etat === 'Brouillon') d.commande_id = null; d.remarque = [d.remarque, 'Refus achat : ' + com].filter(Boolean).join(' · '); jr(d, 'Refusée (service achat)', com); toast('Demande refusée par le service achat'); });
+      if (k === 'ann') return step(k, { title: 'Annuler la demande · ' + daLab(d), ok: 'Annuler la demande', danger: 1 }, com => { d.etat = 'Annulée'; jr(d, 'Annulée', com); toast('Demande annulée'); });
+      if (k === 'com') return step('com', { title: 'Commentaire · ' + daLab(d), req: true, ok: 'Ajouter' }, com => { jr(d, 'Commentaire', com); toast('Commentaire ajouté'); });
+      if (k === 'ret') return retrait(d);
       if (k === 'del') { if (!window.confirm('Supprimer définitivement cette demande ?')) return; D().DA.splice(D().DA.indexOf(d), 1); toast('Demande supprimée'); }
       if (k === 'edit') return daForm({}, d);
       if (k === 'cmd') return pickCmd([d]);
@@ -112,27 +161,34 @@ window.OUT3 = (() => {
       <div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" data-p3="x">Annuler</button><span class="sp"></span><button class="btn" data-p3="ok">Ajouter</button></div>`);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-p3]'); if (!b) return; if (b.dataset.p3 === 'x') return back();
       let c = D().CMD.find(o => o.id === x.val('p_cmd'));
-      if (!c) { const y = iso(TODAY).slice(0, 4); c = { id: x.nextId(D().CMD, 'CMD-' + y + '-', 4), cree: x.nowTs(), fournisseur_id: null, etat: 'Brouillon', date_cmd: null, date_prevue: null, num_fournisseur: null, par: x.meName(), remarque: null, modif: x.nowTs() }; setCfou(c, x.val('p_fou')); D().CMD.unshift(c); }
-      das.forEach(d => { d.commande_id = c.id; d.modif = x.nowTs(); });
+      if (!c) { const y = iso(TODAY).slice(0, 4); c = { id: x.nextId(D().CMD, 'CMD-' + y + '-', 4), cree: x.nowTs(), fournisseur_id: null, etat: 'Brouillon', date_cmd: null, date_prevue: null, num_fournisseur: null, par: x.meName(), remarque: null, modif: x.nowTs() }; setCfou(c, x.val('p_fou')); jr(c, 'Brouillon créé'); D().CMD.unshift(c); }
+      das.forEach(d => { d.commande_id = c.id; d.modif = x.nowTs(); jr(d, 'Ajoutée à la commande ' + c.id); });
       toast(`${das.length} demande(s) dans ${c.id}`); cmdSheet(c); rer(); };
   }
 
   /* =============== commandes =============== */
   const cmdLines = c => D().DA.filter(d => d.commande_id === c.id);
   const cmdTot = c => cmdLines(c).reduce((s, d) => s + (daTot(d) || 0), 0);
+  function cmdSuivi(c) {
+    const x = X(), j = Array.isArray(c.journal) ? c.journal : [], E = j.length ? j : [{ at: c.cree, etape: 'Brouillon créé', par: c.par }, ...(c.date_cmd ? [{ at: c.date_cmd, etape: 'Commande réalisée', par: c.par }] : []), ...(['Reçue', 'Reçue partiellement', 'Annulée', 'Refusée'].includes(c.etat) ? [{ at: c.modif, etape: c.etat === 'Reçue' ? 'Livrée' : c.etat === 'Reçue partiellement' ? 'Livrée en partie' : c.etat }] : [])];
+    const dt = v => { if (!v) return '—'; const z = new Date(v); return isNaN(z) ? fr(String(v).slice(0, 10)) : z.toLocaleDateString('fr-BE') + ' ' + z.toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }); };
+    const ic = t => /refus/i.test(t) ? '⛔' : /annul/i.test(t) ? '✖️' : /réalis|command/i.test(t) ? '📨' : /livr/i.test(t) ? '📦' : /comment/i.test(t) ? '💬' : '📝';
+    return `<div class="list">${E.map(e => `<div class="item" style="cursor:default;display:flex;gap:10px"><span aria-hidden="true" style="font-size:20px">${ic(e.etape)}</span><div style="flex:1;min-width:0"><b>${esc(e.etape)}</b><div class="mut">${dt(e.at)}${e.par ? ' · ' + esc(e.par) : ''}${e.n ? ' · bon ' + esc(e.n) : ''}</div>${e.com ? `<div>${esc(e.com)}</div>` : ''}${e.lignes ? `<div class="mut">${esc(e.lignes)}</div>` : ''}</div></div>`).join('')}</div>`;
+  }
   function cmdSheet(c) {
     const x = X(), Ls = cmdLines(c), ed = canCmd(), f = x.fou(cfou(c)), tot = Math.round(cmdTot(c) * 100) / 100;
     const avail = D().DA.filter(d => d.etat === 'Validée' && !d.commande_id);
-    x.sheet(`<h2>${esc(c.id)} · ${esc(c.etat)}</h2><p class="mut">${esc(f?.nom || 'Fournisseur non choisi')}${f?.num_client ? ' · n° client ' + esc(f.num_client) : ''}${c.date_cmd ? ' · commandée le ' + fr(c.date_cmd) : ''}${c.date_prevue ? ' · livraison prévue le ' + fr(c.date_prevue) : ''}</p>
-      <fieldset ${ed && !['Reçue', 'Annulée'].includes(c.etat) ? '' : 'disabled'} style="border:0;padding:0;margin:0"><div class="f2">${x.fld('c_fou', 'Fournisseur', `<select id="c_fou">${x.fouOpts(cfou(c))}</select>`)}${x.fld('c_num', 'N° de bon / référence fournisseur', x.inp('c_num', c.num_fournisseur))}
+    x.sheet(`<h2>${esc(c.id)} · ${esc(c.etat === 'Envoyée' ? 'Commandée' : c.etat === 'Reçue' ? 'Livrée' : c.etat === 'Reçue partiellement' ? 'Livrée en partie' : c.etat)}</h2><p class="mut">${esc(f?.nom || 'Fournisseur non choisi')}${f?.num_client ? ' · n° client ' + esc(f.num_client) : ''}${c.date_cmd ? ' · commandée le ' + fr(c.date_cmd) : ''}${c.date_prevue ? ' · livraison prévue le ' + fr(c.date_prevue) : ''}</p>
+      <fieldset ${ed && !['Reçue', 'Annulée', 'Refusée'].includes(c.etat) ? '' : 'disabled'} style="border:0;padding:0;margin:0"><div class="f2">${x.fld('c_fou', 'Fournisseur', `<select id="c_fou">${x.fouOpts(cfou(c))}</select>`)}${x.fld('c_num', 'N° de bon / référence fournisseur', x.inp('c_num', c.num_fournisseur))}
         ${x.fld('c_prev', 'Livraison prévue', x.inp('c_prev', c.date_prevue, 'date'))}${x.fld('c_rem', 'Remarque', x.inp('c_rem', c.remarque))}</div></fieldset>
       <h3 style="margin-top:12px">Lignes</h3><table class="stack"><thead><tr><th>Article</th><th>Quantité</th><th>Reçu</th>${canMont() ? '<th>Prix HTVA</th><th>Total</th>' : ''}<th>Demandeur</th><th></th></tr></thead><tbody>
       ${Ls.map(d => `<tr><td><b>${esc(daLab(d))}</b><div class="mut">${esc(d.id)}${x.art(d.article_id)?.ref_fournisseur ? ' · réf. ' + esc(x.art(d.article_id).ref_fournisseur) : ''}</div></td><td>${x.fq(d.qte)}</td><td>${x.fq(d.qte_recue || 0)}</td>${canMont() ? `<td>${daPrix(d) == null ? '—' : x.eur(daPrix(d))}</td><td>${daTot(d) == null ? '—' : x.eur(daTot(d))}</td>` : ''}<td>${esc(d.demandeur || '')}</td><td>${ed && c.etat === 'Brouillon' ? `<button class="btn sec s" data-c3="rm" data-id="${esc(d.id)}">Retirer</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="mut">Aucune ligne.</td></tr>'}</tbody></table>
       ${canMont() ? `<p>Total : <b>${x.eur(tot)} HTVA</b> · ${x.eur(Math.round(Ls.reduce((s, d) => s + (daTot(d) || 0) * (1 + ((x.art(d.article_id)?.tva ?? 21) / 100)), 0) * 100) / 100)} TVAC</p>` : ''}
       ${ed && c.etat === 'Brouillon' && avail.length ? `<div class="row" style="gap:8px;flex-wrap:wrap"><select id="c_add"><option value="">Ajouter une demande validée…</option>${x.opt(avail.map(d => [d.id, daLab(d) + ' · ' + x.fq(d.qte) + (daFou(d) && daFou(d) === cfou(c) ? ' · même fournisseur' : '')]))}</select><button class="btn sec s" data-c3="add">Ajouter</button></div>` : ''}
-      <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn sec" data-c3="x">Fermer</button><button class="btn sec" data-c3="pdf">Bon de commande (PDF)</button><span class="sp"></span>
-        ${ed && c.etat === 'Brouillon' ? '<button class="btn sec" data-c3="save">Enregistrer</button>' + (lv('o_achat') >= 3 || adm() ? '<button class="btn sec" data-c3="del" style="color:var(--bad)">Supprimer</button>' : '') + `<button class="btn" data-c3="send" ${Ls.length ? '' : 'disabled'}>Passer en commandé</button>` : ''}
-        ${ed && ['Envoyée', 'Reçue partiellement'].includes(c.etat) ? '<button class="btn sec" data-c3="save">Enregistrer</button><button class="btn sec" data-c3="ann" style="color:var(--bad)">Annuler</button><button class="btn" data-c3="rec">Réceptionner</button>' : ''}</div><div id="c_w"></div>`, true);
+      <h3 style="margin-top:12px">Suivi de la commande</h3>${cmdSuivi(c)}
+      <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn sec" data-c3="x">Fermer</button><button class="btn sec" data-c3="pdf">Bon de commande (PDF)</button>${J() && ed ? '<button class="btn sec" data-c3="com">💬 Commentaire</button>' : ''}<span class="sp"></span>
+        ${ed && c.etat === 'Brouillon' ? '<button class="btn sec" data-c3="save">Enregistrer</button>' + (lv('o_achat') >= 3 || adm() ? '<button class="btn sec" data-c3="del" style="color:var(--bad)">Supprimer</button>' : '') + '<button class="btn sec" data-c3="refC" style="color:var(--bad)">Refuser</button>' + `<button class="btn" data-c3="send" ${Ls.length ? '' : 'disabled'}>📨 Commande réalisée</button>` : ''}
+        ${ed && ['Envoyée', 'Reçue partiellement'].includes(c.etat) ? '<button class="btn sec" data-c3="save">Enregistrer</button><button class="btn sec" data-c3="ann" style="color:var(--bad)">Annuler</button>' + (c.etat === 'Envoyée' ? '<button class="btn sec" data-c3="refC" style="color:var(--bad)">Refusée</button>' : '') + '<button class="btn" data-c3="rec">📦 Livrée : réceptionner</button>' : ''}</div><div id="c_w"></div>`, true);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-c3]'); if (!b) return; const k = b.dataset.c3, now = x.nowTs();
       const save = () => { if (!$('#c_fou') || $('#c_fou').disabled) return; setCfou(c, x.val('c_fou')); c.num_fournisseur = x.val('c_num'); c.date_prevue = x.val('c_prev'); c.remarque = x.val('c_rem'); c.modif = now; };
       if (k === 'x') return back();
@@ -141,8 +197,20 @@ window.OUT3 = (() => {
       if (k === 'add') { const d = D().DA.find(o => o.id === x.val('c_add')); if (d) { d.commande_id = c.id; d.modif = now; } save(); return cmdSheet(c); }
       if (k === 'save') { save(); toast('Commande enregistrée'); x.close(); return rer(); }
       if (k === 'del') { if (!window.confirm('Supprimer cette commande (brouillon) ? Les demandes redeviennent « Validée ».')) return; Ls.forEach(d => { d.commande_id = null; d.modif = now; }); D().CMD.splice(D().CMD.indexOf(c), 1); toast('Commande supprimée'); x.close(); return rer(); }
-      if (k === 'send') { save(); if (!cfou(c)) return void ($('#c_w').innerHTML = '<div class="alert bad">Choisissez le fournisseur.</div>'); c.etat = 'Envoyée'; c.date_cmd = iso(TODAY); if (!c.date_prevue && x.fou(cfou(c))?.delai_jours) c.date_prevue = dAdd(+x.fou(cfou(c)).delai_jours); Ls.forEach(d => { if (d.etat === 'Validée') d.etat = 'Commandée'; d.modif = now; }); C.log('Outillage', 'Commande ' + c.id + ' passée'); toast('Commande passée : ' + c.id); return cmdSheet(c); }
-      if (k === 'ann') { if (!window.confirm('Annuler cette commande ? Les demandes non reçues redeviennent « Validée ».')) return; c.etat = 'Annulée'; c.modif = now; Ls.forEach(d => { if (!d.qte_recue) { d.etat = 'Validée'; d.commande_id = null; } d.modif = now; }); toast('Commande annulée'); x.close(); return rer(); }
+      if (k === 'com') return stepForm({ title: 'Commentaire · ' + c.id, req: true, ok: 'Ajouter' }, com => { jr(c, 'Commentaire', com); c.modif = x.nowTs(); toast('Commentaire ajouté'); rer(); cmdSheet(c); }, () => cmdSheet(c));
+      if (k === 'send') { save(); if (!cfou(c)) return void ($('#c_w').innerHTML = '<div class="alert bad">Choisissez le fournisseur.</div>');
+        return stepForm({ title: 'Commande réalisée · ' + c.id, desc: `La commande est passée chez ${esc(x.fou(cfou(c))?.nom || '')} (${Ls.length} ligne${Ls.length > 1 ? 's' : ''}). Les personnes qui ont demandé sont prévenues.`, ph: 'ex. commandé sur le webshop, n° de confirmation…', ok: 'Commande réalisée',
+          extra: x.fld('sf_num', 'N° de bon / confirmation fournisseur', x.inp('sf_num', c.num_fournisseur)) + x.fld('sf_prev', 'Livraison prévue', x.inp('sf_prev', c.date_prevue || (x.fou(cfou(c))?.delai_jours ? dAdd(+x.fou(cfou(c)).delai_jours) : ''), 'date')) },
+          com => { const t = x.nowTs(); c.num_fournisseur = x.val('sf_num') || c.num_fournisseur; c.date_prevue = x.val('sf_prev') || c.date_prevue; c.etat = 'Envoyée'; c.date_cmd = iso(TODAY); c.modif = t; jr(c, 'Commande réalisée', com, c.num_fournisseur ? { n: c.num_fournisseur } : null);
+            Ls.forEach(d => { if (d.etat === 'Validée') d.etat = 'Commandée'; d.modif = t; jr(d, 'Commandée (' + c.id + ')', [c.num_fournisseur ? 'bon ' + c.num_fournisseur : '', c.date_prevue ? 'livraison prévue le ' + fr(c.date_prevue) : '', com].filter(Boolean).join(' · '));
+              if (window.NTF && d.demandeur && d.demandeur !== x.meName()) NTF.send(d.demandeur, { type: 'Demande d\'achat', titre: 'Commandé : ' + daLab(d) + ' × ' + x.fq(d.qte), texte: c.id + (c.date_prevue ? ' · livraison prévue le ' + fr(c.date_prevue) : ''), lien: 'da:' + d.id }); });
+            C.log('Outillage', 'Commande ' + c.id + ' passée'); toast('Commande réalisée : ' + c.id); rer(); cmdSheet(c); }, () => cmdSheet(c)); }
+      if (k === 'ann') return stepForm({ title: 'Annuler la commande · ' + c.id, desc: 'Les demandes non reçues redeviennent « Validée » (elles pourront être recommandées).', ok: 'Annuler la commande', danger: 1 },
+        com => { const t = x.nowTs(); c.etat = 'Annulée'; c.modif = t; jr(c, 'Annulée', com); Ls.forEach(d => { if (!d.qte_recue) { d.etat = 'Validée'; d.commande_id = null; jr(d, 'Commande ' + c.id + ' annulée : redevient « Validée »', com); } d.modif = t; }); toast('Commande annulée'); x.close(); rer(); }, () => cmdSheet(c));
+      if (k === 'refC') return stepForm({ title: 'Commande refusée · ' + c.id, desc: 'Refus du service achat ou du fournisseur (rupture, article arrêté…). Les demandes non reçues passent en « Refusée » et les personnes qui ont demandé sont prévenues.', req: true, label: 'Motif *', ok: 'Commande refusée', danger: 1 },
+        com => { const t = x.nowTs(); c.etat = 'Refusée'; c.modif = t; jr(c, 'Refusée', com); Ls.forEach(d => { if (!d.qte_recue && !['Annulée', 'Refusée'].includes(d.etat)) { d.etat = 'Refusée'; d.remarque = [d.remarque, 'Commande refusée : ' + com].filter(Boolean).join(' · '); jr(d, 'Refusée (commande ' + c.id + ')', com); d.modif = t;
+          if (window.NTF && d.demandeur && d.demandeur !== x.meName()) NTF.send(d.demandeur, { type: 'Demande d\'achat', titre: 'Commande refusée : ' + daLab(d), texte: c.id + ' · ' + com, lien: 'da:' + d.id }); } });
+          C.log('Outillage', 'Commande ' + c.id + ' refusée : ' + com); toast('Commande refusée'); x.close(); rer(); }, () => cmdSheet(c));
       if (k === 'rec') { save(); return receive(c); }
     };
   }
@@ -150,22 +218,27 @@ window.OUT3 = (() => {
     const x = X(), Ls = cmdLines(c).filter(d => (d.qte_recue || 0) < d.qte && !['Annulée', 'Refusée'].includes(d.etat));
     x.sheet(`<h2>Réception · ${esc(c.id)}</h2><p class="mut">Indiquez ce qui est arrivé. Un consommable devient une entrée de stock au prix de la commande ; un outil suivi à l'unité devient du matériel numéroté (un n° OT-… par pièce). La réception peut être partielle (ex. 50 reçus sur 96).</p>
       <table class="stack"><thead><tr><th>Article</th><th>Reste</th><th>Reçu maintenant</th><th>Lieu</th>${canMont() ? '<th>Prix HTVA réel</th>' : ''}</tr></thead><tbody>
-      ${Ls.map(d => { const a = x.art(d.article_id); return `<tr><td><b>${esc(daLab(d))}</b><div class="mut">${a ? (a.suivi === 'unite' ? 'matériel numéroté' : 'entrée de stock') : 'hors catalogue : aucun stock créé'}</div></td><td>${x.fq(d.qte - (d.qte_recue || 0))}</td>
+      ${Ls.map(d => { const a = x.art(d.article_id); return `<tr><td><b>${esc(daLab(d))}</b><div class="mut">${a ? (a.suivi === 'unite' ? 'matériel numéroté' : 'entrée de stock') : x.canEdit() ? 'hors catalogue : l\'article est créé au catalogue puis entré en stock' : 'hors catalogue : aucun stock créé (droit Catalogue nécessaire)'}</div></td><td>${x.fq(d.qte - (d.qte_recue || 0))}</td>
         <td><input data-rq="${esc(d.id)}" type="number" inputmode="decimal" min="0" step="any" value="${d.qte - (d.qte_recue || 0)}" style="max-width:110px"></td><td><select data-rl="${esc(d.id)}">${x.opt(D().LST.filter(l => l.actif !== false).map(l => [l.id, l.nom]), d.lieu_id || x.OP().lieuDefaut, true)}</select></td>
         ${canMont() ? `<td><input data-rp="${esc(d.id)}" type="number" inputmode="decimal" min="0" step="any" value="${daPrix(d) ?? ''}" style="max-width:110px"></td>` : ''}</tr>`; }).join('')}</tbody></table>
-      <div class="f2" style="margin-top:8px">${X().fld('r_gar', 'Fin de garantie du matériel reçu (facultatif)', X().inp('r_gar', '', 'date'))}</div><div id="r_w"></div>
+      <div class="f2" style="margin-top:8px">${X().fld('r_gar', 'Fin de garantie du matériel reçu (facultatif)', X().inp('r_gar', '', 'date'))}${X().fld('r_com', 'Commentaire de livraison (facultatif)', '<textarea id="r_com" rows="2" placeholder="ex. bon de livraison n°…, colis abîmé, reste en rupture…"></textarea>', true)}</div>
+      <p class="mut">Tout ce qui est reçu entre d'office en stock. La personne qui a demandé est prévenue : elle vient le retirer (scan de l'étiquette ou bouton « Retirer du stock » sur sa demande).</p><div id="r_w"></div>
       <div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" data-r3="x">Annuler</button><span class="sp"></span><button class="btn" data-r3="ok">Enregistrer la réception</button></div>`, true);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-r3]'); if (!b) return; if (b.dataset.r3 === 'x') return cmdSheet(c);
-      let n = 0, ne = 0; const gar = x.val('r_gar');
+      let n = 0, ne = 0; const gar = x.val('r_gar'), com = ($('#r_com') || {}).value || '', recap = [];
       for (const d of Ls) { const q = +(document.querySelector(`[data-rq="${d.id}"]`).value || '').replace(',', '.') || 0; if (q <= 0) continue;
-        const l = document.querySelector(`[data-rl="${d.id}"]`).value || null, pi = document.querySelector(`[data-rp="${d.id}"]`), p = pi && pi.value !== '' ? +pi.value.replace(',', '.') : daPrix(d), a = x.art(d.article_id);
+        const l = document.querySelector(`[data-rl="${d.id}"]`).value || null, pi = document.querySelector(`[data-rp="${d.id}"]`), p = pi && pi.value !== '' ? +pi.value.replace(',', '.') : daPrix(d);
+        let a = x.art(d.article_id);
+        if (!a && d.designation && x.canEdit()) { if (!l) return void ($('#r_w').innerHTML = '<div class="alert bad">Choisissez le lieu de chaque article reçu.</div>'); a = { id: x.nextId(D().ART, 'ART-', 6), type: 'Consommable', suivi: 'quantite', fr: d.designation, unite: 'pc', tva: 21, prix_htva: p, archive: false, ancienne_ref: null, remarque: 'Créé à la réception de ' + c.id, cree: x.nowTs(), modif: x.nowTs() }; x.setAfou(a, cfou(c)); if (x.V28() && x.nextNumero) { const nb = x.nextNumero(a); if (nb) a.numero = nb; } D().ART.unshift(a); d.article_id = a.id; }
         if (a && a.suivi === 'quantite') { if (!l) return void ($('#r_w').innerHTML = '<div class="alert bad">Choisissez le lieu de chaque article reçu.</div>'); x.addMvt({ article_id: a.id, lieu_id: l, type: 'Entrée achat', qte: q, prix_htva: p, tva: a.tva, origine: 'Neuf', lien: c.id + (c.num_fournisseur ? ' · ' + c.num_fournisseur : '') }); }
-        else if (a) { for (let k = 0; k < Math.min(50, Math.round(q)); k++) { D().EXE.unshift({ id: x.nextId(D().EXE, 'OT-', 6), article_id: a.id, num_serie: null, lieu_id: l, usage: 'Individuel', etat: 'Bon', origine: 'Neuf', date_entree: iso(TODAY), date_sortie: null, motif_sortie: null, prix_achat_htva: p, tva: a.tva, fin_garantie: gar, dernier_etal: null, dernier_vca: null, ancienne_affectation: null, remarque: 'Reçu par ' + c.id, cree: x.nowTs(), modif: x.nowTs() }); ne++; } x.mirror(a); }
+        else if (a) { for (let k = 0; k < Math.min(50, Math.round(q)); k++) { D().EXE.unshift({ id: x.nextId(D().EXE, 'OT-', 6), article_id: a.id, num_serie: null, lieu_id: l, usage: 'Individuel', etat: 'Bon', origine: 'Neuf', date_entree: iso(TODAY), date_sortie: null, motif_sortie: null, prix_achat_htva: p, tva: a.tva, fin_garantie: gar, dernier_etal: null, dernier_vca: null, ancienne_affectation: null, remarque: 'Reçu par ' + c.id + ' · ' + d.id, cree: x.nowTs(), modif: x.nowTs() }); ne++; } x.mirror(a); }
         if (p != null && canMont()) d.prix_htva = p;
-        d.qte_recue = X().r3((d.qte_recue || 0) + q); d.etat = d.qte_recue >= d.qte ? 'Reçue' : 'Reçue partiellement'; d.modif = x.nowTs(); n++; if (window.NTF && d.demandeur && d.demandeur !== x.meName()) NTF.send(d.demandeur, { type: 'Demande d\'achat', titre: (d.etat === 'Reçue' ? 'Reçu : ' : 'Reçu en partie : ') + daLab(d), texte: x.fq(q) + ' reçu(s) · ' + c.id, lien: 'da:' + d.id }); }
+        d.qte_recue = X().r3((d.qte_recue || 0) + q); d.etat = d.qte_recue >= d.qte ? 'Reçue' : 'Reçue partiellement'; d.modif = x.nowTs(); n++;
+        const ln = x.lieu(l)?.nom || ''; recap.push(x.fq(q) + ' × ' + daLab(d)); jr(d, d.etat === 'Reçue' ? 'Livrée' : 'Livrée en partie', [ln ? 'en stock : ' + ln : '', com].filter(Boolean).join(' · '), { q });
+        if (window.NTF && d.demandeur && d.demandeur !== x.meName()) NTF.send(d.demandeur, { type: 'Demande d\'achat', titre: (d.etat === 'Reçue' ? 'Arrivé, à retirer : ' : 'Arrivé en partie, à retirer : ') + daLab(d), texte: x.fq(q) + ' en stock' + (ln ? ' (' + ln + ')' : '') + ' · venez le retirer : scannez l\'étiquette ou ouvrez la demande › Retirer du stock · ' + c.id, lien: 'da:' + d.id }); }
       if (!n) return void ($('#r_w').innerHTML = '<div class="alert bad">Aucune quantité reçue.</div>');
       const all = cmdLines(c).filter(d => !['Annulée', 'Refusée'].includes(d.etat));
-      c.etat = all.every(d => d.etat === 'Reçue') ? 'Reçue' : 'Reçue partiellement'; c.modif = x.nowTs();
+      c.etat = all.every(d => d.etat === 'Reçue') ? 'Reçue' : 'Reçue partiellement'; c.modif = x.nowTs(); jr(c, c.etat === 'Reçue' ? 'Livrée' : 'Livrée en partie', com, { lignes: recap.join(' · ') });
       C.log('Outillage', `Réception ${c.id} : ${n} ligne(s)${ne ? ', ' + ne + ' matériel(s) créé(s)' : ''}`);
       toast(`Réception enregistrée${ne ? ' · ' + ne + ' matériel(s) numéroté(s) créé(s)' : ''}`); cmdSheet(c); rer(); };
   }
@@ -193,9 +266,9 @@ window.OUT3 = (() => {
     if (!on()) return '<div class="card"><div class="alert w">Exécutez le script SQL « 27_outillage_achats_controles.sql » dans Supabase pour activer les demandes d\'achat et les commandes.</div></div>';
     const x = X(), q = st.daQ.toLowerCase();
     const das = D().DA.filter(d => (st.daF === 'ouvertes' ? OPEN.includes(d.etat) : st.daF === 'mes' ? d.demandeur === x.meName() : st.daF === 'avalider' ? d.etat === 'Demandée' : st.daF === 'tous' ? true : d.etat === st.daF) && (!q || [d.id, daLab(d), d.demandeur, d.responsable, d.lien, d.origine].join(' ').toLowerCase().includes(q)));
-    const cmds = D().CMD.filter(c => st.cmdF === 'ouvertes' ? !['Reçue', 'Annulée'].includes(c.etat) : true);
+    const cmds = D().CMD.filter(c => st.cmdF === 'ouvertes' ? !['Reçue', 'Annulée', 'Refusée'].includes(c.etat) : true);
     const nV = D().DA.filter(d => d.etat === 'Demandée').length, nC = D().DA.filter(d => d.etat === 'Validée' && !d.commande_id).length, nR = D().CMD.filter(c => ['Envoyée', 'Reçue partiellement'].includes(c.etat)).length, late = D().CMD.filter(c => ['Envoyée', 'Reçue partiellement'].includes(c.etat) && c.date_prevue && dl(c.date_prevue) < 0).length;
-    const badge = e => `<span class="tag ${e === 'Demandée' ? 's-att' : e === 'Validée' ? 's-afaire' : e === 'Commandée' || e === 'Envoyée' ? 's-plan' : e.startsWith('Reçue') ? 's-real' : 's-retard'}">${esc(e)}</span>`;
+    const badge = e => `<span class="tag ${e === 'Demandée' ? 's-att' : e === 'Validée' ? 's-afaire' : e === 'Commandée' || e === 'Envoyée' ? 's-plan' : e.startsWith('Reçue') ? 's-real' : 's-retard'}">${esc(e === 'Envoyée' ? 'Commandée' : e === 'Reçue' ? 'Livrée' : e === 'Reçue partiellement' ? 'Livrée en partie' : e)}</span>`;
     return `<div class="grid"><div class="kpi"><b style="color:${nV ? 'var(--org)' : 'inherit'}">${nV}</b><span>demandes à valider</span></div><div class="kpi"><b>${nC}</b><span>validées à commander</span></div><div class="kpi"><b>${nR}</b><span>commandes en attente de livraison</span></div><div class="kpi"><b style="color:${late ? 'var(--bad)' : 'inherit'}">${late}</b><span>livraisons en retard</span></div></div>
       <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>Achats</h2><span class="sp"></span>${canDem() && window.OUTV ? '<button class="btn sec" data-o7="pk">🛒 Panier (plusieurs articles)</button>' : ''}${canDem() ? '<button class="btn" data-o3="daNew">+ Demande d\'achat</button>' : ''}</div>
       <div class="tabs" style="margin-top:8px"><button data-o3="dsv" data-k="da" class="${st.dsv === 'da' ? 'on' : ''}">Demandes</button><button data-o3="dsv" data-k="cmd" class="${st.dsv === 'cmd' ? 'on' : ''}">Commandes</button></div></div>
@@ -547,6 +620,6 @@ window.OUT3 = (() => {
     };
     A[k] && A[k]();
   }
-  function newDa(o) { const x = X(), d = { id: 'DA-' + iso(TODAY).slice(2).replace(/-/g, '') + '-' + t36(), cree: x.nowTs(), etat: 'Demandée', demandeur: x.meName(), qte_recue: 0, commande_id: null, ...o, modif: x.nowTs() }; D().DA.unshift(d); C.log('Outillage', 'Demande d\'achat ' + d.id + ' : ' + x.fq(d.qte) + ' × ' + daLab(d)); if (window.NTF && d.responsable && d.responsable !== x.meName()) NTF.send(d.responsable, { type: 'Demande d\'achat', titre: 'À valider : ' + daLab(d) + ' × ' + x.fq(d.qte), texte: d.id + ' · demandé par ' + x.meName(), lien: 'da:' + d.id }); return d; }
-  return { newDa, canDem: () => canDem(), canMont: () => canMont(), openDa: id => { const d = D().DA.find(o => o.id === id); if (d) daSheet(d); }, canValidate: () => canValid(), init, on, tabDash, tabCommandes, viewBesoin, regAchats, exeExtra, resBadge, departSheet, daForm, bind, click, _collect: collect, _besoin: besoin };
+  function newDa(o) { const x = X(), d = { id: 'DA-' + iso(TODAY).slice(2).replace(/-/g, '') + '-' + t36(), cree: x.nowTs(), etat: 'Demandée', demandeur: x.meName(), qte_recue: 0, commande_id: null, ...o, modif: x.nowTs() }; jr(d, 'Demandée', o.remarque); D().DA.unshift(d); C.log('Outillage', 'Demande d\'achat ' + d.id + ' : ' + x.fq(d.qte) + ' × ' + daLab(d)); if (window.NTF && d.responsable && d.responsable !== x.meName()) NTF.send(d.responsable, { type: 'Demande d\'achat', titre: 'À valider : ' + daLab(d) + ' × ' + x.fq(d.qte), texte: d.id + ' · demandé par ' + x.meName(), lien: 'da:' + d.id }); return d; }
+  return { toRetire, retrait, newDa, canDem: () => canDem(), canMont: () => canMont(), openDa: id => { const d = D().DA.find(o => o.id === id); if (d) daSheet(d); }, canValidate: () => canValid(), init, on, tabDash, tabCommandes, viewBesoin, regAchats, exeExtra, resBadge, departSheet, daForm, bind, click, _collect: collect, _besoin: besoin };
 })();

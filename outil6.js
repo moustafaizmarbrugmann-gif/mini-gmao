@@ -89,6 +89,14 @@ window.OUTS = (() => {
     if (back) back(`${ET[t]} Déplacé vers ${ETLAB[t].toLowerCase()} : ${lib} (avant : ${m.de_lib})`); else x.exeForm(e);
   }
 
+  /* remise directe à un technicien (retrait d'une demande d'achat) */
+  function assignTech(e, name, rem) {
+    const x = X(), a = x.art(e.article_id) || {}, cur = empOf(e);
+    if (cur.aff && cur.aff.tech !== name) OUT.closeAff(cur.aff);
+    if (!(cur.aff && cur.aff.tech === name) && a.ancienne_ref && window.OUT && OUT.newAff) { const c = O().CAT.find(k => k.ref === a.ancienne_ref) || {}; const af = OUT.newAff({ tech: name, ref: a.ancienne_ref, fr: c.fr || a.fr, nl: c.nl || a.nl || '', met: c.fam || a.famille || '', in: today(), rem: 'Matériel ' + e.id }); e.ancienne_affectation = af.id; }
+    x.addMvt({ article_id: e.article_id, exemplaire_id: e.id, type: 'Déplacement', qte: 0, lieu_id: null, origine: 'Matériel', lien: e.id, de_lib: ETLAB[cur.type] + (cur.lib ? ' : ' + cur.lib : ''), vers_type: 'Technicien', vers_lib: name, personne: name, remarque: rem || null });
+    e.emp_type = 'Technicien'; e.emp_id = pid(name); e.emp_lib = name; e.modif = x.nowTs();
+  }
   /* ================= parcours d'un matériel ================= */
   function parcours(e) {
     const x = X(), a = x.art(e.article_id) || {}, E = [];
@@ -207,5 +215,5 @@ window.OUTS = (() => {
   }, true);
   document.addEventListener('change', ev => { if (ev.target.id === 'o6epip' && window.OUT) { S.epiP = ev.target.value; OUT.render(); } });
 
-  return { init, on, empOf, empTxt, empCell, ET, ETLAB, moveForm, parcours, exeBlock, epiCard, epiForm, banner, todo, epcDone, epiP: () => S.epiP, setBack: f => { S.back = f; } };
+  return { init, on, assignTech, empOf, empTxt, empCell, ET, ETLAB, moveForm, parcours, exeBlock, epiCard, epiForm, banner, todo, epcDone, epiP: () => S.epiP, setBack: f => { S.back = f; } };
 })();

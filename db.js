@@ -172,9 +172,9 @@ window.DB = (() => {
       sol: (raw.conges_soldes || []).map(r => ({ id: r.id, pid: r.personne_id, an: +r.annee, type: r.type, droit: +r.droit || 0, report: +r.report || 0, aj: +r.ajustement || 0, note: r.note || '' })) };
     /* B3.46 : outillage v2 (socle) — objets gardés avec les noms de colonnes de la base */
     const d10 = v => v ? String(v).slice(0, 10) : null, n0 = v => v == null ? null : +v;
-    const V28 = (raw.out_version || []).some(r => r.cle === 'schema' && +r.valeur >= 28), V29 = (raw.out_version || []).some(r => r.cle === 'schema' && +r.valeur >= 29), V30 = (raw.out_version || []).some(r => r.cle === 'schema' && +r.valeur >= 30);
+    const V28 = (raw.out_version || []).some(r => r.cle === 'schema' && +r.valeur >= 28), V29 = (raw.out_version || []).some(r => r.cle === 'schema' && +r.valeur >= 29), V30 = (raw.out_version || []).some(r => r.cle === 'schema' && +r.valeur >= 30), V31 = (raw.out_version || []).some(r => r.cle === 'schema' && +r.valeur >= 31);
     const NTF = { ready: V29, L: (raw.notifications || []).map(r => ({ ...r })) };
-    const OUT2 = { v28: V28, v30: V30, ready: !raw._noOut2, stock: !raw._noOut2 && !raw._noStk, achat: !raw._noOut2 && !raw._noStk && !raw._noAch,
+    const OUT2 = { v28: V28, v30: V30, v31: V31, ready: !raw._noOut2, stock: !raw._noOut2 && !raw._noStk, achat: !raw._noOut2 && !raw._noStk && !raw._noAch,
       DA: (raw.out_demandes || []).map(r => ({ ...r, qte: +r.qte, qte_recue: +r.qte_recue || 0, prix_htva: n0(r.prix_htva) })),
       CMD: (raw.out_commandes || []).map(r => ({ ...r, date_cmd: d10(r.date_cmd), date_prevue: d10(r.date_prevue) })),
       CTL: (raw.out_controles || []).map(r => ({ ...r, date_ctrl: d10(r.date_ctrl) })),

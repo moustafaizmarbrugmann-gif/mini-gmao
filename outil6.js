@@ -9,7 +9,7 @@ window.OUTS = (() => {
   const X = () => OUT2._x();
   const on = () => !!(window.OUT2 && OUT2.ready() && X().D.v30);
   const O = () => (window.OUT ? OUT._dump() : { AFF: [], EMP: [], EPID: [], EPC: [], CAT: [] });
-  const lv = k => (C && C.lv ? C.lv(k) : 0);
+  const lv = k => (C && C.lv ? C.lv(k) : 0), can = k => !!(C && C.can && C.can(k));
   const today = () => iso(TODAY);
   const dl = d => Math.round((new Date(d + 'T00:00') - new Date(today() + 'T00:00')) / 864e5);
   const addMonths = (d, m) => { if (!d || !m) return null; const x = new Date(d + 'T12:00'); x.setMonth(x.getMonth() + +m); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -113,7 +113,7 @@ window.OUTS = (() => {
   }
   /* bloc en tête de la fiche d'un matériel */
   function exeBlock(e) {
-    if (!on()) return ''; const x = X(), p = empOf(e), ed = lv('o_cat') >= 2 || lv('o_tech') >= 2;
+    if (!on()) return ''; const x = X(), p = empOf(e), ed = can('stock.cat.deplacer') || lv('o_tech') >= 2;
     return `<div class="o6top"><div class="o6ph">${window.PHO ? PHO.block('exe', e, e.id) : ''}</div><div style="flex:1;min-width:200px">
       <div class="mut">Où est-il ?</div><div style="font-size:20px;font-weight:700;margin:2px 0">${ET[p.type]} ${p.type === 'Inconnu' ? 'Emplacement inconnu' : esc(p.lib || ETLAB[p.type])}</div><div class="mut">${esc(ETLAB[p.type])}${p.since ? ' · depuis le ' + fr(p.since) : ''}</div>
       <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${ed && !['Sorti', 'Prêt'].includes(p.type) ? `<button class="btn s" type="button" data-o6="mv" data-id="${esc(e.id)}">📍 Déplacer</button>` : ''}</div>
@@ -126,7 +126,7 @@ window.OUTS = (() => {
   const epiName = d => { const a = d.article_id ? X().art(d.article_id) : X().D.ART.find(z => z.ancienne_ref && z.ancienne_ref === d.ref); if (a) return a.fr; const c = O().CAT.find(k => k.ref === d.ref); return c ? c.fr : (d.ref || 'EPI'); };
   function epiCard(who, withPicker) {
     if (!on() || lv('o_epi') < 1) return '';
-    const L = O().EPID.filter(d => d.qui === who).sort((p, q) => String(q.remis || '').localeCompare(String(p.remis || ''))), ed = lv('o_epi') >= 2;
+    const L = O().EPID.filter(d => d.qui === who).sort((p, q) => String(q.remis || '').localeCompare(String(p.remis || ''))), ed = can('stock.epi.remettre');
     return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><h2>EPI · ${esc(who || '—')}</h2><span class="sp"></span>${ed && who ? `<button class="btn" type="button" data-o6="epi" data-who="${esc(who)}">+ Remettre un EPI</button>` : ''}</div>
       ${withPicker ? `<div class="f2">${X().fld('o6epip', 'Personne', `<select id="o6epip">${X().opt(people(), who)}</select>`)}</div>` : ''}
       <p class="mut">La remise sort l'EPI du stock (avec la taille) et crée la dotation nominative. Le renouvellement = date de remise + durée de vie de l'article.</p>
@@ -179,7 +179,7 @@ window.OUTS = (() => {
     return { epc: O().EPC.filter(e => !done.has(e.id)), epi: epiArts().filter(a => a.suivi !== 'quantite' && !X().exOf(a.id).length) };
   }
   function banner() {
-    const t = todo(); if (!t.epc.length && !t.epi.length) return ''; if (lv('o_cat') < 2 || lv('o_list') < 2) return '';
+    const t = todo(); if (!t.epc.length && !t.epi.length) return ''; if (!(can('stock.list.reprise') && lv('o_cat') >= 2)) return '';
     return `<div class="card"><div class="alert w"><b>Stock unique : reprise à faire (une seule fois).</b><ul style="margin:6px 0 0 18px">${t.epc.length ? `<li>${t.epc.length} EPC de l'ancien onglet « EPC » → articles « EPC » du catalogue (1 pièce = matériel numéroté avec son contrôle ; plusieurs pièces = stock en quantité dans son lieu).</li>` : ''}${t.epi.length ? `<li>${t.epi.length} article${t.epi.length > 1 ? 's' : ''} EPI passe${t.epi.length > 1 ? 'nt' : ''} en suivi « en quantité » (la taille est notée à chaque remise).</li>` : ''}</ul>Les anciennes données restent en place.</div><div class="row" style="margin-top:8px"><span class="sp"></span><button class="btn" data-o6="rep">Faire la reprise</button></div></div>`;
   }
   function doReprise() {

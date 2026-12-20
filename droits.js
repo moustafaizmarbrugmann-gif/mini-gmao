@@ -24,8 +24,8 @@ window.DR = (() => {
     { k: 'ronde', l: 'Rondes', parts: [P('rel', 'Relevés', 'ronde', V4, [['start', 'Démarrer', 2], ['take', 'Reprendre la ronde d\'un autre', 2], ['finish', 'Terminer', 2], ['fix', 'Corriger une ronde terminée', 3]], { lv: { s: 4 } }),
       P('hist', 'Historique', 'ronde', 'v', [['print', 'Imprimer', 1], ['blank', 'Fiches vierges', 1], ['export', 'Export Excel / CSV', 1]]),
       P('ana', 'Analyses', 'ronde', 'v', [['vue', 'Enregistrer une vue', 1], ['pub', 'Publier une vue partagée', 3]]), P('etat', 'État des rondes', 'ronde', 'v'), P('param', 'Paramétrage (champs, seuils, consignes)', 'param', V4)] },
-    { k: 'stock', l: 'Outillage', parts: [P('dash', 'Tableau de bord', 'o_dash', 'v'), P('tech', 'Par technicien', 'o_tech', V4), P('fiche', 'Fiches signées', 'o_fiche', V4), P('com', 'Outils communs', 'o_com', V4), P('emp', 'Emprunts', 'o_emp', V4),
-      P('cat', 'Catalogue (articles)', 'o_cat', V4, [['prix', 'Voir les prix et les fournisseurs', 1]]), P('exe', 'Matériel (chaque outil physique numéroté)', 'o_cat', V4), P('epi', 'EPI', 'o_epi', V4), P('epc', 'EPC', 'o_epc', V4), P('cons', 'Stock (consommables : entrées, sorties, transferts)', 'o_cons', V4, [['inv', 'Faire un inventaire', 2]]), P('achat', 'Achats (demandes d\'achat et commandes)', 'o_achat', V4, [['valider', 'Valider les demandes', 3], ['cmd', 'Commander et réceptionner', 2], ['montants', 'Voir les montants', 1]]), P('list', 'Réglages (listes, lieux de stockage, fournisseurs)', 'o_list', V4, [['xlx', 'Exporter vers Excel (correction en masse)', 1], ['xli', 'Importer depuis Excel (modifie les données en masse)', 3]])] },
+    { k: 'stock', l: 'Magasin', parts: [P('dash', 'Tableau de bord (alertes, fenêtre d\'action)', 'o_dash', 'v'), P('tech', 'Par technicien (attributions, fiche de remise, départ)', 'o_tech', V4), P('fiche', 'Fiches signées', 'o_fiche', V4), P('com', 'Outillage commun', 'o_com', V4), P('emp', 'Emprunts', 'o_emp', V4),
+      P('cat', 'Catalogue et matériel numéroté', 'o_cat', V4, [['prix', 'Voir les prix et les fournisseurs', 1], ['photo', 'Ajouter ou retirer des photos (articles, matériel)', 2], ['deplacer', 'Déplacer le matériel (lieu, véhicule, technicien, société, équipement)', 2], ['ctl', 'Saisir les contrôles, envoyer en étalonnage ou réparation, bloquer', 2]]), P('exe', 'Matériel numéroté (dans Stock)', 'o_cat', V4), P('epi', 'EPI (remise, dotations, renouvellement)', 'o_epi', V4, [['remettre', 'Remettre un EPI (sortie de stock + dotation)', 2]]), P('epc', 'EPC (ancien onglet, repris dans le Stock)', 'o_epc', V4), P('cons', 'Stock en quantité (entrées, sorties, transferts)', 'o_cons', V4, [['inv', 'Faire un inventaire', 2], ['retrait', 'Sortir du stock pour une demande d\'achat (retrait)', 2]]), P('achat', 'Achats (demandes d\'achat et commandes)', 'o_achat', V4, [['demander', 'Faire une demande d\'achat ou un panier', 1], ['valider', 'Valider les demandes (ligne hiérarchique)', 3], ['cmd', 'Commander (service achat)', 2], ['refuser', 'Refuser au nom du service achat', 2], ['reception', 'Réceptionner les livraisons (entrée en stock)', 2], ['montants', 'Voir les montants', 1]]), P('list', 'Réglages (listes, lieux, sociétés, références, logo, catalogues fournisseurs)', 'o_list', V4, [['xlx', 'Exporter vers Excel (correction en masse)', 1], ['xli', 'Importer depuis Excel (modifie les données en masse)', 3], ['fourn', 'Importer les listes de prix fournisseurs', 2], ['reprise', 'Faire les reprises uniques (EPC, EPI)', 3]])] },
     { k: 'st', l: 'Sous-traitance', parts: [P('soc', 'Sociétés et contacts', 'st', V4), P('k', 'Contrats', 'st', V4), P('prix', 'Prix et montants', 'st', 'vm', [], { min: 3 }), P('eq', 'Équipements', 'st', 'v'), P('int', 'Interventions et rapports', 'st', V4)] },
     { k: 'param', l: 'Paramètres', parts: [P('droits', 'Profils et droits', 'param', 'vm'), P('pers', 'Personnes', 'param', V4), P('comptes', 'Comptes de connexion', 'param', 'v', [['creer', 'Créer / réactiver', 3], ['mdp', 'Nouveau mot de passe', 3], ['desact', 'Désactiver', 3]], { lv: { v: 3 } }),
       P('equipes', 'Équipes', 'param', V4), P('arbo', 'Arborescences', 'param', V4), P('gen', 'Général', 'param', 'vm'), P('lmra', 'LMRA', 'param', V4), P('journal', 'Journal', 'param', 'v')] }
@@ -63,19 +63,33 @@ window.DR = (() => {
     const G = profG(u.role); for (const k of path) if (k in G) return G[k];
     return false;
   }
+  /* une action ajoutée après coup et jamais réglée dans un profil prend le niveau habituel de la partie (pas de perte d'accès) */
+  function decided(u, key, noPerson) {
+    const path = key.split('.').map((_, i, a) => a.slice(0, i + 1).join('.')).reverse();
+    if (!noPerson) { const G = persG(u); if (path.some(k => overOk(G[k]))) return true; }
+    const G = profG(u.role); return path.some(k => k in G);
+  }
   function canU(u, key, noPerson) {
     if (!u) return false; if (u.role === 'admin') return true;
     const n = key.split('.');
     if (n.length === 1) { const t = TAB[key]; return !!t && t.parts.some(p => canU(u, key + '.' + p.k, noPerson)); }
     if (n.length === 2) return res(u, key + '.v', noPerson);
     if (n[2] !== 'v' && !res(u, n[0] + '.' + n[1] + '.v', noPerson)) return false;
+    const p = PART[n[0] + '.' + n[1]];
+    if (p && !B[n[2]] && p.x.some(x => x[0] === n[2]) && !decided(u, key, noPerson)) return Math.max(0, ...(MODP[p.mod] || [p]).map(q => baseLvl(u, q.key, noPerson))) >= need(p, n[2]);
     return res(u, key, noPerson);
   }
   function partLvl(u, key, noPerson) {
     const p = PART[key]; if (!p) return 0; if (u.role === 'admin') return 3; if (!canU(u, key + '.v', noPerson)) return 0;
     if (p.min) return 3;
     const has = a => p.acts.includes(a) && canU(u, key + '.' + a, noPerson);
-    return has('s') ? 3 : has('a') || has('m') || p.x.some(x => canU(u, key + '.' + x[0], noPerson)) ? 2 : 1;
+    return has('s') ? 3 : has('a') || has('m') || p.x.some(x => (x[2] ?? 3) >= 2 && canU(u, key + '.' + x[0], noPerson)) ? 2 : 1;
+  }
+  /* niveau d'une partie d'après Voir / Ajouter / Modifier / Supprimer seulement (sert de valeur par défaut aux actions jamais réglées) */
+  function baseLvl(u, key, noPerson) {
+    const p = PART[key]; if (!p) return 0; if (u.role === 'admin') return 3; if (!res(u, key + '.v', noPerson)) return 0; if (p.min) return 3;
+    const has = a => p.acts.includes(a) && res(u, key + '.' + a, noPerson);
+    return has('s') ? 3 : has('a') || has('m') ? 2 : 1;
   }
   /* niveau 0-3 : clé de module (« ronde », « o_epi »…), d'onglet ou de partie (« ronde.hist ») */
   function lvlU(u, k, noPerson) {

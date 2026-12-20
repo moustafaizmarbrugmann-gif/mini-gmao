@@ -201,13 +201,13 @@ window.OUTX = (() => {
   const visGroups = () => { const S = defs(); return GROUPS.map(g => [g[0], g[1], g[2].filter(k => S.some(d => d.k === k && (!d.canView || d.canView())))]).filter(g => g[2].length); };
   const selKeys = () => { const V = visGroups(); if (!XS.g) XS.g = new Set(V.map(g => g[0])); return V.filter(g => XS.g.has(g[0])).flatMap(g => g[2]); };
   async function exportX(keys, prefix) {
-    if (!canX()) return toast('Export Excel non autorisé pour votre profil (Profils et droits › Outillage › Réglages › Exporter vers Excel)');
+    if (!canX()) return toast('Export Excel non autorisé pour votre profil (Profils et droits › Magasin › Réglages › Exporter vers Excel)');
     const w0 = $('#x_w'); if (w0) w0.textContent = 'Préparation du fichier…';
     let XL; try { XL = await loadX(); } catch (e) { return toast('Export impossible : ' + e.message); }
     keys = keys || selKeys(); if (!keys.length) return toast('Cochez au moins une partie à exporter');
     const ORD = GROUPS.flatMap(g => g[2]), S = defs().filter(d => keys.includes(d.k) && (!d.canView || d.canView())).sort((p, q) => ORD.indexOf(p.k) - ORD.indexOf(q.k)), wb = new XL.Workbook(); wb.creator = 'Mini GMAO'; wb.created = new Date();
     const rd = wb.addWorksheet('Lisez-moi');
-    [['Mini GMAO — export de l\'Outillage du ' + new Date().toLocaleString('fr-BE')], [''], ['Comment corriger en masse :'],
+    [['Mini GMAO — export du Magasin du ' + new Date().toLocaleString('fr-BE')], [''], ['Comment corriger en masse :'],
       ['1. Corrigez les cellules blanches. Les colonnes grises sont des informations (elles ne sont pas réimportées).'],
       ['2. Ne modifiez jamais la colonne « Réf » : c\'est elle qui relie chaque ligne à la base de données.'],
       ['3. Nouvelle ligne : laissez « Réf » vide et remplissez les colonnes.'], ['4. Une ligne supprimée dans Excel ne supprime rien. Pour retirer une ligne : Statut = Masqué (récupérable).'],
@@ -232,7 +232,7 @@ window.OUTX = (() => {
       /* copie cachée des valeurs exportées : à l'import, seules les cellules modifiées dans Excel sont appliquées */
       const og = wb.addWorksheet('_orig_' + def.k, { state: 'veryHidden' }); og.addRow(cols.map(c => c.h)); R.forEach(o => og.addRow(cols.map(c => { if (c.key) return String(def.keyOf(o)); const v = cell(def, c, o); return v == null ? '' : String(v); })));
     });
-    const buf = await wb.xlsx.writeBuffer(), blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name = (prefix || 'Outillage_export_') + new Date().toISOString().slice(0, 10) + (prefix ? '_' + new Date().toTimeString().slice(0, 5).replace(':', 'h') : '') + '.xlsx';
+    const buf = await wb.xlsx.writeBuffer(), blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name = (prefix || 'Magasin_export_') + new Date().toISOString().slice(0, 10) + (prefix ? '_' + new Date().toTimeString().slice(0, 5).replace(':', 'h') : '') + '.xlsx';
     try { if (matchMedia('(pointer:coarse)').matches && navigator.canShare) { const fl = new File([blob], name, { type: blob.type }); if (navigator.canShare({ files: [fl] })) { await navigator.share({ files: [fl], title: name }); return toast('Fichier Excel partagé : ' + name); } } } catch (e) { if (e && e.name === 'AbortError') return; }
     const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = name; document.body.appendChild(l); l.click(); setTimeout(() => { URL.revokeObjectURL(l.href); l.remove(); }, 4000);
     toast('Export Excel prêt : ' + name);
@@ -240,7 +240,7 @@ window.OUTX = (() => {
 
   let PLAN = null;
   async function importX(file) {
-    if (!canI()) return toast('Import Excel non autorisé pour votre profil (Profils et droits › Outillage › Réglages › Importer depuis Excel)');
+    if (!canI()) return toast('Import Excel non autorisé pour votre profil (Profils et droits › Magasin › Réglages › Importer depuis Excel)');
     let XL; try { XL = await loadX(); } catch (e) { return toast('Import impossible : ' + e.message); }
     const wb = new XL.Workbook(); try { await wb.xlsx.load(await file.arrayBuffer()); } catch (e) { return toast('Fichier illisible : ' + (e.message || e)); }
     const S = defs(), P = { sheets: [], file: file.name, createLists: false };
@@ -310,7 +310,7 @@ window.OUTX = (() => {
   async function applySafe() {
     const P = PLAN; if (!P) return;
     if (XS.bk) { const keys = P.sheets.filter(h => !h.denied && (h.changes.length || h.news.length || h.merges.length)).map(h => h.def.k); const w = $('#x_w'); if (w) w.innerHTML = '<p class="mut">Copie de sécurité en cours…</p>';
-      try { await exportX(keys, 'Outillage_copie_avant_import_'); } catch (e) { if (!window.confirm('La copie de sécurité a échoué (' + (e.message || e) + '). Appliquer quand même ?')) { const b = document.querySelector('[data-x5="ok"]'); if (b) b.disabled = false; return; } } }
+      try { await exportX(keys, 'Magasin_copie_avant_import_'); } catch (e) { if (!window.confirm('La copie de sécurité a échoué (' + (e.message || e) + '). Appliquer quand même ?')) { const b = document.querySelector('[data-x5="ok"]'); if (b) b.disabled = false; return; } } }
     apply();
   }
   function apply() {
@@ -345,12 +345,12 @@ window.OUTX = (() => {
   document.addEventListener('change', ev => { const g = ev.target.dataset && ev.target.dataset.xg; if (!g) return; selKeys(); if (ev.target.checked) XS.g.add(g); else XS.g.delete(g); });
   function regExcel() {
     const x = X(), V = visGroups(); selKeys();
-    if (!canX() && !canI()) return `<div class="card"><h3>Corriger en masse avec Excel</h3><div class="alert w">Votre profil n'a pas accès à l'export / import Excel. Droits : Paramètres › Profils et droits › Outillage › Réglages › « Exporter vers Excel » et « Importer depuis Excel ».</div></div>`;
+    if (!canX() && !canI()) return `<div class="card"><h3>Corriger en masse avec Excel</h3><div class="alert w">Votre profil n'a pas accès à l'export / import Excel. Droits : Paramètres › Profils et droits › Magasin › Réglages › « Exporter vers Excel » et « Importer depuis Excel ».</div></div>`;
     return `<div class="card"><h3>Corriger en masse avec Excel</h3><ol style="margin:4px 0 0 18px"><li><b>Choisir</b> les parties à exporter (une feuille Excel par partie).</li><li><b>Corriger</b> dans Excel les cellules blanches. Les colonnes grises sont des informations. Les colonnes à choix ont une liste déroulante.</li><li><b>Importer</b> le fichier corrigé : un aperçu montre chaque modification (avant → après), les nouvelles lignes, les fusions et les erreurs. Rien n'est appliqué sans votre confirmation, et une copie de sécurité est téléchargée juste avant.</li></ol>
       ${canX() ? `<h3 style="margin-top:14px">Parties à exporter</h3><div class="o7chk">${V.map(g => `<label class="row" style="min-height:44px;gap:8px"><input type="checkbox" data-xg="${g[0]}" ${XS.g.has(g[0]) ? 'checked' : ''} style="width:22px;height:22px"> <span><b>${esc(g[1])}</b> <span class="mut">· feuille${g[2].length > 1 ? 's' : ''} ${esc(defs().filter(d => g[2].includes(d.k)).map(d => d.name).join(', '))}</span></span></label>`).join('')}</div>` : ''}
       <ul class="mut" style="margin:8px 0 0 18px"><li>La colonne « Réf » relie chaque ligne à la base : ne la modifiez pas. Réf vide = nouvelle ligne.</li><li>Une ligne supprimée dans Excel ne supprime rien. Pour retirer une ligne : Statut = Masqué / Sorti (récupérable).</li><li>Doublon : écrivez la Réf à garder dans « Fusionner dans » sur la ligne en trop (Catalogue, Lieux, Sociétés).</li><li>Stock : « Stock compté » crée une correction d'inventaire (écart = compté − stock actuel).</li><li>Une cellule modifiée dans l'application depuis l'export n'est pas écrasée : elle est signalée comme conflit.</li><li>Chaque modification est inscrite dans l'historique : qui, quand, ancienne → nouvelle valeur.</li></ul>
       <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">${canX() ? '<button class="btn" data-o5="exp">📤 Exporter en Excel</button>' : ''}${canI() ? '<label class="btn sec" style="cursor:pointer">📥 Importer un fichier Excel<input type="file" id="o5imp" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none"></label>' : ''}</div>
-      ${canI() ? '' : '<p class="mut" style="margin-top:8px">Import réservé : droit « Importer depuis Excel » (Profils et droits › Outillage › Réglages).</p>'}
+      ${canI() ? '' : '<p class="mut" style="margin-top:8px">Import réservé : droit « Importer depuis Excel » (Profils et droits › Magasin › Réglages).</p>'}
       <div id="x_w" class="mut" style="margin-top:8px"></div></div>`;
   }
   function bind() { const f = $('#o5imp'); if (f) f.onchange = () => { const file = f.files[0]; f.value = ''; if (file) importX(file); }; const rb = document.querySelectorAll('[data-rb]'); /* rien à lier */ void rb; }

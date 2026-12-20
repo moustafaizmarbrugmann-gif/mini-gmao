@@ -8,12 +8,14 @@ window.OUT3 = (() => {
   const st = { dsv: 'da', daF: 'ouvertes', daQ: '', cmdF: 'ouvertes', exp: {}, items: [], back: null };
   const on = () => !!(window.OUT2 && OUT2.ready() && D().achat);
   const lv = k => C.lvl(k), adm = () => C.isAdmin();
-  const canDem = () => lv('o_achat') >= 1 || lv('o_cons') >= 1 || lv('o_cat') >= 1 || lv('int') >= 2 || lv('ronde') >= 2;
+  const canDem = () => adm() || C.can('stock.achat.demander') || lv('o_cons') >= 1 || lv('o_cat') >= 1 || lv('int') >= 2 || lv('ronde') >= 2;
   const canAch = () => lv('o_achat') >= 2 || lv('o_cons') >= 2;
   const canValid = () => adm() || C.can('stock.achat.valider') || lv('o_achat') >= 3;
   const canCmd = () => adm() || C.can('stock.achat.cmd') || lv('o_achat') >= 2 || lv('o_cons') >= 3;
   const canMont = () => X().canPrix() || C.can('stock.achat.montants');
-  const canCtl = () => lv('o_cat') >= 2;
+  const canRec = () => adm() || C.can('stock.achat.reception') || (lv('o_achat') === 0 && lv('o_cons') >= 3);
+  const canRefA = () => adm() || C.can('stock.achat.refuser') || (lv('o_achat') === 0 && lv('o_cons') >= 3);
+  const canCtl = () => adm() || C.can('stock.cat.ctl');
   const OPEN = ['Demandée', 'Validée', 'Commandée', 'Reçue partiellement'];
   const ORIG = ['Manuel', 'Stock sous le seuil', 'Besoin à 8 semaines', 'Casse ou perte', 'EPI à renouveler', 'Intervention', 'Ronde', 'Scan magasin'];
   const CTYPES = ['Étalonnage', 'VCA', 'Contrôle EPC', 'Contrôle EPI', 'Autre'];
@@ -93,7 +95,7 @@ window.OUT3 = (() => {
   }
   /* retrait du stock par la personne qui a demandé (ou le magasinier pour elle) */
   function retrait(d, after) {
-    const x = X(), a = x.art(d.article_id), rest = toRetire(d), goBack = () => (after ? after() : daSheet(d)); if (!a || rest <= 0) return toast('Rien à retirer pour cette demande');
+    const x = X(), a = x.art(d.article_id), rest = toRetire(d), goBack = () => (after ? after() : daSheet(d)); if (!a || rest <= 0) return toast('Rien à retirer pour cette demande'); if (!(d.demandeur === x.meName() || adm() || C.can('stock.cons.retrait') || canCmd())) return toast('Retrait non autorisé : droit « Sortir du stock pour une demande d\'achat » (Magasin › Stock)');
     if (a.suivi === 'unite') {
       const E = D().EXE.filter(e => e.article_id === a.id && !e.date_sortie && String(e.remarque || '').includes(d.id) && !(window.OUTS && OUTS.empOf(e).type === 'Technicien'));
       return stepForm({ title: 'Remettre le matériel · ' + daLab(d), desc: `${E.length} matériel(s) reçu(s) pour cette demande : ${esc(E.map(e => e.id).join(', ') || '—')}. Il${E.length > 1 ? 's passent' : ' passe'} chez ${esc(d.demandeur || '?')} (« Par technicien » mis à jour).`, ok: 'Remettre à ' + (d.demandeur || '?') },
@@ -116,8 +118,8 @@ window.OUT3 = (() => {
     const mine = d.demandeur === x.meName(), acts = [];
     if (d.etat === 'Demandée' && canValid()) { if (big && d.valide1_par && d.valide1_par !== x.meName()) acts.push(['v2', '2e validation']); else if (!d.valide1_par || !big) acts.push(['v1', big ? '1re validation' : 'Valider']); acts.push(['ref', 'Refuser']); }
     if (d.etat === 'Validée' && canCmd()) acts.push(['cmd', 'Ajouter à une commande']);
-    if (['Validée', 'Commandée'].includes(d.etat) && canCmd() && (!cmd || ['Brouillon', 'Envoyée'].includes(cmd.etat))) acts.push(['refA', 'Refuser (service achat)']);
-    if (toRetire(d) > 0 && (mine || x.canStk() || canCmd())) acts.push(['ret', (x.art(d.article_id) || {}).suivi === 'unite' ? '🖐️ Remettre le matériel' : '🖐️ Retirer du stock']);
+    if (['Validée', 'Commandée'].includes(d.etat) && canCmd() && canRefA() && (!cmd || ['Brouillon', 'Envoyée'].includes(cmd.etat))) acts.push(['refA', 'Refuser (service achat)']);
+    if (toRetire(d) > 0 && (mine || adm() || C.can('stock.cons.retrait') || canCmd())) acts.push(['ret', (x.art(d.article_id) || {}).suivi === 'unite' ? '🖐️ Remettre le matériel' : '🖐️ Retirer du stock']);
     if (J() && (mine || canAch() || canValid() || canCmd())) acts.push(['com', '💬 Commentaire']);
     if (cmd) acts.push(['ocmd', 'Ouvrir la commande ' + cmd.id]);
     if (d.etat === 'Demandée' && (mine || canAch())) acts.push(['edit', 'Modifier']);
@@ -187,8 +189,8 @@ window.OUT3 = (() => {
       ${ed && c.etat === 'Brouillon' && avail.length ? `<div class="row" style="gap:8px;flex-wrap:wrap"><select id="c_add"><option value="">Ajouter une demande validée…</option>${x.opt(avail.map(d => [d.id, daLab(d) + ' · ' + x.fq(d.qte) + (daFou(d) && daFou(d) === cfou(c) ? ' · même fournisseur' : '')]))}</select><button class="btn sec s" data-c3="add">Ajouter</button></div>` : ''}
       <h3 style="margin-top:12px">Suivi de la commande</h3>${cmdSuivi(c)}
       <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn sec" data-c3="x">Fermer</button><button class="btn sec" data-c3="pdf">Bon de commande (PDF)</button>${J() && ed ? '<button class="btn sec" data-c3="com">💬 Commentaire</button>' : ''}<span class="sp"></span>
-        ${ed && c.etat === 'Brouillon' ? '<button class="btn sec" data-c3="save">Enregistrer</button>' + (lv('o_achat') >= 3 || adm() ? '<button class="btn sec" data-c3="del" style="color:var(--bad)">Supprimer</button>' : '') + '<button class="btn sec" data-c3="refC" style="color:var(--bad)">Refuser</button>' + `<button class="btn" data-c3="send" ${Ls.length ? '' : 'disabled'}>📨 Commande réalisée</button>` : ''}
-        ${ed && ['Envoyée', 'Reçue partiellement'].includes(c.etat) ? '<button class="btn sec" data-c3="save">Enregistrer</button><button class="btn sec" data-c3="ann" style="color:var(--bad)">Annuler</button>' + (c.etat === 'Envoyée' ? '<button class="btn sec" data-c3="refC" style="color:var(--bad)">Refusée</button>' : '') + '<button class="btn" data-c3="rec">📦 Livrée : réceptionner</button>' : ''}</div><div id="c_w"></div>`, true);
+        ${ed && c.etat === 'Brouillon' ? '<button class="btn sec" data-c3="save">Enregistrer</button>' + (lv('o_achat') >= 3 || adm() ? '<button class="btn sec" data-c3="del" style="color:var(--bad)">Supprimer</button>' : '') + (canRefA() ? '<button class="btn sec" data-c3="refC" style="color:var(--bad)">Refuser</button>' : '') + `<button class="btn" data-c3="send" ${Ls.length ? '' : 'disabled'}>📨 Commande réalisée</button>` : ''}
+        ${ed && ['Envoyée', 'Reçue partiellement'].includes(c.etat) ? '<button class="btn sec" data-c3="save">Enregistrer</button><button class="btn sec" data-c3="ann" style="color:var(--bad)">Annuler</button>' + (c.etat === 'Envoyée' && canRefA() ? '<button class="btn sec" data-c3="refC" style="color:var(--bad)">Refusée</button>' : '') + (canRec() ? '<button class="btn" data-c3="rec">📦 Livrée : réceptionner</button>' : '') : ''}</div><div id="c_w"></div>`, true);
     $('#modal').onclick = ev => { const b = ev.target.closest('[data-c3]'); if (!b) return; const k = b.dataset.c3, now = x.nowTs();
       const save = () => { if (!$('#c_fou') || $('#c_fou').disabled) return; setCfou(c, x.val('c_fou')); c.num_fournisseur = x.val('c_num'); c.date_prevue = x.val('c_prev'); c.remarque = x.val('c_rem'); c.modif = now; };
       if (k === 'x') return back();
@@ -595,7 +597,7 @@ window.OUT3 = (() => {
   function regAchats() {
     const x = X(), ed = x.canReg(), o = x.OP();
     return `<div class="card"><h3>Demandes d'achat</h3><div class="f2">${x.fld('ra_s2', 'Montant au-delà duquel une 2e validation est demandée (€ HTVA, 0 = jamais)', `<input id="ra_s2" type="number" inputmode="decimal" min="0" value="${esc(o.seuil2 ?? 500)}" ${ed ? '' : 'disabled'}>`, true)}</div>
-      <p class="mut">Qui valide : Profils et droits › Outillage › Achats › « Valider les demandes » (ou le niveau « complet »). Qui commande et réceptionne : « Commander et réceptionner ». La personne nommée « responsable » sur une demande la voit dans le tableau de bord.</p>${ed ? '<div class="row"><span class="sp"></span><button class="btn" data-o3="raOk">Enregistrer</button></div>' : ''}</div>`;
+      <p class="mut">Qui valide : Profils et droits › Magasin › Achats › « Valider les demandes » (ou le niveau « complet »). Qui commande et réceptionne : « Commander et réceptionner ». La personne nommée « responsable » sur une demande la voit dans le tableau de bord.</p>${ed ? '<div class="row"><span class="sp"></span><button class="btn" data-o3="raOk">Enregistrer</button></div>' : ''}</div>`;
   }
 
   /* =============== événements =============== */

@@ -370,11 +370,13 @@ window.PRS = (() => {
     const F = st.P?.forms || (window.RND && RND.formsInfo ? RND.formsInfo() : []);
     return [...codes().map(c => [(c.type === 'autre' ? 'extra:' : 'code:') + c.code, `${c.code} · ${c.lib}${c.type === 'autre' ? ' (en plus)' : ''}`]), ...F.map(f => ['ronde:' + f.k, 'Ronde désignée · ' + f.nom]), ['note', 'Note'], ['day', 'Interventions (ouvrir la journée)'], ['unplan', 'Retirer les interventions du planning'], ['cgh', 'Congé de quelques heures (demande)'], ['cgo', 'Ouvrir la demande de congé'], ['cgx', 'Annuler / retirer la demande de congé'], ['clear:main', 'Effacer l\'horaire'], ['clear:extras', 'Effacer les éléments en plus'], ['clear:notes', 'Effacer les notes'], ['clear:all', 'Tout effacer']];
   }
+  let RLIST = null; /* B3.61 : contextes montrés (fenêtre Anneaux de l'onglet Planning ou Congés) */
+  const curCk = () => { const L = RLIST || Object.keys(CTX); return L.includes(st.rck) && CTX[st.rck] ? st.rck : L.find(k => CTX[k]) || 'planning'; };
   function renderRings(ed) {
     if (!D.ready) return '<div class="card"><h2>Anneaux</h2><p class="mut">Disponible après l\'installation des prestations (script SQL 19).</p></div>';
-    const ck = CTX[st.rck] ? st.rck : 'planning', X = CTX[ck], A = X.avail(), lbl = a => (A.find(x => x[0] === a) || [, a])[1], R = ringsOf(ck);
+    const ck = curCk(), X = CTX[ck], A = X.avail(), lbl = a => (A.find(x => x[0] === a) || [, a])[1], R = ringsOf(ck);
     return `<div class="card"><h2>Anneaux (clic droit / appui long)</h2>
-      <div class="field" style="max-width:360px"><label for="ring_ctx">Contexte</label><select id="ring_ctx">${Object.entries(CTX).map(([k, o]) => `<option value="${k}" ${k === ck ? 'selected' : ''}>${esc(o.nom)}</option>`).join('')}</select></div>
+      <div class="field" style="max-width:360px;${(RLIST || Object.keys(CTX)).filter(k => CTX[k]).length > 1 ? '' : 'display:none'}"><label for="ring_ctx">Contexte</label><select id="ring_ctx">${Object.entries(CTX).filter(([k]) => !RLIST || RLIST.includes(k)).map(([k, o]) => `<option value="${k}" ${k === ck ? 'selected' : ''}>${esc(o.nom)}</option>`).join('')}</select></div>
       <p class="mut">Le 1er niveau montre les catégories, le 2e leurs éléments. Une catégorie avec un seul élément agit directement. ${D.ann && D.ann[ck] ? '' : 'Configuration par défaut.'}</p>
       ${!ed ? '<div class="alert w">Lecture seule.</div>' : ''}
       <div id="ring_cfg">${R.map((c, i) => `<div class="ring-cat" data-ri="${i}"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><input value="${esc(c.lab)}" data-rlab="${i}" ${ed ? '' : 'disabled'} style="max-width:200px;font-weight:600"><input type="color" value="${esc(c.col || CATCOL[c.lab] || '#f1f5f9')}" data-rcol="${i}" ${ed ? '' : 'disabled'} aria-label="Couleur">${ed ? `<button class="btn sec s" data-rup="${i}" aria-label="Monter" ${i ? '' : 'disabled'}>↑</button><button class="btn sec s" data-rdn="${i}" aria-label="Descendre" ${i < R.length - 1 ? '' : 'disabled'}>↓</button><button class="btn sec s" data-rdel="${i}" style="color:var(--bad)">Supprimer</button>` : ''}</div>
@@ -383,8 +385,8 @@ window.PRS = (() => {
       ${ed ? '<div class="row" style="gap:8px;margin-top:10px"><button class="btn sec" data-rnew>+ Catégorie</button><button class="btn sec" data-rreset>Rétablir par défaut</button></div>' : ''}</div>`;
   }
   function bindRings(rer) {
-    const box = document.getElementById('ring_cfg'); if (!box) return; const root = box.closest('.card');
-    const ck = CTX[st.rck] ? st.rck : 'planning', nomC = CTX[ck].nom;
+    const box = document.getElementById('ring_cfg'); if (!box) return; const root = box.closest('.card, .prs-sheet');
+    const ck = curCk(), nomC = CTX[ck].nom;
     const R = () => { D.ann = D.ann || {}; if (!Array.isArray(D.ann[ck])) D.ann[ck] = JSON.parse(JSON.stringify(ringsOf(ck))); return D.ann[ck]; };
     const save = (msg) => { R(); D.ann = { ...D.ann }; C.log('Anneaux', msg + ' · ' + nomC); C.changed(); };
     root.onclick = ev => { const b = ev.target.closest('[data-rup],[data-rdn],[data-rdel],[data-rix],[data-rnew],[data-rreset]'); if (!b) return; const L = R();
@@ -401,6 +403,16 @@ window.PRS = (() => {
       else if (t.dataset.radd && t.value) L[+t.dataset.radd].items.push(t.value); else return;
       save('anneau modifié'); rer(); };
   }
+
+  /* B3.61 : réglage des anneaux depuis l'onglet concerné (Planning, Congés) */
+  function openRingCfg(list, ed) {
+    RLIST = list.filter(k => CTX[k]); if (!RLIST.length) { RLIST = null; return C.toast('Anneaux indisponibles ici'); }
+    const M = document.getElementById('modal');
+    const draw = () => { M.innerHTML = `<div class="modal"><div class="sheet prs-sheet" role="dialog" aria-modal="true" style="max-width:820px">${renderRings(ed).replace('<div class="card">', '<div>')}<div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" data-rcx>Fermer</button></div></div></div>`; bindRings(draw);
+      M.querySelector('[data-rcx]').onclick = () => { M.innerHTML = ''; RLIST = null; }; };
+    draw();
+  }
+  document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('[data-ringcfg]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); const [list, key] = b.dataset.ringcfg.split('|'); openRingCfg(list.split(','), !!(window.can && window.can(key + '.m'))); }, true);
 
   /* ---------- fenêtres ---------- */
   function modal(title, body, ok, okLab = 'Enregistrer', wide) {
@@ -548,5 +560,5 @@ window.PRS = (() => {
   }
 
   const keep = () => { const w = document.getElementById('prs_wrap'); if (w) { st.scrollTop = w.scrollTop; st.scrollLeft = w.scrollLeft; } };
-  return { init, grid, toolbar, handle, after, keep, st, set, apply, remember, orderTechs, ringCtx, openRing, closeRing, codeOf, hoursOf, onDuty, designated, ferie, holidays, codes, code, ready: () => D.ready, _dump: () => D, rowOf, renderRings, bindRings, undo, redo, closeRing };
+  return { openRingCfg, init, grid, toolbar, handle, after, keep, st, set, apply, remember, orderTechs, ringCtx, openRing, closeRing, codeOf, hoursOf, onDuty, designated, ferie, holidays, codes, code, ready: () => D.ready, _dump: () => D, rowOf, renderRings, bindRings, undo, redo, closeRing };
 })();

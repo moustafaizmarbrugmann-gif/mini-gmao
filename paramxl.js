@@ -70,7 +70,7 @@ window.PXL = (() => {
         { h: 'Planifiable', list: () => ON, get: o => o.plan === false ? 'Non' : 'Oui', set: (o, v) => { o.plan = yes(v); }, w: 11 },
         { h: 'Actif', list: () => ON, get: o => o.actif === false ? 'Non' : 'Oui', set: (o, v) => { o.actif = yes(v); }, w: 8, check: (o, v) => (!yes(v) && o.id === myId()) ? 'vous ne pouvez pas désactiver votre propre fiche' : null },
         { h: 'Fin', date: 1, get: o => o.fin, set: (o, v) => { o.fin = v; }, w: 12 },
-        { h: 'Profil', list: () => Object.keys(PR()).map(profName), get: o => profName((UU().find(u => u.id === o.id) || {}).role || o.profil || 'tech'), conv: v => profByName(v) || '§' + v, show: profName, set: (o, v) => { o.profil = v; }, w: 18, check: (o, v) => { const cur = (UU().find(u => u.id === o.id) || {}).role || o.profil; if ((v === 'admin' || cur === 'admin') && !isAdm()) return 'seul un administrateur peut donner ou retirer le profil Administrateur'; if (o.id === myId() && v !== cur) return 'vous ne pouvez pas changer votre propre profil'; return null; } },
+        { h: 'Profil', list: () => Object.keys(PR()).filter(c => !(PR()[c].d && PR()[c].d.masque)).map(profName), get: o => profName((UU().find(u => u.id === o.id) || {}).role || o.profil || 'tech'), conv: v => profByName(v) || '§' + v, show: profName, set: (o, v) => { o.profil = v; }, w: 18, check: (o, v) => { const cur = (UU().find(u => u.id === o.id) || {}).role || o.profil; if ((v === 'admin' || cur === 'admin') && !isAdm()) return 'seul un administrateur peut donner ou retirer le profil Administrateur'; if (o.id === myId() && v !== cur) return 'vous ne pouvez pas changer votre propre profil'; return null; } },
         { h: 'Accès à l\'appli', list: () => ON, get: o => o.acces ? 'Oui' : 'Non', set: (o, v) => { o.acces = yes(v); }, w: 12, check: (o, v) => (!yes(v) && o.id === myId()) ? 'vous ne pouvez pas couper votre propre accès' : (yes(v) && !o.email) ? 'un utilisateur doit avoir une adresse e-mail' : null },
         ro('Subordonnés', o => PP().filter(p => p.resp === o.id).length || null, 11)] });
     /* Équipes */
@@ -97,7 +97,7 @@ window.PXL = (() => {
     S.push(treeDef('lieux', 'Lieux (arborescence)', () => GEO().LIEUX, LT, id => path(GEO().LIEUX, id)));
     S.push(treeDef('tech', 'Techniques (arborescence)', () => GEO().TECH, TTY, id => path(GEO().TECH, id)));
     /* Droits par profil : une ligne par droit, une colonne par profil */
-    const PK = () => Object.keys(PR()).filter(c => c !== 'admin');
+    const PK = () => Object.keys(PR()).filter(c => c !== 'admin' && !(PR()[c].d && PR()[c].d.masque));
     S.push({ k: 'drp', name: 'Droits par profil', rows: () => KEYS(), keyOf: o => o.key, canView: () => canK('param.droits.v'), canEdit: () => canK('param.droits.m'), canCreate: false,
       cols: [ro('Onglet', o => o.t, 18), ro('Partie', o => o.p, 34), ro('Action', o => o.a.length === 1 && 'vams'.includes(o.a) ? ({ v: 'Voir', a: 'Ajouter', m: 'Modifier', s: 'Supprimer' })[o.a] : keyLab(o.key).split(' › ').pop(), 34),
         ...PK().map(c => ({ h: 'Profil : ' + profName(c), list: () => ON, get: o => DR.can({ role: c, over: {} }, o.key, true) ? 'Oui' : 'Non', set: (o, v) => { DR.setProf(c, o.key, yes(v)); }, w: 14,

@@ -231,5 +231,31 @@ window.DB = (() => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `mini-gmao-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
     return meta;
   }
-  return { prefGet, prefSet, loginId, live, rebuild, rawRow, compte, mustChange, changePassword, kv, isNet, applyOp, queueUpload, pumpUploads, fileUrl, hydrate, pendingUploads, exportAll, uid: () => UID, sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
+  /* B3.61 : sauvegarde complète et restauration (administrateur) */
+  const PKS = { profils: 'code', parametres: 'cle', outils: 'ref', horaires: 'code', jours_fermes: 'jour', st_contrats_fin: 'contrat_id', out_parametres: 'cle', out_version: 'cle', compteurs: 'prefixe,annee',
+    equipe_lieux: 'equipe_id,lieu_id', equipe_membres: 'equipe_id,personne_id', equipe_techniques: 'equipe_id,technique_id' };
+  const pkOf = t => PKS[t] || 'id';
+  const RORDER = () => [...TABLES.map(x => x[0]), 'journal'];
+  async function backupRaw(step) {
+    const raw = await fetchRaw(step || (() => { }));
+    for (const t of ['journal', 'historique', 'compteurs']) { step && step(t); try { raw[t] = await all(t); } catch (e) { if (isNet(e)) throw e; raw[t] = []; } }
+    return raw;
+  }
+  async function tableRows(t) { return all(t); }
+  /* écrit des lignes : mode 'ajout' = seulement celles qui manquent (rien n'est modifié), 'remplace' = remet les valeurs de la sauvegarde ; renvoie les lignes refusées */
+  async function writeRows(t, rows, mode) {
+    const key = pkOf(t), strip = t === 'equipements' ? ['code'] : [], failed = [];
+    const clean = L => L.map(r => { const o = { ...r }; strip.forEach(k => delete o[k]); return o; });
+    const put = async L => { const { error } = await sb.from(t).upsert(clean(L), mode === 'ajout' ? { onConflict: key, ignoreDuplicates: true } : { onConflict: key }); return error; };
+    const colErr = e => { const m = /column "([^"]+)"/.exec(e.message || '') || /find the '([^']+)' column/.exec(e.message || ''); return m && /non-DEFAULT|does not exist|could not find|generated/i.test(e.message) && !strip.includes(m[1]) ? m[1] : null; };
+    for (let i = 0; i < rows.length; i += 200) {
+      const chunk = rows.slice(i, i + 200); let err;
+      for (let g = 0; g < 8; g++) { err = await put(chunk); if (!err) break; if (isNet(err)) throw new Error('réseau perdu'); const c = colErr(err); if (c) { strip.push(c); continue; } break; }
+      if (err) for (const r of chunk) { const e = await put([r]); if (e) { if (isNet(e)) throw new Error('réseau perdu'); failed.push({ row: r, err: e.message }); } }
+    }
+    return failed;
+  }
+  async function fileGet(path) { const { data, error } = await sb.storage.from('fichiers').download(path); if (error || !data) throw new Error(error ? error.message : 'introuvable'); return data; }
+  async function filePut(path, blob) { const { error } = await sb.storage.from('fichiers').upload(path, blob, { upsert: false, contentType: blob.type || 'application/octet-stream' }); if (!error) return 'ok'; if (/exist|duplicate/i.test(error.message)) return 'existe'; throw new Error(error.message); }
+  return { backupRaw, tableRows, writeRows, fileGet, filePut, pkOf, RORDER, prefGet, prefSet, loginId, live, rebuild, rawRow, compte, mustChange, changePassword, kv, isNet, applyOp, queueUpload, pumpUploads, fileUrl, hydrate, pendingUploads, exportAll, uid: () => UID, sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
 })();

@@ -13,14 +13,14 @@ window.DR = (() => {
     { k: 'eq', l: 'Équipements', parts: [P('fiche', 'Fiches', 'eq', V4), P('doc', 'Photos et documents', 'eq', 'vas'), P('rem', 'Remarques', 'eq', V4), P('hist', 'Historique', 'eq', 'v')] },
     { k: 'int', l: 'Interventions', parts: [P('cor', 'Correctifs', 'int', V4), P('prev', 'Préventifs', 'int', V4), P('plans', 'Plans de travail', 'plans', V4), P('temps', 'Temps passé (pointer)', 'int', V4),
       P('valid', 'Validation et clôture', 'valid', 'v', [['close', 'Clôturer', 2], ['refuse', 'Renvoyer au technicien', 2], ['cancel', 'Annuler / rétablir', 2]]), P('anom', 'Anomalies', 'anom', V4), P('pdf', 'Rapport PDF', 'int', 'v')] },
-    { k: 'plan', l: 'Planning', parts: [P('jour', 'Jour / semaine', 'plan', V4), P('equipe', 'Équipe', 'plan', V4), P('annuel', 'Vue annuelle', 'plan', V4), P('ot', 'Ordres de travail', 'plan', V4)] },
+    { k: 'plan', l: 'Planning', parts: [P('jour', 'Jour / semaine', 'plan', V4), P('equipe', 'Équipe', 'plan', V4), P('annuel', 'Vue annuelle', 'plan', V4), P('ot', 'Ordres de travail', 'plan', V4), P('ann', 'Anneaux du planning (clic droit / appui long)', 'plan', 'v', [['m', 'Modifier les anneaux', 3]])] },
     { k: 'conges', l: 'Congés', parts: [P('mes', 'Onglet « Mes congés » (demander pour soi)', 'conges', 'v'),
       P('val', 'Onglet « À valider » (ses personnes dans la ligne hiérarchique, ou valideur coché dans la fiche)', 'conges', 'v', [['ok', 'Valider / refuser', 2]]),
       P('cal', 'Onglet « Calendrier »', 'conges', 'v', [['moi', 'Voir ses congés', 1], ['equipe', 'Voir son équipe (collègues directs)', 1], ['resp', 'Voir ses responsables', 1], ['tous', 'Voir les autres équipes', 1]]),
       P('tous', 'Onglet « Toutes les demandes »', 'conges', 'v'),
       P('enc', 'Encoder pour une autre personne', 'conges', 'v', [['ok', 'Encoder', 2]]),
       P('sol', 'Onglet « Soldes »', 'conges', 'v', [['moi', 'Voir son solde', 1], ['equipe', 'Voir son équipe', 1], ['tous', 'Voir tout le monde', 1], ['m', 'Modifier les soldes', 3]]),
-      P('reg', 'Onglet « Réglages »', 'conges', 'v', [['m', 'Modifier les réglages', 3]])] },
+      P('reg', 'Onglet « Réglages »', 'conges', 'v', [['m', 'Modifier les réglages', 3]]), P('ann', 'Anneaux des congés (clic droit / appui long)', 'conges', 'v', [['m', 'Modifier les anneaux', 3]])] },
     { k: 'ronde', l: 'Rondes', parts: [P('rel', 'Relevés', 'ronde', V4, [['start', 'Démarrer', 2], ['take', 'Reprendre la ronde d\'un autre', 2], ['finish', 'Terminer', 2], ['fix', 'Corriger une ronde terminée', 3]], { lv: { s: 4 } }),
       P('hist', 'Historique', 'ronde', 'v', [['print', 'Imprimer', 1], ['blank', 'Fiches vierges', 1], ['export', 'Export Excel / CSV', 1]]),
       P('ana', 'Analyses', 'ronde', 'v', [['vue', 'Enregistrer une vue', 1], ['pub', 'Publier une vue partagée', 3]]), P('etat', 'État des rondes', 'ronde', 'v'), P('param', 'Paramétrage (champs, seuils, consignes)', 'param', V4)] },
@@ -28,7 +28,7 @@ window.DR = (() => {
       P('cat', 'Catalogue et matériel numéroté', 'o_cat', V4, [['prix', 'Voir les prix et les fournisseurs', 1], ['photo', 'Ajouter ou retirer des photos (articles, matériel)', 2], ['deplacer', 'Déplacer le matériel (lieu, véhicule, technicien, société, équipement)', 2], ['ctl', 'Saisir les contrôles, envoyer en étalonnage ou réparation, bloquer', 2]]), P('exe', 'Matériel numéroté (dans Stock)', 'o_cat', V4), P('epi', 'EPI (remise, dotations, renouvellement)', 'o_epi', V4, [['remettre', 'Remettre un EPI (sortie de stock + dotation)', 2]]), P('epc', 'EPC (ancien onglet, repris dans le Stock)', 'o_epc', V4), P('cons', 'Stock en quantité (entrées, sorties, transferts)', 'o_cons', V4, [['inv', 'Faire un inventaire', 2], ['retrait', 'Sortir du stock pour une demande d\'achat (retrait)', 2]]), P('achat', 'Achats (demandes d\'achat et commandes)', 'o_achat', V4, [['demander', 'Faire une demande d\'achat ou un panier', 1], ['valider', 'Valider les demandes (ligne hiérarchique)', 3], ['cmd', 'Commander (service achat)', 2], ['refuser', 'Refuser au nom du service achat', 2], ['reception', 'Réceptionner les livraisons (entrée en stock)', 2], ['montants', 'Voir les montants', 1]]), P('list', 'Réglages (listes, lieux, sociétés, références, logo, catalogues fournisseurs)', 'o_list', V4, [['xlx', 'Exporter vers Excel (correction en masse)', 1], ['xli', 'Importer depuis Excel (modifie les données en masse)', 3], ['fourn', 'Importer les listes de prix fournisseurs', 2], ['reprise', 'Faire les reprises uniques (EPC, EPI)', 3]])] },
     { k: 'st', l: 'Sous-traitance', parts: [P('soc', 'Sociétés et contacts', 'st', V4), P('k', 'Contrats', 'st', V4), P('prix', 'Prix et montants', 'st', 'vm', [], { min: 3 }), P('eq', 'Équipements', 'st', 'v'), P('int', 'Interventions et rapports', 'st', V4)] },
     { k: 'param', l: 'Paramètres', parts: [P('droits', 'Profils et droits', 'param', 'vm'), P('pers', 'Personnes', 'param', V4), P('comptes', 'Comptes de connexion', 'param', 'v', [['creer', 'Créer / réactiver', 3], ['mdp', 'Nouveau mot de passe', 3], ['desact', 'Désactiver', 3]], { lv: { v: 3 } }),
-      P('equipes', 'Équipes', 'param', V4), P('arbo', 'Arborescences', 'param', V4), P('gen', 'Général', 'param', 'vm'), P('lmra', 'LMRA', 'param', V4), P('journal', 'Journal', 'param', 'v'), P('xl', 'Export / import Excel (correction en masse)', 'param', 'v', [['xlx', 'Exporter vers Excel (personnel, équipes, arborescences, droits)', 2], ['xli', 'Importer depuis Excel (modifie les données en masse)', 3]])] }
+      P('equipes', 'Équipes', 'param', V4), P('arbo', 'Arborescences', 'param', V4), P('gen', 'Général', 'param', 'vm'), P('lmra', 'LMRA', 'param', V4), P('journal', 'Journal', 'param', 'v'), P('xl', 'Export / import Excel (correction en masse)', 'param', 'v', [['xlx', 'Exporter vers Excel (personnel, équipes, arborescences, droits)', 2], ['xli', 'Importer depuis Excel (modifie les données en masse)', 3]]), P('sauv', 'Sauvegarde et restauration', 'param', 'v', [['exp', 'Télécharger une sauvegarde complète', 2], ['rest', 'Restaurer une sauvegarde (administrateur conseillé)', 3]])] }
   ];
   const TAB = Object.fromEntries(TREE.map(t => [t.k, t]));
   const PART = {}; TREE.forEach(t => t.parts.forEach(p => { PART[t.k + '.' + p.k] = { ...p, t: t.k, key: t.k + '.' + p.k }; }));
@@ -57,12 +57,15 @@ window.DR = (() => {
   const persG = u => { const o = u.over || {}; if (o._g) return o._g; if (!u._gc) Object.defineProperty(u, '_gc', { value: fromLevels((m, f) => o[m] ? (f ? o[m].fin || null : o[m].l) : undefined, (v, m) => ({ v, fin: o[m]?.fin || null })), configurable: true, writable: true }); return u._gc; };
 
   /* ---------- résolution ---------- */
-  const EXPLICIT = ['param.xl']; /* parties sensibles : jamais héritées d'un réglage « tout l'onglet » (réservées à l'administrateur tant qu'elles ne sont pas cochées) */
+  const EXPLICIT = ['param.xl', 'param.sauv', 'plan.ann', 'conges.ann'];
+  /* tant qu'une de ces actions n'est pas réglée, elle reprend le droit d'avant B3.61 (anneaux et sauvegarde étaient dans Paramètres › Général) ; « Restaurer » reste réservé à l'administrateur */
+  const FALLBACK = { 'plan.ann.v': 'param.gen.v', 'plan.ann.m': 'param.gen.m', 'conges.ann.v': 'param.gen.v', 'conges.ann.m': 'param.gen.m', 'param.sauv.v': 'param.gen.v', 'param.sauv.exp': 'param.gen.v' }; /* parties sensibles : jamais héritées d'un réglage « tout l'onglet » (réservées à l'administrateur tant qu'elles ne sont pas cochées) */
   function res(u, key, noPerson) {
     let path = key.split('.').map((_, i, a) => a.slice(0, i + 1).join('.')).reverse();
     if (EXPLICIT.some(e => key.startsWith(e + '.'))) path = path.filter(k => k.split('.').length > 1);
     if (!noPerson) { const G = persG(u); for (const k of path) { const o = G[k]; if (overOk(o)) return o.v; } }
     const G = profG(u.role); for (const k of path) if (k in G) return G[k];
+    if (FALLBACK[key]) return res(u, FALLBACK[key], noPerson);
     return false;
   }
   /* une action ajoutée après coup et jamais réglée dans un profil prend le niveau habituel de la partie (pas de perte d'accès) */
@@ -75,7 +78,7 @@ window.DR = (() => {
   function canU(u, key, noPerson) {
     if (!u) return false; if (u.role === 'admin') return true;
     const n = key.split('.');
-    if (n.length === 1) { const t = TAB[key]; return !!t && t.parts.some(p => canU(u, key + '.' + p.k, noPerson)); }
+    if (n.length === 1) { const t = TAB[key]; return !!t && t.parts.some(p => p.k !== 'ann' && canU(u, key + '.' + p.k, noPerson)); } /* les anneaux seuls n'ouvrent pas l'onglet */
     if (n.length === 2) return res(u, key + '.v', noPerson);
     if (n[2] !== 'v' && !res(u, n[0] + '.' + n[1] + '.v', noPerson)) return false;
     const p = PART[n[0] + '.' + n[1]];

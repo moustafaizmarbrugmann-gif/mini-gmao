@@ -103,7 +103,7 @@ window.RND = (() => {
   function renderList() {
     autoFinish();
     const ed = C.lvl('ronde') >= 2, today = C.iso(C.TODAY);
-    $('#main').innerHTML = `<div class="row"><h1 style="flex:1">Rondes</h1>${K('ronde.param') ? '<button class="btn sec" data-rgo="param">⚙ Paramétrer les rondes</button>' : ''}</div>${banner()}
+    $('#main').innerHTML = `<div class="row"><h1 style="flex:1">Rondes</h1></div>${banner()}
     <div class="list">${CFG.order.filter(k => F(k)).map(k => { const f = F(k), n = f.layout === 'table' ? f.rows.length + ' lignes × ' + f.columns.length + ' colonnes' : f.sections.length + ' sections · ' + flat(f).length + ' champs', l = lastOf(k), r = runAny(k), rs = r ? stateOf(r) : null, dn = doneOf(k, today);
       return `<button class="item" data-ronde="${esc(k)}"><div class="cat">${f.layout === 'table' ? 'TAB' : 'R'}</div><div><div class="t">${esc(f.nom)}</div><div class="mut">${n}${f.freq ? ' · ' + esc(f.freq) : ''}${l ? ` · dernière : ${C.fr(l.date)} ${esc(l.heure)} (${esc(l.par)})` : ''}</div></div>${rs === 'En cours' ? '<span class="tag s-cours">en cours</span>' : rs === 'En pause' ? '<span class="tag s-att">en pause</span>' : dn ? '<span class="tag s-real">faite aujourd\'hui</span>' : '<span></span>'}</button>`; }).join('')}</div>
     <div class="card"><div class="hhead"><h2>Données · historique</h2><div class="hbtn"><button class="btn sec" data-rblank>🖨 Fiches vierges</button><button class="btn sec" data-rprintall>🖨 Imprimer la sélection</button><button class="btn sec" data-rxls>⬇ Export Excel</button><button class="btn sec" data-rcsv>⬇ Export CSV</button></div></div>
@@ -118,7 +118,7 @@ window.RND = (() => {
     [['data-rblank', 'blank'], ['data-rprintall', 'print'], ['data-rxls', 'export'], ['data-rcsv', 'export']].forEach(([a, k]) => { if (!K('ronde.hist.' + k)) M.querySelector('[' + a + ']')?.remove(); });
     M.onchange = ev => { const t = ev.target; if (t.id === 'rh_f') st.h.f = t.value; if (t.id === 'rh_d1') st.h.d1 = t.value; if (t.id === 'rh_d2') st.h.d2 = t.value; if (/^rh_[fd]/.test(t.id)) { st.h.p = 0; drawHist(); } };
     M.oninput = ev => { if (ev.target.id === 'rh_q') { st.h.q = ev.target.value; st.h.p = 0; clearTimeout(st.qt); st.qt = setTimeout(drawHist, 200); } };
-    M.onclick = ev => { if (ev.target.closest('[data-rgo]')) return C.go('param', { tab: 'Rondes' });
+    M.onclick = ev => { if (ev.target.closest('[data-rgo]')) return C.go('rconf');
       if (ev.target.closest('[data-rprintall]')) return printMany();
       if (ev.target.closest('[data-rcsv]')) { const L = histFiltered(); if (!L.length) return C.toast('Aucune ronde à exporter'); return dl(csvOf(L.slice().reverse()), `rondes_${st.h.f || 'toutes'}_${C.iso(C.TODAY)}.csv`); }
       const pg = ev.target.closest('[data-rpg]'); if (pg) { st.h.p = +pg.dataset.rpg; drawHist(); return $('#rh_list').scrollIntoView({ block: 'start' }); }

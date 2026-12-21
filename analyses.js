@@ -74,7 +74,7 @@ window.ANA = (() => {
   }
 
   /* ---------- écran ---------- */
-  function tabs(on) { const h = $('#main h1'); if (!h) return; const row = h.closest('.row') || h; const K = k => !!(window.can && window.can(k)); row.insertAdjacentHTML('afterend', `<div class="tabs">${K('ronde.rel') || K('ronde.hist') ? `<button data-anat="rel" class="${on === 'rel' ? 'on' : ''}">Relevés</button>` : ''}${K('ronde.ana') ? `<button data-anat="ana" class="${on === 'ana' ? 'on' : ''}">Analyses</button>` : ''}${K('ronde.etat') ? `<button data-anat="etat" class="${on === 'etat' ? 'on' : ''}">État des rondes</button>` : ''}</div>`); }
+  function tabs(on) { const h = $('#main h1'); if (!h) return; const row = h.closest('.row') || h; const K = k => !!(window.can && window.can(k)); row.insertAdjacentHTML('afterend', `<div class="tabs">${K('ronde.rel') || K('ronde.hist') ? `<button data-anat="rel" class="${on === 'rel' ? 'on' : ''}">Relevés</button>` : ''}${K('ronde.ana') ? `<button data-anat="ana" class="${on === 'ana' ? 'on' : ''}">Analyses</button>` : ''}${K('ronde.etat') ? `<button data-anat="etat" class="${on === 'etat' ? 'on' : ''}">État des rondes</button>` : ''}${K('ronde.param') ? `<button data-anat="conf" class="${on === 'conf' ? 'on' : ''}">⚙ Configuration</button>` : ''}</div>`); }
   const myId = () => C.meId(), canPub = () => !!(window.can && window.can('ronde.ana.pub')), canVue = () => !!(window.can && window.can('ronde.ana.vue'));
   const myVues = () => VUES.filter(v => v.shared || v.owner === myId() || canPub());
   function render() {
@@ -273,7 +273,7 @@ window.ANA = (() => {
   document.addEventListener('click', ev => {
     if (!C) return; const t = ev.target.closest('[data-anat],[data-an],[data-anp],[data-anx],[data-ank]'); if (!t || t.closest('#modal')) return;
     if (t.dataset.ank) { st.kind = t.dataset.ank; return render(); }
-    if (t.dataset.anat) return C.go(t.dataset.anat === 'ana' ? 'rana' : t.dataset.anat === 'etat' ? 'retat' : 'ronde');
+    if (t.dataset.anat) return C.go(t.dataset.anat === 'ana' ? 'rana' : t.dataset.anat === 'etat' ? 'retat' : t.dataset.anat === 'conf' ? 'rconf' : 'ronde');
     if (t.dataset.anp) { st.per = t.dataset.anp; if (st.per === 'libre' && !st.d1) { const [a, b] = range(); st.d1 = iso(new Date(a)); st.d2 = iso(new Date(b)); } return render(); }
     if (t.dataset.anx) { st.series.splice(+t.dataset.anx, 1); return render(); }
     const a = t.dataset.an;

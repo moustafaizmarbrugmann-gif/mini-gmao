@@ -235,10 +235,10 @@ window.DB = (() => {
   const PKS = { profils: 'code', parametres: 'cle', outils: 'ref', horaires: 'code', jours_fermes: 'jour', st_contrats_fin: 'contrat_id', out_parametres: 'cle', out_version: 'cle', compteurs: 'prefixe,annee',
     equipe_lieux: 'equipe_id,lieu_id', equipe_membres: 'equipe_id,personne_id', equipe_techniques: 'equipe_id,technique_id' };
   const pkOf = t => PKS[t] || 'id';
-  const RORDER = () => [...TABLES.map(x => x[0]), 'journal'];
+  const RORDER = () => [...TABLES.map(x => x[0]), 'demandes', 'demandes_notes', 'journal'];
   async function backupRaw(step) {
     const raw = await fetchRaw(step || (() => { }));
-    for (const t of ['journal', 'historique', 'compteurs']) { step && step(t); try { raw[t] = await all(t); } catch (e) { if (isNet(e)) throw e; raw[t] = []; } }
+    for (const t of ['journal', 'historique', 'compteurs', 'demandes', 'demandes_notes']) { step && step(t); try { raw[t] = await all(t); } catch (e) { if (isNet(e)) throw e; raw[t] = []; } }
     return raw;
   }
   async function tableRows(t) { return all(t); }
@@ -257,5 +257,14 @@ window.DB = (() => {
   }
   async function fileGet(path) { const { data, error } = await sb.storage.from('fichiers').download(path); if (error || !data) throw new Error(error ? error.message : 'introuvable'); return data; }
   async function filePut(path, blob) { const { error } = await sb.storage.from('fichiers').upload(path, blob, { upsert: false, contentType: blob.type || 'application/octet-stream' }); if (!error) return 'ok'; if (/exist|duplicate/i.test(error.message)) return 'existe'; throw new Error(error.message); }
-  return { backupRaw, tableRows, writeRows, fileGet, filePut, pkOf, RORDER, prefGet, prefSet, loginId, live, rebuild, rawRow, compte, mustChange, changePassword, kv, isNet, applyOp, queueUpload, pumpUploads, fileUrl, hydrate, pendingUploads, exportAll, uid: () => UID, sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
+  /* B3.62 : demandes des clients (table « demandes », script 34) — lecture et écriture directes, en ligne */
+  const dem = {
+    list: async () => { try { return await all('demandes', 'cree'); } catch (e) { if (isNet(e)) throw e; return null; } },
+    notes: async id => { const { data, error } = await sb.from('demandes_notes').select('*').eq('demande_id', id); if (error) throw new Error(error.message); return (data || []).sort((a, b) => String(a.cree).localeCompare(String(b.cree))); },
+    insert: async o => { const { data, error } = await sb.from('demandes').insert(o).select().single(); if (error) throw new Error(error.message); return data; },
+    update: async (id, o) => { const { data, error } = await sb.from('demandes').update({ ...o, maj: new Date().toISOString() }).eq('id', id).select(); if (error) throw new Error(error.message); if (!data || !data.length) throw new Error('modification refusée (droits)'); return data[0]; },
+    note: async o => { const { error } = await sb.from('demandes_notes').insert(o); if (error) throw new Error(error.message); },
+    rpc: async (fn, args) => { const { data, error } = await sb.rpc(fn, args); if (error) throw new Error(error.message); return data; }
+  };
+  return { dem, backupRaw, tableRows, writeRows, fileGet, filePut, pkOf, RORDER, prefGet, prefSet, loginId, live, rebuild, rawRow, compte, mustChange, changePassword, kv, isNet, applyOp, queueUpload, pumpUploads, fileUrl, hydrate, pendingUploads, exportAll, uid: () => UID, sb, session, login, logout, load, onAuth: f => sb.auth.onAuthStateChange(f) };
 })();

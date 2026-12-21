@@ -147,7 +147,7 @@ window.EQV = (() => {
     };
     M.onchange = ev => { const t = ev.target; if (t.id === 'i_q') st.iq = t.value.toLowerCase(); if (t.id === 'i_t') st.itech = t.value; if (t.id === 'i_b') st.ibat = t.value; if (t.id === 'i_p') st.iprio = t.value; renderInt(); };
   }
-  function newInt(kind) {
+  function newInt(kind, pre) {
     const eqs = C.EQ().filter(e => e.statut !== 'Démonté');
     $('#modal').innerHTML = `<div class="modal"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="nit"><h2 id="nit">${kind === 'Correctif' ? 'Nouvelle demande corrective' : 'Nouveau préventif'}</h2>
       <div class="field"><label>Équipement ${kind === 'Correctif' ? '(facultatif)' : '*'}</label><input id="ni_e" list="ni_dl" placeholder="Tapez EQ-…, une désignation ou un local"><datalist id="ni_dl">${eqs.map(e => `<option value="${esc(C.eqCode(e))} · ${esc(e.nom)}">`).join('')}</datalist></div>
@@ -155,6 +155,7 @@ window.EQV = (() => {
       <div class="f2"><div class="field"><label>Sous-type</label><select id="ni_st">${['Dépannage', 'Travaux', 'Maintenance forcée', 'Régie / divers'].map(x => `<option>${x}</option>`).join('')}</select></div><div class="field"><label>Priorité</label><select id="ni_p">${PRIO.map(x => `<option ${x === 'Normale' ? 'selected' : ''}>${x}</option>`).join('')}</select></div><div class="field"><label>N° BI Helpdesk</label><input id="ni_bi"></div><div class="field"><label>Lieu si pas d'équipement</label><input id="ni_l" placeholder="ex. C · chaufferie"></div></div>` : ''}
       <div class="f2"><div class="field"><label>Date souhaitée</label><input id="ni_d" type="date"></div><div class="field"><label>Technicien principal</label><select id="ni_tc"><option value=""></option>${C.PEOPLE().map(t => `<option>${esc(t)}</option>`).join('')}</select></div><div class="field"><label>2ᵉ intervenant (aide, étudiant…)</label><select id="ni_t2"><option value=""></option>${C.PEOPLE().map(t => `<option>${esc(t)}</option>`).join('')}</select></div></div>
       <div id="niw"></div><div class="row" style="margin-top:14px"><button class="btn sec" data-nx>Annuler</button><span class="sp"></span><button class="btn" data-ns>Créer</button></div></div></div>`;
+    if (pre) { /* B3.62 : pré-rempli depuis une demande client */ if (pre.titre && $('#ni_t')) $('#ni_t').value = pre.titre; if (pre.bi && $('#ni_bi')) $('#ni_bi').value = pre.bi; if (pre.lieu && $('#ni_l')) $('#ni_l').value = pre.lieu; if (pre.prio && $('#ni_p') && [...$('#ni_p').options].some(o => o.value === pre.prio)) $('#ni_p').value = pre.prio; if (pre.note) $('#nit').insertAdjacentHTML('afterend', `<p class="mut">${esc(pre.note)}</p>`); }
     $('#modal').onclick = ev => {
       const b = ev.target.closest('button'); if (!b) return;
       if ('nx' in b.dataset) $('#modal').innerHTML = '';
@@ -165,7 +166,7 @@ window.EQV = (() => {
         if ($('#ni_t2').value && $('#ni_t2').value === $('#ni_tc').value) { $('#niw').innerHTML = '<div class="alert bad">Choisissez deux personnes différentes.</div>'; return; }
         if (kind === 'Correctif' && !t) { $('#niw').innerHTML = '<div class="alert bad">Décrivez le constat ou le travail demandé.</div>'; return; }
         const i = C.addInt({ eq: e, type: kind, titre: t, sous: kind === 'Correctif' ? $('#ni_st').value : null, prio: kind === 'Correctif' ? $('#ni_p').value : null, bi: kind === 'Correctif' ? $('#ni_bi').value.trim() || null : null, lieu: kind === 'Correctif' ? $('#ni_l').value.trim() : '', plan: $('#ni_d').value || null, t1: $('#ni_tc').value || null, t2: $('#ni_t2').value || null, h: e?.h || null });
-        $('#modal').innerHTML = ''; C.log('Intervention créée', C.intCode(i)); C.toast('Intervention ' + C.intCode(i) + ' créée'); C.go('int', i.id);
+        $('#modal').innerHTML = ''; C.log('Intervention créée', C.intCode(i)); C.toast('Intervention ' + C.intCode(i) + ' créée'); if (pre && pre.after) { try { pre.after(i); } catch (er) { console.warn(er); } } C.go('int', i.id);
       }
     };
   }
@@ -201,5 +202,5 @@ window.EQV = (() => {
   }
   const locs = () => LIEUX.filter(n => n.type === 'loc').map(n => ({ id: n.id, code: n.code || n.nom, path: path(LIEUX, n.id), bat: up(n.id, 'bat')?.nom || '' })).sort((a, b) => a.path.localeCompare(b.path, 'fr', { numeric: true }));
   const bats = () => LIEUX.filter(n => n.type === 'bat').map(n => n.nom).sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
-  return { _dump: () => ({ LIEUX, TECH }), ensureLoc, locs, bats, locPath: i => i ? path(LIEUX, i) : '', locCode: i => { const n = node(LIEUX, i); return n ? (n.code || n.nom) : ''; }, locBat: i => up(i, 'bat')?.nom || '', locSite: i => up(i, 'site')?.nom || '', init, renderEq, renderInt, eqForm, paramTrees, treeChange, treeClick, setFilter: v => { st.s = v || ''; st.node = null; }, cats: () => [...new Set(TECH.filter(n => n.type === 'sous').map(n => n.cat || n.nom))], lieuPath: e => path(LIEUX, e.lieu), techPath: e => path(TECH, e.tech) };
+  return { newInt, _dump: () => ({ LIEUX, TECH }), ensureLoc, locs, bats, locPath: i => i ? path(LIEUX, i) : '', locCode: i => { const n = node(LIEUX, i); return n ? (n.code || n.nom) : ''; }, locBat: i => up(i, 'bat')?.nom || '', locSite: i => up(i, 'site')?.nom || '', init, renderEq, renderInt, eqForm, paramTrees, treeChange, treeClick, setFilter: v => { st.s = v || ''; st.node = null; }, cats: () => [...new Set(TECH.filter(n => n.type === 'sous').map(n => n.cat || n.nom))], lieuPath: e => path(LIEUX, e.lieu), techPath: e => path(TECH, e.tech) };
 })();

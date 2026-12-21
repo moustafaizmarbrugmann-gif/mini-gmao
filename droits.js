@@ -13,6 +13,8 @@ window.DR = (() => {
     { k: 'eq', l: 'Équipements', parts: [P('fiche', 'Fiches', 'eq', V4), P('doc', 'Photos et documents', 'eq', 'vas'), P('rem', 'Remarques', 'eq', V4), P('hist', 'Historique', 'eq', 'v')] },
     { k: 'int', l: 'Interventions', parts: [P('cor', 'Correctifs', 'int', V4), P('prev', 'Préventifs', 'int', V4), P('plans', 'Plans de travail', 'plans', V4), P('temps', 'Temps passé (pointer)', 'int', V4),
       P('valid', 'Validation et clôture', 'valid', 'v', [['close', 'Clôturer', 2], ['refuse', 'Renvoyer au technicien', 2], ['cancel', 'Annuler / rétablir', 2]]), P('anom', 'Anomalies', 'anom', V4), P('pdf', 'Rapport PDF', 'int', 'v')] },
+    { k: 'dem', l: 'Demandes clients', parts: [P('mes', 'Mes demandes (déposer et suivre ses propres demandes)', 'dem_cli', 'v', [['cre', 'Déposer une demande', 2]]),
+      P('trait', 'Traiter les demandes (régie)', 'dem', 'v', [['prise', 'Prendre en charge, changer le statut, marquer résolue', 2], ['int', 'Créer l\'intervention', 2], ['ref', 'Refuser une demande', 2], ['com', 'Répondre au demandeur', 2], ['interne', 'Notes internes (invisibles pour le demandeur)', 1]])] },
     { k: 'plan', l: 'Planning', parts: [P('jour', 'Jour / semaine', 'plan', V4), P('equipe', 'Équipe', 'plan', V4), P('annuel', 'Vue annuelle', 'plan', V4), P('ot', 'Ordres de travail', 'plan', V4), P('ann', 'Anneaux du planning (clic droit / appui long)', 'plan', 'v', [['m', 'Modifier les anneaux', 3]])] },
     { k: 'conges', l: 'Congés', parts: [P('mes', 'Onglet « Mes congés » (demander pour soi)', 'conges', 'v'),
       P('val', 'Onglet « À valider » (ses personnes dans la ligne hiérarchique, ou valideur coché dans la fiche)', 'conges', 'v', [['ok', 'Valider / refuser', 2]]),

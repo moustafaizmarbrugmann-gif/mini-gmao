@@ -28,6 +28,7 @@ window.NTF = (() => {
     if (k === 'emp' && window.OUT) { C.go('stock'); setTimeout(() => { const L = OUT._dump().EMP.find(e => e.id === id); if (L && OUT.openLoanForm) OUT.openLoanForm(L.ref); }, 50); return; }
     if (k === 'da') { C.go('stock'); setTimeout(() => { if (window.OUT && OUT.goTab) OUT.goTab('Commandes'); if (window.OUT3 && OUT3.openDa) OUT3.openDa(id); }, 50); return; }
     if (k === 'int') { C.go('int', id); return; }
+    if (k === 'dem') { C.go('dem', id); return; }
   }
   /* ---------- vue « Ce qui me concerne » ---------- */
   function sections() {

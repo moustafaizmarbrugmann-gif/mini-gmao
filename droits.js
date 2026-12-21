@@ -28,7 +28,7 @@ window.DR = (() => {
       P('cat', 'Catalogue et matériel numéroté', 'o_cat', V4, [['prix', 'Voir les prix et les fournisseurs', 1], ['photo', 'Ajouter ou retirer des photos (articles, matériel)', 2], ['deplacer', 'Déplacer le matériel (lieu, véhicule, technicien, société, équipement)', 2], ['ctl', 'Saisir les contrôles, envoyer en étalonnage ou réparation, bloquer', 2]]), P('exe', 'Matériel numéroté (dans Stock)', 'o_cat', V4), P('epi', 'EPI (remise, dotations, renouvellement)', 'o_epi', V4, [['remettre', 'Remettre un EPI (sortie de stock + dotation)', 2]]), P('epc', 'EPC (ancien onglet, repris dans le Stock)', 'o_epc', V4), P('cons', 'Stock en quantité (entrées, sorties, transferts)', 'o_cons', V4, [['inv', 'Faire un inventaire', 2], ['retrait', 'Sortir du stock pour une demande d\'achat (retrait)', 2]]), P('achat', 'Achats (demandes d\'achat et commandes)', 'o_achat', V4, [['demander', 'Faire une demande d\'achat ou un panier', 1], ['valider', 'Valider les demandes (ligne hiérarchique)', 3], ['cmd', 'Commander (service achat)', 2], ['refuser', 'Refuser au nom du service achat', 2], ['reception', 'Réceptionner les livraisons (entrée en stock)', 2], ['montants', 'Voir les montants', 1]]), P('list', 'Réglages (listes, lieux, sociétés, références, logo, catalogues fournisseurs)', 'o_list', V4, [['xlx', 'Exporter vers Excel (correction en masse)', 1], ['xli', 'Importer depuis Excel (modifie les données en masse)', 3], ['fourn', 'Importer les listes de prix fournisseurs', 2], ['reprise', 'Faire les reprises uniques (EPC, EPI)', 3]])] },
     { k: 'st', l: 'Sous-traitance', parts: [P('soc', 'Sociétés et contacts', 'st', V4), P('k', 'Contrats', 'st', V4), P('prix', 'Prix et montants', 'st', 'vm', [], { min: 3 }), P('eq', 'Équipements', 'st', 'v'), P('int', 'Interventions et rapports', 'st', V4)] },
     { k: 'param', l: 'Paramètres', parts: [P('droits', 'Profils et droits', 'param', 'vm'), P('pers', 'Personnes', 'param', V4), P('comptes', 'Comptes de connexion', 'param', 'v', [['creer', 'Créer / réactiver', 3], ['mdp', 'Nouveau mot de passe', 3], ['desact', 'Désactiver', 3]], { lv: { v: 3 } }),
-      P('equipes', 'Équipes', 'param', V4), P('arbo', 'Arborescences', 'param', V4), P('gen', 'Général', 'param', 'vm'), P('lmra', 'LMRA', 'param', V4), P('journal', 'Journal', 'param', 'v')] }
+      P('equipes', 'Équipes', 'param', V4), P('arbo', 'Arborescences', 'param', V4), P('gen', 'Général', 'param', 'vm'), P('lmra', 'LMRA', 'param', V4), P('journal', 'Journal', 'param', 'v'), P('xl', 'Export / import Excel (correction en masse)', 'param', 'v', [['xlx', 'Exporter vers Excel (personnel, équipes, arborescences, droits)', 2], ['xli', 'Importer depuis Excel (modifie les données en masse)', 3]])] }
   ];
   const TAB = Object.fromEntries(TREE.map(t => [t.k, t]));
   const PART = {}; TREE.forEach(t => t.parts.forEach(p => { PART[t.k + '.' + p.k] = { ...p, t: t.k, key: t.k + '.' + p.k }; }));
@@ -57,15 +57,18 @@ window.DR = (() => {
   const persG = u => { const o = u.over || {}; if (o._g) return o._g; if (!u._gc) Object.defineProperty(u, '_gc', { value: fromLevels((m, f) => o[m] ? (f ? o[m].fin || null : o[m].l) : undefined, (v, m) => ({ v, fin: o[m]?.fin || null })), configurable: true, writable: true }); return u._gc; };
 
   /* ---------- résolution ---------- */
+  const EXPLICIT = ['param.xl']; /* parties sensibles : jamais héritées d'un réglage « tout l'onglet » (réservées à l'administrateur tant qu'elles ne sont pas cochées) */
   function res(u, key, noPerson) {
-    const path = key.split('.').map((_, i, a) => a.slice(0, i + 1).join('.')).reverse();
+    let path = key.split('.').map((_, i, a) => a.slice(0, i + 1).join('.')).reverse();
+    if (EXPLICIT.some(e => key.startsWith(e + '.'))) path = path.filter(k => k.split('.').length > 1);
     if (!noPerson) { const G = persG(u); for (const k of path) { const o = G[k]; if (overOk(o)) return o.v; } }
     const G = profG(u.role); for (const k of path) if (k in G) return G[k];
     return false;
   }
   /* une action ajoutée après coup et jamais réglée dans un profil prend le niveau habituel de la partie (pas de perte d'accès) */
   function decided(u, key, noPerson) {
-    const path = key.split('.').map((_, i, a) => a.slice(0, i + 1).join('.')).reverse();
+    let path = key.split('.').map((_, i, a) => a.slice(0, i + 1).join('.')).reverse();
+    if (EXPLICIT.some(e => key.startsWith(e + '.'))) path = path.filter(k => k.split('.').length > 1);
     if (!noPerson) { const G = persG(u); if (path.some(k => overOk(G[k]))) return true; }
     const G = profG(u.role); return path.some(k => k in G);
   }
@@ -76,7 +79,7 @@ window.DR = (() => {
     if (n.length === 2) return res(u, key + '.v', noPerson);
     if (n[2] !== 'v' && !res(u, n[0] + '.' + n[1] + '.v', noPerson)) return false;
     const p = PART[n[0] + '.' + n[1]];
-    if (p && !B[n[2]] && p.x.some(x => x[0] === n[2]) && !decided(u, key, noPerson)) return Math.max(0, ...(MODP[p.mod] || [p]).map(q => baseLvl(u, q.key, noPerson))) >= need(p, n[2]);
+    if (p && !EXPLICIT.includes(p.key) && !B[n[2]] && p.x.some(x => x[0] === n[2]) && !decided(u, key, noPerson)) return Math.max(0, ...(MODP[p.mod] || [p]).map(q => baseLvl(u, q.key, noPerson))) >= need(p, n[2]);
     return res(u, key, noPerson);
   }
   function partLvl(u, key, noPerson) {
@@ -171,5 +174,5 @@ window.DR = (() => {
     USERS.forEach(u => { if (u.role === 'admin') return; const G = (u.over || {})._g; if (G && DER(G)) { derivePers(u); ch = true; } });
     return ch;
   }
-  return { TREE, PART, init, can: canU, lvl: lvlU, treeHTML, click, setFin, migrate, migrateConges, migrateConges2, resetProf, openOf, nEx, label, derivePers, deriveProf };
+  return { setProf, setPers, persG, TREE, PART, init, can: canU, lvl: lvlU, treeHTML, click, setFin, migrate, migrateConges, migrateConges2, resetProf, openOf, nEx, label, derivePers, deriveProf };
 })();
